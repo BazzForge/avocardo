@@ -1,0 +1,62 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'uk.co.avocardo'
+    compileSdk 35
+    buildFeatures { buildConfig true }
+    defaultConfig { applicationId 'uk.co.avocardo'; minSdk 26; targetSdk 35; versionCode 97; versionName '0.3.3'; buildConfigField 'String', 'PRIVATE_EPG_HOST', '""' }
+    signingConfigs {
+        if (System.getenv('MB_KEYSTORE_FILE')) {
+            persistent {
+                storeFile file(System.getenv('MB_KEYSTORE_FILE'))
+                storeType 'PKCS12'
+                storePassword System.getenv('MB_STORE_PASSWORD')
+                keyAlias System.getenv('MB_KEY_ALIAS')
+                keyPassword System.getenv('MB_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            if (System.getenv('MB_KEYSTORE_FILE')) signingConfig signingConfigs.persistent
+        }
+        release {
+            debuggable false
+            minifyEnabled false
+            if (System.getenv('MB_KEYSTORE_FILE')) signingConfig signingConfigs.persistent
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    packaging { resources { excludes += ['META-INF/DEPENDENCIES','META-INF/LICENSE','META-INF/NOTICE'] } }
+}
+// Default is always HTTPS-only. The private overlay is excluded from public snapshots.
+if (providers.gradleProperty('avocardoPrivateEpg').orElse('false').get() == 'true') {
+    def privatePolicy = file('private-epg.gradle')
+    if (!privatePolicy.isFile()) throw new GradleException('Private EPG policy is not available in this source distribution')
+    apply from: privatePolicy
+}
+dependencies { implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22'); implementation 'org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5'; implementation 'com.journeyapps:zxing-android-embedded:4.3.0'; implementation 'androidx.core:core:1.13.1'; implementation 'androidx.fragment:fragment:1.8.5' }
+
+/* Make the approved project licence and review notices accessible offline. */
+def legalAssets = layout.buildDirectory.dir('generated/avocardoLegalAssets')
+def prepareLegalAssets = tasks.register('prepareLegalAssets', Sync) {
+    from(rootProject.file('LICENSE'), rootProject.file('NOTICE'), rootProject.file('THIRD_PARTY_NOTICES.md'))
+    into(legalAssets.map { it.dir('legal') })
+}
+android.sourceSets.main.assets.srcDir(legalAssets)
+tasks.named('preBuild').configure { dependsOn(prepareLegalAssets) }
+
+/* Review tooling only: enumerate the actual resolved runtime artifacts, not just direct declarations.
+   Absolute runner paths are used locally by the collector and never included in its export. */
+tasks.register('writeReleaseArtifactIndex') {
+    doLast {
+        def rows = configurations.releaseRuntimeClasspath.resolvedConfiguration.resolvedArtifacts.collect { a ->
+            [coordinate: a.moduleVersion.id.toString(), filename: a.file.name, path: a.file.absolutePath]
+        }.sort { it.coordinate + ':' + it.filename }
+        def dest = layout.buildDirectory.file('dependency-review/artifact-index.json').get().asFile
+        dest.parentFile.mkdirs()
+        dest.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(rows))
+    }
+}
+
+// Local JVM policy tests only; no new production dependencies.
+dependencies { testImplementation 'junit:junit:4.13.2'; testImplementation 'org.json:json:20250517' }

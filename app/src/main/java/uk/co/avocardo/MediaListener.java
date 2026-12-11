@@ -1,0 +1,251 @@
+package uk.co.avocardo;
+
+import android.content.ComponentName;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.media.MediaMetadata;
+import android.media.session.MediaController;
+import android.media.session.MediaSessionManager;
+import android.media.session.PlaybackState;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.service.notification.NotificationListenerService;
+import org.json.*;
+import java.io.ByteArrayOutputStream;
+import java.util.*;
+
+public class MediaListener extends NotificationListenerService {
+    static volatile String status = "Waiting for notification access";
+    static volatile String mqttStatus = "Disabled";
+    private final Runnable rebind=()->{try{requestRebind(new ComponentName(this,MediaListener.class));}catch(Exception ignored){}};
+    static volatile Snapshot latest = new Snapshot(new JSONObject(), new JSONArray(), null);
+    // Bound retained diagnostic text, independently of the encrypted viewing journal.
+    static final class DiagnosticHistory {
+        static final int MAX_ENTRIES=100,MAX_CHARS=262144;
+        private final ArrayDeque<String> entries=new ArrayDeque<>();
+        private int chars;
+        synchronized void add(String value){
+            if(value==null||value.length()>MAX_CHARS)return;
+            while(!entries.isEmpty()&&(entries.size()>=MAX_ENTRIES||chars+value.length()>MAX_CHARS)){
+                chars-=entries.removeFirst().length();
+            }
+            entries.addLast(value);chars+=value.length();
+        }
+        synchronized List<String> copy(){return new ArrayList<>(entries);}
+        synchronized void clear(){entries.clear();chars=0;}
+    }
+    private static final DiagnosticHistory history=new DiagnosticHistory();
+    private String fingerprint = "";
+    private java.lang.ref.WeakReference<Bitmap> cachedBitmap=new java.lang.ref.WeakReference<>(null);
+    private byte[] cachedJpeg;
+    private int cachedGeneration=-1;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private MqttBridge mqtt;
+    private LocalHistory deviceHistory;
+    private MetadataEnricher enricher;
+    private YoutubeMetadata youtube;
+    private volatile boolean connected;
+    private MediaSessionManager sessionManager;
+    private boolean sessionEventsRegistered;
+    private long nextCaptureDelay=MonitoringPolicy.ACTIVE_CAPTURE_MS;
+    private final MediaSessionManager.OnActiveSessionsChangedListener sessionEvents=this::sessionsChanged;
+    private void sessionsChanged(List<MediaController> ignored){if(connected)requestCapture();}
+    private boolean refreshQueued;
+    private final Runnable refresh=this::runRefresh;
+    private void runRefresh(){
+        synchronized(this){refreshQueued=false;}
+        if(connected){handler.removeCallbacks(tick);handler.post(tick);}
+    }
+    private synchronized void requestCapture(){
+        if(!connected||refreshQueued)return;
+        refreshQueued=true;
+        if(!handler.post(refresh))refreshQueued=false;
+    }
+    private synchronized void cancelRefresh(){handler.removeCallbacks(refresh);refreshQueued=false;}
+    static volatile boolean listenerReady=false;
+    static volatile long lastCaptureElapsed=-1;
+    private static volatile MediaListener activeListener;
+    private static volatile int captureFailures=0;
+    static void refreshCapture(){MediaListener a=activeListener;if(a!=null)a.requestCapture();}
+    static void recoverStaleListener(){MediaListener a=activeListener;if(a!=null&&a.connected)try{a.requestUnbind();}catch(Exception ignored){}}
+    private final Runnable tick = new Runnable() { public void run() {
+        if (!connected) return;
+        nextCaptureDelay=MonitoringPolicy.ACTIVE_CAPTURE_MS;
+        try { sample(); captureFailures=0; } catch (Exception e) { if(deviceHistory!=null)deviceHistory.breakCapture();captureFailures++;status = "Capture error: " + e.getClass().getSimpleName(); }
+        handler.postDelayed(this,nextCaptureDelay);
+    }};
+    static class Snapshot {
+        final JSONObject state; final JSONArray raw; final byte[] artwork;
+        final long capturedElapsed;
+        Snapshot(JSONObject state, JSONArray raw, byte[] artwork) { this.state=state; this.raw=raw; this.artwork=artwork;capturedElapsed=SystemClock.elapsedRealtime(); }
+    }
+    @Override public void onListenerConnected() {
+        super.onListenerConnected(); handler.removeCallbacks(rebind); connected=true; activeListener=this;listenerReady=true;lastCaptureElapsed=-1;status="Monitoring ready";
+        if (mqtt==null) mqtt=new MqttBridge(this);
+        deviceHistory=LocalHistory.open(this);
+        if (enricher==null) enricher=new MetadataEnricher(this);
+        if (youtube==null) youtube=new YoutubeMetadata();
+        if(!sessionEventsRegistered){
+            sessionManager=getSystemService(MediaSessionManager.class);
+            if(sessionManager!=null)try{
+                sessionManager.addOnActiveSessionsChangedListener(sessionEvents,new ComponentName(this,MediaListener.class),handler);
+                sessionEventsRegistered=true;
+            }catch(Exception ignored){sessionEventsRegistered=false;}
+        }
+        handler.removeCallbacks(tick); handler.post(tick);
+    }
+    @Override public void onListenerDisconnected() { stop(); status="Notification access disconnected"; super.onListenerDisconnected(); if(SecureSettings.open(this).getBoolean("monitor",true))handler.postDelayed(rebind,5000); }
+    @Override public void onDestroy() { handler.removeCallbacksAndMessages(null); stop(); super.onDestroy(); }
+    private void stop() { connected=false; cancelRefresh(); handler.removeCallbacks(rebind); if(sessionEventsRegistered&&sessionManager!=null)try{sessionManager.removeOnActiveSessionsChangedListener(sessionEvents);}catch(Exception ignored){} sessionEventsRegistered=false;sessionManager=null; clearArtworkCache(); if(deviceHistory!=null){deviceHistory.breakCapture();deviceHistory=null;} if(activeListener==this){activeListener=null;listenerReady=false;lastCaptureElapsed=-1;} handler.removeCallbacks(tick); if(mqtt!=null){mqtt.close(); mqtt=null;} if(enricher!=null){enricher.close();enricher=null;} if(youtube!=null){youtube.close();youtube=null;} latest=new Snapshot(new JSONObject(),new JSONArray(),null); }
+    static String app(String p) {
+        if(p.equals("com.plexapp.android")) return "Plex";
+        if("com.futo.platformplayer".equals(p)||"com.futo.platformplayer.d".equals(p)||"com.futo.platformplayer.playstore".equals(p))return "Grayjay";
+        if(p.equals("com.spotify.music")||p.equals("com.spotify.tv.android")) return "Spotify";
+        if(p.equals("org.smarttube.stable") || p.equals("org.smarttube.beta") || p.equals("com.liskovsoft.smarttubetv") || p.equals("com.liskovsoft.smarttubetv.beta") || p.equals("com.liskovsoft.smartyoutubetv2")) return "SmartTube";
+        if(p.equals("ar.tvplayer.tv") || p.equals("ar.tvplayer.mobile")) return "TiviMate";
+        if(p.equals("com.google.android.youtube") || p.equals("com.google.android.youtube.tv")) return "YouTube (test)";
+        return null;
+    }
+    static boolean appEnabled(String a,SharedPreferences prefs){
+        if("Plex".equals(a))return prefs.getBoolean("monitor_plex",true);
+        if("Spotify".equals(a))return prefs.getBoolean("monitor_spotify",false);
+        if("Grayjay".equals(a))return prefs.getBoolean("monitor_grayjay",false);
+        if("SmartTube".equals(a))return prefs.getBoolean("monitor_smarttube",true);
+        if("TiviMate".equals(a))return prefs.getBoolean("monitor_tivimate",true);
+        if("YouTube (test)".equals(a))return prefs.getBoolean("youtube",false);
+        return false;
+    }
+    private boolean allowed(String p, SharedPreferences prefs){return appEnabled(app(p),prefs);}
+    private static void put(JSONObject o,String k,Object v) { try { o.put(k,v==null?JSONObject.NULL:v); } catch(JSONException ignored){} }
+    private static final java.util.regex.Pattern URI_OR_CREDENTIAL=java.util.regex.Pattern.compile("https?://|content://|file://|rtsp://|x-plex-token|bearer\\s",java.util.regex.Pattern.CASE_INSENSITIVE);
+    private static final java.util.regex.Pattern SECRET_KEY=java.util.regex.Pattern.compile("token|password|secret|credential|cookie|authorization|api.?key|url|uri",java.util.regex.Pattern.CASE_INSENSITIVE|java.util.regex.Pattern.DOTALL);
+    static boolean redactKey(String key){return SECRET_KEY.matcher(key).find();}
+    static String safe(Object value) {
+        if(value==null) return null;
+        String s=String.valueOf(value);
+        if(URI_OR_CREDENTIAL.matcher(s).find()) return "[URI or credential-like value omitted]";
+        return s.length()>2000?s.substring(0,2000):s;
+    }
+    private static JSONObject bundle(Bundle b) {
+        JSONObject o=new JSONObject(); if(b==null)return o;
+        for(String k:b.keySet()) {
+            try {
+                if(redactKey(k)) { put(o,k,"[redacted]"); continue; }
+                Object v=b.get(k);
+                if(v instanceof CharSequence) put(o,k,safe(v));
+                else if(v instanceof Number || v instanceof Boolean) put(o,k,v);
+                else if(v instanceof Bitmap) { Bitmap i=(Bitmap)v; put(o,k,"Bitmap "+i.getWidth()+"×"+i.getHeight()); }
+                else if(v!=null) put(o,k,"["+v.getClass().getSimpleName()+"]");
+            } catch(Exception ignored){}
+        } return o;
+    }
+    private static String state(int s) { switch(s){
+        case PlaybackState.STATE_PLAYING:return "playing"; case PlaybackState.STATE_PAUSED:return "paused"; case PlaybackState.STATE_BUFFERING:return "buffering";
+        case PlaybackState.STATE_STOPPED:return "stopped"; case PlaybackState.STATE_CONNECTING:return "connecting"; case PlaybackState.STATE_ERROR:return "error";
+        case PlaybackState.STATE_FAST_FORWARDING:return "fast_forwarding"; case PlaybackState.STATE_REWINDING:return "rewinding"; default:return "idle";
+    }}
+    private static int priority(MediaController c){ PlaybackState p=c.getPlaybackState(); if(p==null)return 0; int s=p.getState(); return s==3?4:s==6?3:s==2?2:1; }
+    private static String first(MediaMetadata m,String... keys){ if(m!=null)for(String k:keys){String s=m.getString(k);if(s!=null&&!s.trim().isEmpty())return safe(s);}return null; }
+    static byte[] jpeg(Bitmap bitmap){
+        if(bitmap==null)return null;
+        Bitmap scaled=null;
+        try{
+            int width=bitmap.getWidth(),height=bitmap.getHeight();
+            if(width<1||height<1)return null;
+            double ratio=Math.min(1,640.0/Math.max(width,height));
+            scaled=Bitmap.createScaledBitmap(bitmap,Math.max(1,(int)(width*ratio)),Math.max(1,(int)(height*ratio)),true);
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            return scaled.compress(Bitmap.CompressFormat.JPEG,82,out)?out.toByteArray():null;
+        }catch(Exception ignored){return null;}
+        finally{if(scaled!=null&&scaled!=bitmap)scaled.recycle();}
+    }
+    private static final class Placeholder {
+        static final byte[] JPEG=create();
+        private static byte[] create(){
+            Bitmap bitmap=Bitmap.createBitmap(320,180,Bitmap.Config.ARGB_8888);
+            try{new Canvas(bitmap).drawColor(Color.rgb(24,33,40));return jpeg(bitmap);}
+            finally{bitmap.recycle();}
+        }
+    }
+    static byte[] placeholder(){return Placeholder.JPEG.clone();}
+    private void clearArtworkCache(){cachedBitmap.clear();cachedJpeg=null;cachedGeneration=-1;}
+    private byte[] sessionArtwork(Bitmap bitmap){
+        if(bitmap==null||bitmap.isRecycled()){clearArtworkCache();return null;}
+        int generation=bitmap.getGenerationId();
+        if(cachedBitmap.get()==bitmap&&cachedGeneration==generation&&cachedJpeg!=null)return cachedJpeg;
+        byte[] next=jpeg(bitmap);
+        cachedBitmap=new java.lang.ref.WeakReference<>(bitmap);cachedGeneration=generation;cachedJpeg=next;
+        return next;
+    }
+    private static Bitmap bitmap(MediaMetadata m){ if(m!=null)for(String k:new String[]{MediaMetadata.METADATA_KEY_DISPLAY_ICON,MediaMetadata.METADATA_KEY_ART,MediaMetadata.METADATA_KEY_ALBUM_ART})try{Bitmap b=m.getBitmap(k);if(b!=null)return b;}catch(Exception ignored){}return null; }
+    private void sample(){
+        SharedPreferences prefs=SecureSettings.open(this);
+        boolean enabled=prefs.getBoolean("monitor",true);
+        if(mqtt==null||!mqtt.identity().equals(MqttBridge.deviceId(prefs))){if(mqtt!=null)mqtt.close();mqtt=new MqttBridge(this);}
+        if(!enabled){ nextCaptureDelay=MonitoringPolicy.captureDelay(true,false,0,false,sessionEventsRegistered); clearArtworkCache(); if(deviceHistory!=null)deviceHistory.breakCapture(); status="Monitoring paused"; latest=new Snapshot(new JSONObject(),new JSONArray(),null); if(mqtt!=null)mqtt.offer(latest,false);return; }
+        MediaSessionManager manager=(MediaSessionManager)getSystemService(MEDIA_SESSION_SERVICE);
+        List<MediaController> sessions=new ArrayList<>(manager.getActiveSessions(new ComponentName(this,MediaListener.class)));
+        sessions.removeIf(c->!allowed(c.getPackageName(),prefs)); sessions.sort((a,b)->Integer.compare(priority(b),priority(a)));
+        JSONArray raw=new JSONArray();
+        JSONObject current=new JSONObject(); byte[] art=null; String plexId=null;
+        put(current,"schema_version",2); put(current,"device_model",android.os.Build.MODEL); put(current,"state","idle"); put(current,"session_count",sessions.size());
+        for(int i=0;i<sessions.size();i++){
+            MediaController c=sessions.get(i); MediaMetadata m=c.getMetadata(); PlaybackState p=c.getPlaybackState();
+            JSONObject d=new JSONObject(); put(d,"package",c.getPackageName()); put(d,"app",app(c.getPackageName()));
+            JSONObject metadata=new JSONObject(); if(m!=null)for(String k:m.keySet())try{
+                if(redactKey(k)){put(metadata,k,"[redacted]");continue;}
+                Bitmap b=null; try{b=m.getBitmap(k);}catch(Exception ignored){}
+                if(b!=null){put(metadata,k,"Bitmap "+b.getWidth()+"×"+b.getHeight());continue;}
+                String s=null;try{s=m.getString(k);}catch(Exception ignored){}
+                if(s!=null){put(metadata,k,safe(s));continue;}
+                if(k.equals(MediaMetadata.METADATA_KEY_DURATION)||k.equals(MediaMetadata.METADATA_KEY_TRACK_NUMBER)||k.equals(MediaMetadata.METADATA_KEY_DISC_NUMBER)||k.equals(MediaMetadata.METADATA_KEY_YEAR)||k.equals(MediaMetadata.METADATA_KEY_NUM_TRACKS)||k.equals(MediaMetadata.METADATA_KEY_BT_FOLDER_TYPE)||k.equals("androidx.media3.session.EXTRAS_KEY_MEDIA_TYPE_COMPAT"))put(metadata,k,m.getLong(k));
+                else put(metadata,k,"[value not exposed as text or recognised number]");
+            }catch(Exception ignored){}
+            put(d,"metadata",metadata); put(d,"session_extras",bundle(c.getExtras()));
+            if(p!=null){put(d,"playback_state",state(p.getState()));put(d,"position_ms",p.getPosition());put(d,"buffered_position_ms",p.getBufferedPosition());put(d,"speed",p.getPlaybackSpeed());put(d,"supported_actions",p.getActions());put(d,"playback_extras",bundle(p.getExtras()));}
+            raw.put(d);
+            if(i!=0)continue;
+            put(current,"app",app(c.getPackageName())); put(current,"package",c.getPackageName());
+            put(current,"title",first(m,MediaMetadata.METADATA_KEY_TITLE,MediaMetadata.METADATA_KEY_DISPLAY_TITLE));
+            put(current,"subtitle",first(m,MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)); put(current,"description",first(m,MediaMetadata.METADATA_KEY_DISPLAY_DESCRIPTION));
+            if("Spotify".equals(current.optString("app")))put(current,"content_type","music");
+            if("Grayjay".equals(current.optString("app"))){put(current,"content_type","video");put(current,"metadata_source","Android media session");put(current,"channel_name",first(m,MediaMetadata.METADATA_KEY_ARTIST));}
+            put(current,"artist",first(m,MediaMetadata.METADATA_KEY_ARTIST));put(current,"album",first(m,MediaMetadata.METADATA_KEY_ALBUM));put(current,"genre",first(m,MediaMetadata.METADATA_KEY_GENRE));
+            Long duration=m!=null&&m.containsKey(MediaMetadata.METADATA_KEY_DURATION)&&m.getLong(MediaMetadata.METADATA_KEY_DURATION)>0?m.getLong(MediaMetadata.METADATA_KEY_DURATION):null;
+            put(current,"duration_ms",duration);
+            if("Plex".equals(current.optString("app"))){
+                plexId=MetadataEnricher.plexId(m==null?null:m.getString(MediaMetadata.METADATA_KEY_MEDIA_ID));
+                MetadataEnricher.normalizePlex(current,plexId);
+            }else if(YoutubeMetadata.supported(current.optString("app")))YoutubeMetadata.normalize(current,c,m,p);
+            if(p!=null){long pos=p.getPosition();if(pos>=0&&p.getState()==PlaybackState.STATE_PLAYING&&p.getLastPositionUpdateTime()>0)pos+=(long)(Math.max(0,SystemClock.elapsedRealtime()-p.getLastPositionUpdateTime())*(double)p.getPlaybackSpeed());
+                if(pos>=0&&duration!=null)pos=Math.min(pos,duration);put(current,"position_ms",pos<0?null:pos);put(current,"remaining_ms",pos>=0&&duration!=null?Math.max(0,duration-pos):null);put(current,"buffered_position_ms",p.getBufferedPosition()>=0?p.getBufferedPosition():null);put(current,"state",state(p.getState()));put(current,"speed",p.getPlaybackSpeed());put(current,"supported_actions",p.getActions());put(current,"progress_pct",pos>=0&&duration!=null?Math.round(1000.0*pos/duration)/10.0:null);}
+            art=sessionArtwork(bitmap(m));put(current,"artwork_available",art!=null);if(art!=null)put(current,"artwork_source","Android media session");
+        }
+        if(sessions.isEmpty()){clearArtworkCache();put(current,"artwork_available",false);}
+        if(enricher!=null&&"Plex".equals(current.optString("app"))) art=enricher.enrich(current,art,plexId);
+        if(youtube!=null&&YoutubeMetadata.supported(current.optString("app")))art=youtube.artwork(current,art,prefs);
+        put(current,"artwork_available",art!=null);
+        TivimateReader.appendObservation(current,this,prefs);
+        if("TiviMate".equals(current.optString("app"))&&"vod".equals(current.optString("tivimate_mode"))&&current.has("tivimate_vod_progress_status")){
+            // The observed VOD title can differ from a stale session artwork.
+            // Only use artwork matched to the current VOD candidate.
+            art=null;current.remove("artwork_source");
+            if(enricher!=null)art=enricher.enrich(current,null,null);
+            put(current,"artwork_available",art!=null);
+        }
+        MonitoringService.appendHealth(this,current);MqttBridge.appendHealth(current);put(current,"monitoring_capture_failures",captureFailures);
+        put(current,"captured_at_ms",System.currentTimeMillis());
+        Snapshot next=new Snapshot(current,raw,art);lastCaptureElapsed=next.capturedElapsed;latest=next;status="Monitoring active · "+sessions.size()+" matching sessions";
+        String fp=current.optString("app")+"|"+current.optString("title")+"|"+current.optString("state")+"|"+current.optString("artwork_available")+"|"+current.optString("metadata_status")+"|"+current.optString("episode_number")+"|"+raw.length();
+        if(!fp.equals(fingerprint)){fingerprint=fp;history.add(current.toString());}
+        if(mqtt!=null)mqtt.offer(next,true);
+        if(deviceHistory!=null)deviceHistory.offer(next);
+        nextCaptureDelay=MonitoringPolicy.captureDelay(true,true,sessions.size(),prefs.getBoolean("monitor_tivimate",true)&&prefs.getBoolean("tivimate_reader_enabled",false),sessionEventsRegistered);
+    }
+    static void clearDiagnosticHistory(){history.clear();}
+    static String export(){JSONObject o=new JSONObject();put(o,"note","Diagnostic values are app-reported; some metadata strings can still contain personal information. Review before sharing.");put(o,"status",status);put(o,"mqtt",MqttBridge.diagnostics());Snapshot snapshot=latest;put(o,"current",snapshot.state);put(o,"sessions",snapshot.raw);JSONArray h=new JSONArray();for(String s:history.copy())try{h.put(new JSONObject(s));}catch(Exception ignored){}put(o,"recent_changes",h);try{return o.toString(2);}catch(Exception e){return o.toString();}}
+}

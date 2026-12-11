@@ -1,0 +1,231 @@
+package uk.co.avocardo;
+
+import android.app.Activity;
+import android.content.*;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.text.InputType;
+import android.view.*;
+import android.widget.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** Optional guided setup. No secrets in instance state, logs, or diagnostic output. */
+public class SetupActivity extends Activity {
+    static final String SEEN="setup_wizard_seen";
+    private int GREEN,WHITE,MUTED,AMBER;
+    @Override protected void attachBaseContext(Context base){super.attachBaseContext(Appearance.context(base));}
+    private static final String[] APPS={"Plex","SmartTube","TiviMate","Spotify","YouTube","Grayjay"};
+    private static final String[] KEYS={"monitor_plex","monitor_smarttube","monitor_tivimate","monitor_spotify","youtube","monitor_grayjay"};
+    private final boolean[] selected=new boolean[APPS.length];
+    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private SharedPreferences prefs;
+    private boolean tv, tested, busy, connectedByWizard, changed;
+    private int step, generation;
+    private String name="", broker="", user="", password="";
+    private LinearLayout root;
+    private TextView permission, playback, testResult;
+    private EditText nameField, brokerField, userField, passwordField;
+    private Button testButton, saveButton;
+    private int dp(float x){return Math.round(x*getResources().getDisplayMetrics().density);}
+    @Override public void onCreate(Bundle state){
+        setTheme(Appearance.theme(this));super.onCreate(state);
+        GREEN=Appearance.accent(this);WHITE=Appearance.foreground(this);MUTED=Appearance.muted(this);AMBER=Appearance.warning(this);
+        prefs=SecureSettings.open(this);
+        if(!((SecureSettings)prefs).ready()){((SecureSettings)prefs).showRecovery(this);return;}
+        tv=TivimateReader.isTv(this);
+        name=prefs.getString("device_name",Build.MODEL);
+        broker=prefs.getString("broker","");
+        user=prefs.getString("username","");
+        password=prefs.getString("password","");
+        for(int i=0;i<selected.length;i++)selected[i]=prefs.getBoolean(KEYS[i],i<3);
+        // Re-open at the welcome screen after process death/rotation; saved settings are retained.
+        ScreenshotPolicy.apply(this,getWindow(),true);
+        render();
+    }
+    private TextView text(String value,int size,int color){
+        TextView t=new TextView(this);t.setText(value);t.setTextColor(color);t.setTextSize(size+(tv?2:0));t.setPadding(0,dp(6),0,dp(6));return t;
+    }
+    private void paragraph(String value){root.addView(text(value,16,MUTED));}
+    private void focusStyle(View v){
+        v.setMinimumHeight(dp(48));v.setFocusable(true);
+        if(!tv)return;
+        android.graphics.drawable.GradientDrawable border=new android.graphics.drawable.GradientDrawable();
+        border.setColor(Color.TRANSPARENT);border.setCornerRadius(dp(8));border.setStroke(dp(3),GREEN);
+        android.graphics.drawable.StateListDrawable focus=new android.graphics.drawable.StateListDrawable();
+        focus.addState(new int[]{android.R.attr.state_focused},border);
+        focus.addState(new int[]{},new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        v.setForeground(focus);
+    }
+    private Button button(String title,Runnable action){
+        Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setOnClickListener(v->action.run());focusStyle(b);root.addView(b);return b;
+    }
+    private void heading(String title,String info){TextView t=text(title,26,WHITE);t.setTypeface(null,Typeface.BOLD);root.addView(t);paragraph(info);}
+    private EditText field(String label,String value,String hint,boolean secret){
+        root.addView(text(label,14,WHITE));EditText f=new EditText(this);
+        f.setSingleLine(true);f.setSaveEnabled(false);f.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);f.setImeOptions(f.getImeOptions()|android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);f.setTextColor(WHITE);f.setHintTextColor(MUTED);f.setHint(hint);
+        f.setInputType(InputType.TYPE_CLASS_TEXT|(secret?InputType.TYPE_TEXT_VARIATION_PASSWORD:InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS));
+        f.setText(value);focusStyle(f);root.addView(f);
+        f.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int st,int c,int a){}
+            public void onTextChanged(CharSequence s,int st,int before,int c){invalidateTest();}
+            public void afterTextChanged(Editable e){}
+        });
+        return f;
+    }
+    private boolean permissionGranted(){
+        String list=Settings.Secure.getString(getContentResolver(),"enabled_notification_listeners");
+        if(list==null)return false;
+        ComponentName target=new ComponentName(this,MediaListener.class);
+        for(String item:list.split(":"))if(target.equals(ComponentName.unflattenFromString(item)))return true;
+        return false;
+    }
+    private void refreshChecks(){
+        if(permission!=null){
+            boolean granted=permissionGranted();
+            permission.setText(!granted?"Media access: not granted":MediaListener.listenerReady?"Media access: connected":"Media access: granted, connecting");
+            permission.setTextColor(granted&&MediaListener.listenerReady?GREEN:AMBER);
+        }
+        if(playback!=null){
+            org.json.JSONObject s=MediaListener.latest.state;
+            String app=s.optString("app",""), title=s.optString("title","");
+            long age=System.currentTimeMillis()-s.optLong("captured_at_ms",0);
+            boolean fresh=age>=-5000&&age<=45000&&MediaListener.listenerReady&&s.optInt("session_count",0)>0&&!app.isEmpty();
+            playback.setText(fresh?"Detected: "+app+(title.isEmpty()?"":" — "+title):"No fresh media session detected yet. You can continue and test playback later.");
+            playback.setTextColor(fresh?GREEN:MUTED);
+        }
+    }
+    private void startMonitoring(){
+        if(!permissionGranted()){Toast.makeText(this,"Allow media access first.",Toast.LENGTH_LONG).show();return;}
+        prefs.edit().putBoolean("monitor",true).apply();changed=true;
+        try{
+            android.service.notification.NotificationListenerService.requestRebind(new ComponentName(this,MediaListener.class));
+            MonitoringService.start(this);
+            if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},42);
+            Toast.makeText(this,"Background monitoring requested.",Toast.LENGTH_SHORT).show();
+        }catch(Exception e){Toast.makeText(this,"Could not start the persistent service. Check Android permissions.",Toast.LENGTH_LONG).show();}
+        refreshChecks();
+    }
+    private void captureDraft(){
+        if(nameField==null)return;
+        name=nameField.getText().toString().trim();broker=brokerField.getText().toString().trim();
+        user=userField.getText().toString().trim();password=passwordField.getText().toString();
+    }
+    private void invalidateTest(){
+        generation++;tested=false;
+        if(saveButton!=null)saveButton.setEnabled(false);
+        if(testResult!=null)testResult.setText(R.string.setup_test_the_current_details_before_saving);
+    }
+    private void go(int next){
+        captureDraft();generation++;tested=false;step=next;render();
+    }
+    private void finishSetup(){
+        prefs.edit().putBoolean(SEEN,true).apply();
+        setResult(RESULT_OK);finish();
+    }
+    private void confirmExit(){
+        new android.app.AlertDialog.Builder(this).setTitle("Leave setup?")
+            .setMessage("You can open Setup guide again at any time. Permissions and settings you have explicitly saved stay in place; unsaved connection details are discarded.")
+            .setPositiveButton("Leave setup",(d,w)->finishSetup()).setNegativeButton("Keep going",null).show();
+    }
+    private void testConnection(){
+        captureDraft();
+        if(busy)return;
+        if(name.isEmpty()){nameField.setError("Give this device a name.");return;}
+        if(!ConnectionChecks.validBroker(broker)){brokerField.setError("Enter tcp:// or ssl:// with a host and port.");return;}
+        final int attempt=++generation;final String address=broker,username=user,secret=password;
+        tested=false;busy=true;testButton.setEnabled(false);saveButton.setEnabled(false);
+        testResult.setText(R.string.setup_checking_your_broker);testResult.setTextColor(MUTED);
+        worker.execute(()->{
+            ConnectionChecks.Result result;
+            try{result=ConnectionChecks.mqtt(address,username,secret);}catch(Exception e){result=new ConnectionChecks.Result(false,"Connection check failed.");}
+            final ConnectionChecks.Result r=result;
+            runOnUiThread(()->{
+                busy=false;
+                if(isFinishing()||isDestroyed()||step!=3)return;
+                testButton.setEnabled(true);
+                if(attempt!=generation){tested=false;saveButton.setEnabled(false);testResult.setText(R.string.setup_details_changed_test_again_before_saving);return;}
+                tested=r.ok;saveButton.setEnabled(tested);
+                testResult.setText((r.ok?"Connected to your broker. ":"Could not connect. ")+r.message);testResult.setTextColor(r.ok?GREEN:AMBER);
+            });
+        });
+    }
+    private void saveConnection(){
+        if(!tested||busy)return;
+        captureDraft();
+        if(name.isEmpty()||!ConnectionChecks.validBroker(broker)){invalidateTest();return;}
+        SharedPreferences.Editor editor=prefs.edit().putString("device_name",name).putString("broker",broker)
+                .putString("username",user).putString("password",password).putBoolean("mqtt_enabled",true);
+
+        if(!editor.commit()){
+            testResult.setText(R.string.setup_could_not_save_settings_try_again);return;
+        }
+        connectedByWizard=true;changed=true;go(4);
+    }
+    private void render(){
+        permission=null;playback=null;testResult=null;nameField=null;brokerField=null;userField=null;passwordField=null;testButton=null;saveButton=null;
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(Appearance.background(this));
+        root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
+        final int side=dp(tv?48:20),top=dp(tv?28:20),bottom=dp(32);
+        root.setPadding(side,top,side,bottom);scroll.addView(root);setContentView(scroll);
+        if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,insets)->{
+            android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+            v.setPadding(side+bars.left,top+bars.top,side+bars.right,bottom+bars.bottom);return insets;
+        });
+        LinearLayout brand=new LinearLayout(this);brand.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.bridge_icon);logo.setContentDescription("AvoCARDo");
+        brand.addView(logo,new LinearLayout.LayoutParams(dp(64),dp(64)));
+        TextView word=text("AvoCARDo",28,GREEN);word.setTypeface(null,Typeface.BOLD);brand.addView(word);root.addView(brand);
+        root.addView(text("Your media, ripe and ready.  ·  Step "+(step+1)+" of 5",13,GREEN));
+        ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);p.setMax(5);p.setProgress(step+1);p.setProgressTintList(android.content.res.ColorStateList.valueOf(GREEN));root.addView(p,new LinearLayout.LayoutParams(-1,dp(7)));
+        switch(step){
+            case 0:
+                heading("Welcome!","Let's bring your media into Home Assistant. We'll set up only the essentials. Extras like artwork lookups, history and backups can come later.");
+                paragraph("You'll need your Home Assistant MQTT broker address and login if you want to connect now. You can also try playback detection without MQTT.");
+                button("Let's get started",()->go(1));button("Skip setup for now",this::finishSetup);break;
+            case 1:
+                heading("Let us see what's playing","Android media access lets AvoCARDo read playback titles, artwork and timing when apps make them available. We don't read everyday notification messages or record your screen.");
+                permission=text("",16,MUTED);root.addView(permission);
+                button("Allow media access",()->{try{startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));}catch(Exception e){Toast.makeText(this,"Find Notification access in Android Settings.",Toast.LENGTH_LONG).show();}});
+                button("Refresh permission check",this::refreshChecks);
+                button("Start background monitoring",this::startMonitoring);
+                paragraph("Background monitoring uses an ongoing notification. You can turn it off any time. Android may still suspend the app.");
+                button("Continue",()->go(2));break;
+            case 2:
+                heading("Choose your apps","Tick the apps you'd like AvoCARDo to monitor. You can change these choices later.");
+                for(int i=0;i<APPS.length;i++){final int idx=i;CheckBox c=new CheckBox(this);c.setText(APPS[i]);c.setTextColor(WHITE);c.setChecked(selected[i]);focusStyle(c);c.setOnCheckedChangeListener((v,on)->selected[idx]=on);root.addView(c);}
+                paragraph("TiviMate's extra channel reader, Plex metadata and YouTube lookups are optional settings for later.");
+                playback=text("",14,MUTED);root.addView(playback);
+                button("Check current playback",this::refreshChecks);
+                button("Save app choices and continue",()->{SharedPreferences.Editor e=prefs.edit();for(int i=0;i<KEYS.length;i++)e.putBoolean(KEYS[i],selected[i]);e.apply();if(!selected[2])TivimateReader.clearObservation();changed=true;go(3);});break;
+            case 3:
+                heading("Connect to Home Assistant","MQTT is the messenger that sends playback updates to Home Assistant. Enter the details of your existing broker, then test them.");
+                nameField=field("Device name",name,"Living Room TV",false);
+                brokerField=field("MQTT broker address",broker,"ssl://broker.example:8883",false);
+                userField=field("MQTT username",user,"Your MQTT account",false);
+                passwordField=field("MQTT password",password,"Your password",true);
+                paragraph("Use TLS (ssl://) where available. tcp:// is only for trusted private networks or encrypted tunnels. The test sends no viewing data.");
+                testResult=text("Test the current details before saving.",14,MUTED);root.addView(testResult);
+                testButton=button("Test connection",this::testConnection);testButton.setEnabled(!busy);
+                saveButton=button("Save and enable MQTT",this::saveConnection);saveButton.setEnabled(false);
+                button("Skip MQTT for now",()->go(4));break;
+            case 4:
+                heading("You're ready for the next step!",connectedByWizard?"Your broker accepted the test connection and MQTT settings have been saved. Home Assistant discovery and live playback delivery still need to be checked.":"You've reached the end of the guide. Existing saved MQTT settings are unchanged unless you explicitly saved new ones.");
+                paragraph("Open Home Assistant → Settings → Devices & services → MQTT, find your device, then add AvoCARDo Player. History is optional.");
+                paragraph("You can open Setup guide again or customise the app in its normal settings.");
+                button("Finish setup",this::finishSetup);break;
+        }
+        if(step>0&&step<4)button("Back",()->go(step-1));
+        if(step>0)button("Leave setup",this::confirmExit);
+        refreshChecks();
+    }
+    @Override protected void onResume(){super.onResume();refreshChecks();}
+    @Override public void onBackPressed(){if(step>0&&step<4)go(step-1);else confirmExit();}
+    @Override protected void onDestroy(){generation++;worker.shutdownNow();password="";super.onDestroy();}
+}

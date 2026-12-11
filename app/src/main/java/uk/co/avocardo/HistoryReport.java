@@ -1,0 +1,150 @@
+package uk.co.avocardo;
+
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.DayOfWeek;
+import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** In-memory overview. Local and household responses are never summed. */
+final class HistoryReport {
+    static final String[] DIMENSIONS={"provider","device","type","genre"};
+    static final String[] PERIODS={"today","yesterday","week","month","year","all","custom"};
+    final LocalDate start,end;
+    final ZoneId zone;
+    final Map<String,String> filters;
+    final Map<String,Long> daily=new TreeMap<>();
+    final Map<String,Map<String,Long>> groups=new LinkedHashMap<>();
+    final Map<String,TreeSet<String>> options=new LinkedHashMap<>();
+    final ArrayList<JSONObject> recent=new ArrayList<>();
+    long total;
+    private final long[] videoHours=new long[24];
+    static boolean videoKind(String kind){return "film".equals(kind)||"episode".equals(kind)||"video".equals(kind)||"live_tv".equals(kind);}
+    static void addVideoHours(long[] buckets,long from,long until,ZoneId zone){
+        while(from<until){
+            java.time.Instant instant=java.time.Instant.ofEpochMilli(from);
+            java.time.ZonedDateTime local=instant.atZone(zone);
+            long next=local.toLocalDateTime().withMinute(0).withSecond(0).withNano(0).plusHours(1).toInstant(local.getOffset()).toEpochMilli();
+            java.time.zone.ZoneOffsetTransition transition=zone.getRules().nextTransition(instant);
+            if(transition!=null)next=Math.min(next,transition.getInstant().toEpochMilli());
+            next=Math.min(next,until);
+            if(next<=from)throw new IllegalStateException("Invalid hour boundary");
+            buckets[local.getHour()]+=next-from;from=next;
+        }
+    }
+    private JSONObject last;
+    private String lastIdentity;
+    private final Map<String,Long> unclassified=new TreeMap<>();
+
+    HistoryReport(String period,String from,String to,Map<String,String> filters,LocalDate today,ZoneId zone){
+        this.zone=zone;
+        this.filters=new LinkedHashMap<>(filters);
+        LocalDate first,last;
+        switch(period){
+            case "today": first=last=today;break;
+            case "yesterday": first=last=today.minusDays(1);break;
+            case "week": first=today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));last=today;break;
+            case "month": first=today.withDayOfMonth(1);last=today;break;
+            case "year": first=today.withDayOfYear(1);last=today;break;
+            case "all": first=today.minusDays(29);last=today;break;
+            case "custom":
+                first=LocalDate.parse(from);last=LocalDate.parse(to);
+                if(first.isAfter(last)||last.isAfter(today)||first.plusDays(729).isBefore(last))
+                    throw new IllegalArgumentException("Invalid date range");
+                break;
+            default: throw new IllegalArgumentException("Invalid period");
+        }
+        start=first.isBefore(today.minusDays(29))?today.minusDays(29):first;
+        end=last;
+        for(String dimension:DIMENSIONS){
+            groups.put(dimension,new TreeMap<>());
+            options.put(dimension,new TreeSet<>());
+        }
+        groups.put("film_genres",new TreeMap<>());
+        groups.put("tv_genres",new TreeMap<>());
+        for(LocalDate day=start;!day.isAfter(end);day=day.plusDays(1))daily.put(day.toString(),0L);
+    }
+
+    long fromMillis(){return start.atStartOfDay(zone).toInstant().toEpochMilli();}
+    long untilMillis(){return end.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli();}
+
+    void add(JSONObject point,String device,long from,long until)throws Exception{add(point,device,from,until,true);}
+    void add(JSONObject point,String device,long from,long until,boolean titles)throws Exception{
+        long startMs=Math.max(from,fromMillis()),endMs=Math.min(until,untilMillis());
+        if(endMs<=startMs)return;
+        String provider=point.optString("app","Unknown");
+        if("YouTube (test)".equals(provider))provider="YouTube";
+        String type=PlaybackAccounting.kind(provider,point.optString("content_type","other"));
+        TreeSet<String> genres=PlaybackAccounting.genres(type,point.optString("genre"));
+        String[][] labels={{provider},{device},{type},genres.toArray(new String[0])};
+        boolean matches=true;
+        for(int i=0;i<DIMENSIONS.length;i++){
+            String key=DIMENSIONS[i];
+            String filter=filters.getOrDefault(key,"");
+            boolean found=filter.isEmpty();
+            for(String value:labels[i]){
+                if(options.get(key).size()<100)options.get(key).add(value);
+                if(value.equals(filter))found=true;
+            }
+            matches&=found;
+        }
+        if(!matches)return;
+        long duration=endMs-startMs;
+        total+=duration;
+        if(videoKind(type))addVideoHours(videoHours,startMs,endMs,zone);
+        for(int i=0;i<DIMENSIONS.length;i++)for(String label:labels[i])
+            groups.get(DIMENSIONS[i]).merge(label,duration,Long::sum);
+        if("film".equals(type)||"episode".equals(type)){
+            Map<String,Long> target=groups.get("film".equals(type)?"film_genres":"tv_genres");
+            for(String genre:genres)if(!"Unknown".equals(genre))target.merge(genre,duration,Long::sum);
+            if(genres.contains("Unknown"))unclassified.merge(type,duration,Long::sum);
+        }
+        long position=startMs;
+        while(position<endMs){
+            LocalDate day=java.time.Instant.ofEpochMilli(position).atZone(zone).toLocalDate();
+            long next=Math.min(endMs,day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli());
+            daily.merge(day.toString(),next-position,Long::sum);
+            position=next;
+        }
+        String title=PlaybackAccounting.title(provider,point.optString("title"),point.optString("series_name"),point.optString("artist"));
+        String identity=new JSONArray(java.util.Arrays.asList(provider,point.optString("title"),point.optString("series_name"),point.optString("artist"),point.opt("season_number"),point.opt("episode_number"))).toString();
+        if(last!=null&&identity.equals(lastIdentity)&&type.equals(last.optString("type"))&&provider.equals(last.optString("provider"))
+            &&device.equals(last.optString("device"))&&startMs==last.optLong("last_seen_ms")){
+            last.put("seconds",last.getDouble("seconds")+duration/1000.0)
+                .put("last_seen",endMs/1000.0).put("last_seen_ms",endMs);
+        }else{
+            lastIdentity=identity;
+            last=new JSONObject().put("title",titles?title:JSONObject.NULL).put("provider",provider).put("device",device)
+                .put("type",type).put("seconds",duration/1000.0).put("last_seen",endMs/1000.0)
+                .put("last_seen_ms",endMs);
+            recent.add(0,last);
+            if(recent.size()>20)recent.remove(20);
+        }
+    }
+
+    JSONObject json()throws Exception{
+        JSONObject days=new JSONObject(),breakdowns=new JSONObject(),facets=new JSONObject();
+        for(Map.Entry<String,Long> day:daily.entrySet())days.put(day.getKey(),day.getValue()/1000.0);
+        for(String dimension:groups.keySet()){
+            JSONObject breakdown=new JSONObject();
+            ArrayList<Map.Entry<String,Long>> values=new ArrayList<>(groups.get(dimension).entrySet());
+            values.sort((a,b)->Long.compare(b.getValue(),a.getValue()));
+            for(int i=0;i<Math.min(100,values.size());i++)
+                breakdown.put(values.get(i).getKey(),values.get(i).getValue()/1000.0);
+            breakdowns.put(dimension,breakdown);
+            if(options.containsKey(dimension))facets.put(dimension,new JSONArray(options.get(dimension)));
+        }
+        JSONArray hours=new JSONArray();for(long value:videoHours)hours.put(value/1000.0);
+        JSONObject habits=new JSONObject().put("seconds",hours).put("unknown_seconds",0).put("days",daily.size());
+        return new JSONObject().put("video_hours",habits).put("scope","local").put("from",start.toString()).put("to",end.toString())
+            .put("zone",zone.toString()).put("seconds",total/1000.0).put("daily",days)
+            .put("breakdowns",breakdowns).put("options",facets).put("recent",new JSONArray(recent))
+            .put("unclassified",new JSONObject().put("film",unclassified.getOrDefault("film",0L)/1000.0).put("episode",unclassified.getOrDefault("episode",0L)/1000.0));
+    }
+}

@@ -1,0 +1,50 @@
+{
+  "title": "AvoCARDo History",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Enable local playback history",
+        "description": "Choose devices explicitly. Only fresh, advancing Android media sessions are counted. No existing playback is backfilled. Titles are off by default; enabling them makes recent titles visible to Home Assistant users. Offline journal enrollment permanently selects journal-only accounting for that device until an explicit migration. Only approve devices you control. Unchecking dashboard installation removes only an unchanged dashboard created by this integration, never recorded history. Edited dashboards are retained.",
+        "data": {
+          "devices": "Devices to include",
+          "retention_days": "Retention in days",
+          "track_titles": "Store recent media titles",
+          "offline_devices": "Offline devices (one MQTT device ID=sensor.entity_id per line; blank disables approval)",
+          "install_dashboard": "Install AvoCARDo History dashboard",
+          "dashboard_sidebar": "Show dashboard in sidebar",
+          "device_aliases": "Combine device history (one source sensor=display sensor per line)"
+        }
+      }
+    },
+    "error": {
+      "no_devices": "Select at least one device.",
+      "invalid_offline_devices": "Each offline device must have a unique valid MQTT ID and a selected sensor entity.",
+      "invalid_device_aliases": "Use valid, distinct sensor entity IDs, one mapping per line, without chains or cycles."
+    },
+    "abort": {
+      "single_instance_allowed": "Only one history instance is supported."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "History settings",
+        "description": "Removing a device stops future recording; earlier records expire normally. Disabling titles clears stored titles. Retention applies to local history, not any independently recorded Home Assistant sensor data. Offline journal enrollment permanently selects journal-only accounting for that device until an explicit migration. Only approve devices you control. Unchecking dashboard installation removes only an unchanged dashboard created by this integration, never recorded history. Edited dashboards are retained.",
+        "data": {
+          "devices": "Devices to include",
+          "retention_days": "Retention in days",
+          "track_titles": "Store recent media titles",
+          "offline_devices": "Offline devices (one MQTT device ID=sensor.entity_id per line; blank disables approval)",
+          "install_dashboard": "Install AvoCARDo History dashboard",
+          "dashboard_sidebar": "Show dashboard in sidebar",
+          "device_aliases": "Combine device history (one source sensor=display sensor per line)"
+        }
+      }
+    },
+    "error": {
+      "no_devices": "Select at least one device.",
+      "invalid_offline_devices": "Each offline device must have a unique valid MQTT ID and a selected sensor entity.",
+      "invalid_device_aliases": "Use valid, distinct sensor entity IDs, one mapping per line, without chains or cycles."
+    }
+  }
+}

@@ -1,0 +1,3 @@
+<resources>
+    <string name="tivimate_reader_description">Optional phone and TV AvoCARDo reader for the TiviMate channel information bar. Reads visible channel labels only; never enters text, clicks, or controls your device. Enable in AvoCARDo first. Observed channel and timestamp can be sent to your configured Home Assistant broker.</string>
+</resources>

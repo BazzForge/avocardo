@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="monitoring_revocation_not_saved">Monitoring stopped. Android could not save the change. Reopen AvoCARDo and stop monitoring again to retry.</string>
+    <string name="regrant_media_access">After upgrading from an earlier review build, grant notification access to the current AvoCARDo service. If you use the TiviMate reader, re-enable it in Android accessibility settings.</string>
+    <string name="security_heading">Security and your data</string>
+    <string name="security_capture">AvoCARDo reads selected Android media sessions with your permission. Optional TiviMate accessibility access reads relevant interface information. The app does not record the screen or read notification messages.</string>
+    <string name="security_storage">Connection secrets and EPG URLs use AES-GCM with Android Keystore keys. Offline history payloads, including viewing titles and intervals, are encrypted separately. Queue IDs, timestamps, destination binding and enrollment metadata are app-private SQLite data without separate encryption. Downloaded guide data is app-private.</string>
+    <string name="security_backup">Android cloud backup and device transfer exclude app data. Explicit settings files use password-based AES-256-GCM encryption. LAN pairing uses an encrypted payload and short-lived pairing credentials. Offline history is excluded from settings transfers. Keep passwords and pairing codes private.</string>
+    <string name="security_transport">Use MQTT over TLS or a trusted encrypted tunnel. Plain MQTT does not encrypt credentials or playback data. The approved private EPG HTTP exception also sends data without transport encryption. Your broker and Home Assistant can retain received data.</string>
+    <string name="security_retention">Screenshots and shared diagnostics can expose viewing history and credentials. Offline recording requires approval by compatible AvoCARDo History. Pausing capture stops new records. Pausing MQTT keeps local capture available and pauses uploads.</string>
+    <string name="main_support_avocardo">♥   Support AvoCARDo   ↗</string>
+    <string name="main_checking">Checking…</string>
+    <string name="main_allow_screenshots_throughout_app">Allow screenshots throughout app</string>
+    <string name="main_high_contrast">High contrast</string>
+    <string name="main_record_offline_history">Record offline history</string>
+    <string name="main_automatic_refresh_save_to_apply">Automatic refresh (save to apply)</string>
+    <string name="main_allow_unencrypted_http_to_approved_private_provider_save_to_app">Allow unencrypted HTTP to approved private provider (save to apply)</string>
+    <string name="main_refresh_epg_now">Refresh EPG now</string>
+    <string name="main_show_password">Show password</string>
+    <string name="main_device_identity_excluded_for_transfer">Device identity (excluded for transfer)</string>
+    <string name="setup_test_the_current_details_before_saving">Test the current details before saving.</string>
+    <string name="setup_checking_your_broker">Checking your broker…</string>
+    <string name="setup_details_changed_test_again_before_saving">Details changed. Test again before saving.</string>
+    <string name="setup_could_not_save_settings_try_again">Could not save settings. Try again.</string>
+    <string name="tvlicence_offline_document_scroll_select_buttons_back_closes">Offline document · ↑ ↓ scroll · ← → select buttons · Back closes</string>
+    <string name="source_overview">%1$d / %2$d sources enabled\n%3$s\nMatching media sessions: %4$d</string>
+    <string name="no_sources_enabled">No sources enabled</string>
+    <string name="connection_overview">%1$s · %2$s\nConnections this process: %3$d\n%4$s</string>
+    <string name="mqtt_on">MQTT enabled</string>
+    <string name="mqtt_off">MQTT disabled</string>
+    <string name="mqtt_last_publish">Last broker-accepted state: %1$d s ago</string>
+    <string name="mqtt_no_publish">No successful publish this process</string>
+    <string name="monitoring_overview">%1$s · %2$s\n%3$s</string>
+    <string name="monitoring_on">Monitoring enabled</string>
+    <string name="monitoring_off">Monitoring disabled</string>
+    <string name="monitoring_service_on">Persistent service running</string>
+    <string name="monitoring_service_off">Persistent service not running</string>
+</resources>

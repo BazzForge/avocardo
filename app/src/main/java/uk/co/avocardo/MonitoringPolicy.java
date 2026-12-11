@@ -1,0 +1,43 @@
+package uk.co.avocardo;
+
+/** Pure timing and lifecycle policy. No Android or network side effects. */
+final class MonitoringPolicy {
+    static final long CAPTURE_MAX_AGE_MS=45000L, IDLE_HEARTBEAT_MS=60000L, WATCHDOG_MS=15000L, REBIND_MIN_MS=60000L;
+    static final long ACTIVE_CAPTURE_MS=3000L, EMPTY_CAPTURE_MS=10000L;
+    // Android may defer timer execution while the display is off. Allow
+    // ordinary scheduling jitter without requesting a wake lock or exemption.
+    // Keep the application heartbeat and capture freshness bounds unchanged.
+    static final int MQTT_KEEPALIVE_SECONDS=60;
+    static long captureDelay(boolean successful,boolean enabled,int matchingSessions,boolean readerEnabled,boolean eventsRegistered){
+        // Keep the original cadence for uncertain captures, existing sessions,
+        // TiviMate accessibility observations, and devices without callbacks.
+        return successful&&eventsRegistered&&(!enabled||matchingSessions==0&&!readerEnabled)?EMPTY_CAPTURE_MS:ACTIVE_CAPTURE_MS;
+    }
+    static final String AUTHORIZED="persistent_monitor_authorized";
+    static boolean serviceAllowed(boolean authorized,boolean monitor,boolean secureReady){return authorized&&monitor&&secureReady;}
+    static boolean freshCapture(boolean populated,long captured,long now){return populated&&captured>=0&&now>=captured&&now-captured<=CAPTURE_MAX_AGE_MS;}
+    static boolean due(long now,long previous,long interval){return previous<0||now<previous||now-previous>=interval;}
+    static boolean watchdogRebind(boolean ready,boolean stale,boolean attempted,long now,long lastRebind){
+        return (!ready||stale&&attempted)&&due(now,lastRebind,REBIND_MIN_MS);
+    }
+    // Paused journals never record or publish; keep queue diagnostics bounded.
+    static boolean pausedJournalCheckDue(long now,long last){return due(now,last,15000L);}
+    static boolean heartbeatDue(long now,long last){return due(now,last,IDLE_HEARTBEAT_MS);}
+    // A local network may be usable without Internet or a default route.
+    // Negative count means unavailable information, never permission to suppress.
+    static boolean definitelyOffline(boolean defaultNetwork,int networkCount){
+        return !defaultNetwork&&networkCount==0;
+    }
+    static final long ROUTE_RECOVERY_MIN_MS=5000L;
+    // Bound refresh requests when notification access is missing or the device
+    // is asleep. The normal listener/service watchdog remains authoritative.
+    static boolean captureRefreshDue(long now,long last){return due(now,last,5000L);}
+    static boolean wakeAfterCapture(java.util.concurrent.atomic.AtomicBoolean waiting,boolean enabled,boolean populated){
+        return enabled&&populated&&waiting.getAndSet(false);
+    }
+    static boolean routeRecoveryDue(boolean routeChanged,long now,long last){return routeChanged&&due(now,last,ROUTE_RECOVERY_MIN_MS);}
+    // Consume only a due signal. An event inside the cooldown remains pending.
+    static boolean consumeRouteRecovery(java.util.concurrent.atomic.AtomicBoolean pending,long now,long last){
+        return routeRecoveryDue(pending.get(),now,last)&&pending.getAndSet(false);
+    }
+}

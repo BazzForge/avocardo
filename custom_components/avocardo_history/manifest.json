@@ -1,0 +1,20 @@
+{
+  "domain": "avocardo_history",
+  "name": "AvoCARDo History",
+  "codeowners": [
+    "@BazzForge"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "http",
+    "lovelace",
+    "mqtt",
+    "websocket_api"
+  ],
+  "documentation": "https://github.com/BazzForge/avocardo-history",
+  "integration_type": "service",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/BazzForge/avocardo-history/issues",
+  "requirements": [],
+  "version": "0.1.22"
+}

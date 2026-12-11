@@ -1,0 +1,38 @@
+{
+  "title": "AvoCARDo History",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Enable local playback history",
+        "description": "Choose devices explicitly. Only fresh, advancing Android media sessions are counted. No existing playback is backfilled. Titles are off by default; enabling them makes recent titles visible to Home Assistant users.",
+        "data": {
+          "devices": "Devices to include",
+          "retention_days": "Retention in days",
+          "track_titles": "Store recent media titles"
+        }
+      }
+    },
+    "error": {
+      "no_devices": "Select at least one device."
+    },
+    "abort": {
+      "single_instance_allowed": "Only one history instance is supported."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "History settings",
+        "description": "Removing a device stops future recording; earlier records expire normally. Disabling titles clears stored titles. Retention applies to local history, not any independently recorded Home Assistant sensor data.",
+        "data": {
+          "devices": "Devices to include",
+          "retention_days": "Retention in days",
+          "track_titles": "Store recent media titles"
+        }
+      }
+    },
+    "error": {
+      "no_devices": "Select at least one device."
+    }
+  }
+}

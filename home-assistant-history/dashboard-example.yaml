@@ -1,0 +1,67 @@
+title: AvoCARDo History
+views:
+  - title: History
+    path: history
+    icon: mdi:chart-bar
+    cards:
+      - type: entities
+        title: Playback time (device-hours)
+        entities:
+          - sensor.viewmetry_history_today
+          - sensor.viewmetry_history_month
+          - sensor.viewmetry_history_year
+          - sensor.viewmetry_history_overview
+      - type: markdown
+        title: This month by app
+        content: |
+          {% set apps = state_attr('sensor.viewmetry_history_month','apps') or {} %}
+          {% for app, hours in apps.items() %}
+          **{{ app }}** · {{ hours | round(2) }} h
+          {% else %}
+          No confirmed playback recorded yet.
+          {% endfor %}
+      - type: markdown
+        title: This month by device
+        content: |
+          {% for device, hours in (state_attr('sensor.viewmetry_history_month','devices') or {}).items() %}
+          **{{ state_attr(device,'friendly_name') or device }}** · {{ hours | round(2) }} h
+          {% else %}
+          No confirmed playback recorded yet.
+          {% endfor %}
+      - type: markdown
+        title: Daily playback — last 31 days
+        content: |
+          {% for row in state_attr('sensor.viewmetry_history_overview','daily') or [] %}
+          {{ row.date[5:] }} · {{ row.hours | round(2) }} h {{ '▰' * ([((row.hours * 2)|round(0)|int),24] | min) }}
+          {% endfor %}
+      - type: markdown
+        title: Recently played (optional)
+        content: |
+          {% if not state_attr('sensor.viewmetry_history_overview','title_history_enabled') %}
+          Title history is disabled.
+          {% else %}
+          {% for item in state_attr('sensor.viewmetry_history_overview','recent') or [] %}
+          **{{ item.title | e }}** · {{ item.app }} · {{ item.minutes }} min
+          {% else %}
+          No playback recorded yet.
+          {% endfor %}
+          {% endif %}
+      - type: markdown
+        title: Film genres this month
+        content: |
+          {% for genre, hours in (state_attr('sensor.viewmetry_history_month','film_genres') or {}).items() %}
+          **{{ genre }}** · {{ hours | round(2) }} h
+          {% else %}
+          No classified film playback yet.
+          {% endfor %}
+          Unclassified: {{ state_attr('sensor.viewmetry_history_month','unclassified_film_hours') | float(0) | round(2) }} h
+      - type: markdown
+        title: TV genres this month
+        content: |
+          {% for genre, hours in (state_attr('sensor.viewmetry_history_month','tv_genres') or {}).items() %}
+          **{{ genre }}** · {{ hours | round(2) }} h
+          {% else %}
+          No classified TV playback yet.
+          {% endfor %}
+          Unclassified: {{ state_attr('sensor.viewmetry_history_month','unclassified_tv_hours') | float(0) | round(2) }} h
+          Multiple genre labels can overlap; overall playback totals never double count.

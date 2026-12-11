@@ -1,0 +1,15 @@
+.gradle/
+**/build/
+local.properties
+.idea/
+*.jks
+*.keystore
+
+*.p12
+*.pfx
+*.pem
+*.key
+.env
+.env.*
+marketplace-review/
+public-review/

@@ -1,0 +1,7 @@
+title: AvoCARDo History
+views:
+  - title: History
+    path: history
+    icon: mdi:chart-bar
+    cards:
+      - type: custom:avocardo-history-query-card
