@@ -8,13 +8,11 @@ Watching a film on Plex? Enjoying a video on SmartTube? Listening to Spotify? Av
 
 Want to know how many hours you've spent watching films this month, or which genres you enjoy most? Add AvoCARDo History for a little more insight into your viewing habits.
 
-> **Development preview:** AvoCARDo is currently being tested privately. Private isolated installation, upgrade, browser regression and real Home Assistant frontend/MQTT/restart acceptance have passed on the tested runtime. Physical-device acceptance, official Marketplace catalogue validation and public release approval remain outstanding; there are no public downloads.
+> **Private release candidate:** Android v0.3.3. Automated and isolated Home Assistant runtime tests completed; device acceptance and December MQTT follow-up are owner-reported. Final distribution rights and publication approval remain pending.
 
-## Next private release candidate
+## Release candidate v0.3.3
 
-Android 0.3.2 / History 0.1.21 adds optional private GitHub update discovery, a conditional Welcome update button displaying installed and available versions, and a longer MQTT keepalive to tolerate observed physical background timeout churn. Pre-promotion runtime tests passed 207 checks per API 28/35 including native Welcome layout, encrypted credential isolation and actual loopback MQTT recovery. The update checker requires a user-provided fine-grained Actions read-only token; actual authenticated GitHub discovery and physical phone/TV use still require acceptance. No automatic downloads, no public publication, and no claim of measured battery improvement.
-
-Android 0.3.1 / History 0.1.21 consolidate faster MQTT recovery, reduced network work when no network is available, fewer encrypted journal metadata and diagnostics queries, and a small frontend version footer with automatic dashboard cache invalidation. Offline recording and acknowledgement validation remain intact. The isolated Android 9 and 15 runtime suites (176 checks each) included actual MQTT socket loss and recovery before version promotion. Physical battery savings and unattended recovery on individual devices are not yet established. Private review only; no public download or deployment.
+The public-profile candidate supports HTTPS EPG connections only and excludes the private recovery updater. External YouTube enrichment remains disabled. Back up settings before replacing an existing private installation; downgrade compatibility is not guaranteed.
 
 ## Pick your ingredients
 
@@ -309,3 +307,11 @@ Start persistent background monitoring explicitly on each device after updating.
 ### History v0.2.73 development
 
 The private v0.2.73 branch adds an opt-in encrypted device history, an explicitly authorised read-only household view, and an optional configurable Home Assistant overview card. See [History setup, privacy and recovery](docs/history-v0273.md).
+
+## Secure MQTT deployment
+
+Read the [MQTT deployment security guide](docs/mqtt-deployment-security.md) before connecting devices. Use distinct authenticated device principals and enforced topic ACLs; household History queries expose household statistics to authorized devices. Do not enable household MQTT History access where broker isolation cannot be enforced. TLS with certificate verification is required on untrusted networks. This guidance is not a complete broker policy.
+
+## Distribution status
+
+Private staging only. Final third-party rights and publication approval remain outstanding. Official marketplace acceptance is not claimed.
