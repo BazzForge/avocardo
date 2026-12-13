@@ -8,6 +8,9 @@ final class ProviderConsent {
     private ProviderConsent() {}
     static boolean legacyProfile() { return BuildConfig.LEGACY_PROVIDER_PROFILE; }
     static boolean historyAllowed(SharedPreferences prefs, org.json.JSONObject state) {
+        if("plex_companion_timeline".equals(state.optString("playback_evidence")))
+            return enabled(prefs,"plex_companion_enabled",false)&&enabled(prefs,"plex_reader_enabled",false)
+                &&prefs.getBoolean("monitor",true)&&prefs.getBoolean("monitor_plex",true);
         return !"Spotify".equals(state.optString("app")) ||
             (legacyProfile() ||
              (enabled(prefs,"monitor_spotify",false)&&enabled(prefs,"spotify_history_enabled",false)));
@@ -17,7 +20,7 @@ final class ProviderConsent {
         switch (key) {
             case "metadata_enabled": case "tvmaze_enabled": case "plex_enabled":
             case "monitor_spotify": case "spotify_history_enabled":
-            case "tivimate_public_catalogue_enabled": case "tivimate_reader_enabled": case "plex_reader_enabled":
+            case "tivimate_public_catalogue_enabled": case "tivimate_reader_enabled": case "plex_reader_enabled": case "plex_companion_enabled":
                 return true;
             default: return false;
         }
@@ -37,6 +40,8 @@ final class ProviderConsent {
                 detail="Records listening activity and duration locally and may synchronise it to Home Assistant. This is separate from live monitoring.\nhttps://www.spotify.com/legal/\nhttps://www.spotify.com/legal/privacy-policy/"; break;
             case "tivimate_public_catalogue_enabled":
                 detail="Downloads external channel catalogue data and matched artwork. Channel information and artwork may be displayed or sent through MQTT. Catalogue licensing does not grant all logo rights.\nhttps://github.com/iptv-org/api\nhttps://github.com/iptv-org/database"; break;
+            case "plex_companion_enabled":
+                detail="Experimental read-only Plex player timeline on this device only (loopback HTTP, no credentials). Requires the local Plex accessibility reader to confirm foreground. Verified video details may enter local history and MQTT. No remote requests or playback commands.\nhttps://www.plex.tv/about/privacy-legal/"; break;
             case "plex_reader_enabled":
                 detail="Optional local Plex playback controls reader. Android accessibility permission is required separately. Only visible Plex episode labels and playback timings are inspected; verified observations may be recorded locally and sent through MQTT. No server credentials, screenshots or remote actions.\nhttps://www.plex.tv/about/privacy-legal/"; break;
             case "tivimate_reader_enabled":

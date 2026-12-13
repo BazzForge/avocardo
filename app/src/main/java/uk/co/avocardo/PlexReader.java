@@ -71,7 +71,7 @@ public final class PlexReader extends AccessibilityService {
     private final Runnable poll=new Runnable(){public void run(){sample();if(enabled(prefs))handler.postDelayed(this,2000);}};
     private final SharedPreferences.OnSharedPreferenceChangeListener preferenceListener=(p,k)->{
         if(k==null||KEY.equals(k)||ProviderConsent.revisionKey(KEY).equals(k)||"monitor".equals(k)||"monitor_plex".equals(k)){
-            lastPlexEvent=0;lastPlexEventType=0;
+            confirmedForegroundAt=0;lastPlexEvent=0;lastPlexEventType=0;
             clear("settings_changed");
             handler.removeCallbacks(poll);handler.post(poll);
         }
@@ -81,20 +81,25 @@ public final class PlexReader extends AccessibilityService {
         Label(String t,Rect b){text=t;bounds=b;}
     }
     @Override protected void onServiceConnected(){
-        super.onServiceConnected();foregroundObservedAt=0;lastPlexEvent=0;lastPlexEventType=0;prefs=SecureSettings.open(this);latest=null;status="awaiting_controls";
+        super.onServiceConnected();confirmedForegroundAt=0;foregroundObservedAt=0;lastPlexEvent=0;lastPlexEventType=0;prefs=SecureSettings.open(this);latest=null;status="awaiting_controls";
         prefs.registerOnSharedPreferenceChangeListener(preferenceListener);
         handler.removeCallbacks(poll);handler.post(poll);
     }
     private static volatile long lastPlexEvent;
     private static volatile long foregroundObservedAt;
+    private static volatile long confirmedForegroundAt;
+    static boolean recentForeground(SharedPreferences p,long now){
+        long seen=confirmedForegroundAt;
+        return enabled(p)&&seen>0&&now>=seen&&now-seen<=3500;
+    }
     private static volatile int lastPlexEventType;
     @Override public void onAccessibilityEvent(AccessibilityEvent event){
         if(event==null||!enabled(prefs)||!PACKAGE.contentEquals(event.getPackageName()==null?"":event.getPackageName()))return;
         lastPlexEvent=SystemClock.elapsedRealtime();
         lastPlexEventType=event.getEventType();
     }
-    @Override public void onInterrupt(){clear("interrupted");}
-    @Override public void onDestroy(){handler.removeCallbacksAndMessages(null);if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(preferenceListener);clear("not_connected");super.onDestroy();}
+    @Override public void onInterrupt(){confirmedForegroundAt=0;clear("interrupted");}
+    @Override public void onDestroy(){confirmedForegroundAt=0;handler.removeCallbacksAndMessages(null);if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(preferenceListener);clear("not_connected");super.onDestroy();}
     private static void collect(AccessibilityNodeInfo n,Rect screen,ArrayList<Label> labels,int[] count,int[] detail,int depth){
         if(n==null||depth>20||count[0]++>=200||labels.size()>=60)return;
         if(!PACKAGE.contentEquals(n.getPackageName()==null?"":n.getPackageName())){detail[1]++;return;}
@@ -139,12 +144,13 @@ public final class PlexReader extends AccessibilityService {
     }
     private void clear(String reason){if(!"episode_unavailable".equals(reason))foregroundObservedAt=0;boolean changed=latest!=null||!reason.equals(status);latest=null;status=reason;if(changed)MediaListener.refreshCapture();}
     private void sample(){
-        resetScan();
+        resetScan();confirmedForegroundAt=0;
         if(!enabled(prefs)){clear("disabled");return;}
         AccessibilityNodeInfo root=null;
         try{
             root=getRootInActiveWindow();
             if(root==null||!PACKAGE.contentEquals(root.getPackageName()==null?"":root.getPackageName())){clear("not_foreground");return;}
+            confirmedForegroundAt=SystemClock.elapsedRealtime();
             Rect screen=new Rect();root.getBoundsInScreen(screen);
             if(screen.width()<240||screen.height()<180){clear("invalid_viewport");return;}
             ArrayList<Label> labels=new ArrayList<>();int[] count={0};int[] detail=new int[SCAN_KEYS.length];collect(root,screen,labels,count,detail,0);scanDetail=detail;

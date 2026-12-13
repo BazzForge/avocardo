@@ -3,7 +3,7 @@ android {
     namespace 'uk.co.avocardo'
     compileSdk 35
     buildFeatures { buildConfig true }
-    defaultConfig { applicationId 'uk.co.avocardo'; minSdk 26; targetSdk 35; versionCode 102; versionName '0.3.8'; buildConfigField 'String', 'PRIVATE_EPG_HOST', '""'; buildConfigField 'boolean', 'LEGACY_PROVIDER_PROFILE', (providers.gradleProperty('avocardoPrivateEpg').orElse('false').get() == 'true').toString() }
+    defaultConfig { applicationId 'uk.co.avocardo'; minSdk 26; targetSdk 35; versionCode 103; versionName '0.3.9'; buildConfigField 'String', 'PRIVATE_EPG_HOST', '""'; buildConfigField 'boolean', 'LEGACY_PROVIDER_PROFILE', (providers.gradleProperty('avocardoPrivateEpg').orElse('false').get() == 'true').toString() }
     signingConfigs {
         if (System.getenv('MB_KEYSTORE_FILE')) {
             persistent {
@@ -28,7 +28,8 @@ android {
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     packaging { resources { excludes += ['META-INF/DEPENDENCIES','META-INF/LICENSE','META-INF/NOTICE'] } }
 }
-// Default is always HTTPS-only. The private overlay is excluded from public snapshots.
+// Public EPG and external HTTP requests remain HTTPS-only; only local Plex loopback is excepted.
+// The private overlay is excluded from public snapshots.
 if (providers.gradleProperty('avocardoPrivateEpg').orElse('false').get() == 'true') {
     def privatePolicy = file('private-epg.gradle')
     if (!privatePolicy.isFile()) throw new GradleException('Private EPG policy is not available in this source distribution')

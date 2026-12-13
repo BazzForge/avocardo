@@ -47,7 +47,7 @@ public class ProviderConsentTest {
         assertFalse(prefs.getBoolean(key,true));
     }
     @Test public void disclosureForEachManagedProvider(){
-        for(String key:new String[]{"metadata_enabled","tvmaze_enabled","plex_enabled","monitor_spotify","spotify_history_enabled","tivimate_public_catalogue_enabled","tivimate_reader_enabled"}){
+        for(String key:new String[]{"metadata_enabled","tvmaze_enabled","plex_enabled","monitor_spotify","spotify_history_enabled","tivimate_public_catalogue_enabled","tivimate_reader_enabled","plex_reader_enabled","plex_companion_enabled"}){
             assertTrue(ProviderConsent.managed(key));
             assertTrue(ProviderConsent.disclosure(key).contains("https://"));
         }
