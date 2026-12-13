@@ -71,9 +71,16 @@ final class HistoryPage {
         final android.widget.ImageView image;
         ArtworkRow(String url,android.widget.ImageView image){this.url=url;this.image=image;}
     }
+    private boolean posterAllowed(String url){
+        SecureSettings prefs=SecureSettings.open(activity);
+        if(!prefs.ready())return false;
+        if(url.startsWith("https://image.tmdb.org/"))return ProviderConsent.enabled(prefs,"metadata_enabled",false);
+        if(url.startsWith("https://static.tvmaze.com/"))return MetadataEnricher.mazeEnabled(prefs);
+        return false;
+    }
     private boolean artworkAllowed(){
         SecureSettings prefs=SecureSettings.open(activity);
-        return visible&&!activity.isDestroyed()&&prefs.ready()&&prefs.getBoolean("metadata_enabled",false);
+        return visible&&!activity.isDestroyed()&&prefs.ready()&&(ProviderConsent.enabled(prefs,"metadata_enabled",false)||MetadataEnricher.mazeEnabled(prefs));
     }
     private void loadArtwork(java.util.List<ArtworkRow> rows,int request){
         if(rows.isEmpty()||!artworkAllowed())return;
@@ -81,11 +88,12 @@ final class HistoryPage {
             java.util.Map<String,android.graphics.Bitmap> loaded=new java.util.HashMap<>();
             for(ArtworkRow row:rows){
                 if(Thread.currentThread().isInterrupted()||request!=generation||!artworkAllowed())return;
+                if(!posterAllowed(row.url))continue;
                 if(!loaded.containsKey(row.url))loaded.put(row.url,MetadataEnricher.historyPoster(row.url));
                 android.graphics.Bitmap bitmap=loaded.get(row.url);
                 if(bitmap==null)continue;
                 activity.runOnUiThread(()->{
-                    if(request!=generation||!artworkAllowed()||row.image.getParent()==null)return;
+                    if(request!=generation||!artworkAllowed()||!posterAllowed(row.url)||row.image.getParent()==null)return;
                     int max=dp(104);
                     int[] fit=MetadataEnricher.fittedSize(bitmap.getWidth(),bitmap.getHeight(),max);
                     LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(fit[0],fit[1]);
@@ -388,7 +396,7 @@ final class HistoryPage {
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(4),0,dp(4));log.addView(event,lp);
             JSONObject retained=row.optJSONObject("details");
             String poster=retained==null?"":retained.optString("poster_url","");
-            if(allowArtwork&&!row.isNull("title")&&MetadataEnricher.validHistoryPoster(poster)){
+            if(allowArtwork&&!row.isNull("title")&&MetadataEnricher.validHistoryPoster(poster)&&posterAllowed(poster)){
                 android.widget.ImageView image=new android.widget.ImageView(activity);
                 image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
                 image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);

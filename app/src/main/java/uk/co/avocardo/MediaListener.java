@@ -182,6 +182,38 @@ public class MediaListener extends NotificationListenerService {
         return next;
     }
     private static Bitmap bitmap(MediaMetadata m){ if(m!=null)for(String k:new String[]{MediaMetadata.METADATA_KEY_DISPLAY_ICON,MediaMetadata.METADATA_KEY_ART,MediaMetadata.METADATA_KEY_ALBUM_ART})try{Bitmap b=m.getBitmap(k);if(b!=null)return b;}catch(Exception ignored){}return null; }
+    // Inspect only current Plex notifications; never retain or export a session token.
+    // An active native session always wins. A notification alone is not playback evidence.
+    private MediaController notificationPlexController(){
+        try {
+            android.service.notification.StatusBarNotification[] notices=getActiveNotifications();
+            if(notices==null||notices.length>64)return null;
+            MediaController selected=null;
+            for(android.service.notification.StatusBarNotification notice:notices){
+                if(notice==null||!"com.plexapp.android".equals(notice.getPackageName()))continue;
+                android.app.Notification notification=notice.getNotification();
+                if(notification==null||notification.extras==null)continue;
+                Object token=notification.extras.get(android.app.Notification.EXTRA_MEDIA_SESSION);
+                if(!(token instanceof android.media.session.MediaSession.Token))continue;
+                MediaController controller=new MediaController(this,(android.media.session.MediaSession.Token)token);
+                if(!"com.plexapp.android".equals(controller.getPackageName()))continue;
+                PlaybackState playback=controller.getPlaybackState();
+                MediaMetadata metadata=controller.getMetadata();
+                if(playback==null||metadata==null||first(metadata,MediaMetadata.METADATA_KEY_TITLE,MediaMetadata.METADATA_KEY_DISPLAY_TITLE)==null)continue;
+                long age=SystemClock.elapsedRealtime()-playback.getLastPositionUpdateTime();
+                if(!PlexOverlayPolicy.notificationPlaybackFresh(playback.getState()==PlaybackState.STATE_PLAYING,playback.getPosition(),playback.getPlaybackSpeed(),playback.getLastPositionUpdateTime(),age))continue;
+                if(selected!=null&&!selected.getSessionToken().equals(controller.getSessionToken()))return null;
+                selected=controller;
+            }
+            return selected;
+        }catch(Exception ignored){return null;}
+    }
+    @Override public void onNotificationPosted(android.service.notification.StatusBarNotification notice){
+        if(notice!=null&&"com.plexapp.android".equals(notice.getPackageName()))requestCapture();
+    }
+    @Override public void onNotificationRemoved(android.service.notification.StatusBarNotification notice){
+        if(notice!=null&&"com.plexapp.android".equals(notice.getPackageName()))requestCapture();
+    }
     private void sample(){
         SharedPreferences prefs=SecureSettings.open(this);
         boolean enabled=prefs.getBoolean("monitor",true);
@@ -189,10 +221,20 @@ public class MediaListener extends NotificationListenerService {
         if(!enabled){ nextCaptureDelay=MonitoringPolicy.captureDelay(true,false,0,false,sessionEventsRegistered); clearArtworkCache(); if(deviceHistory!=null)deviceHistory.breakCapture(); status="Monitoring paused"; latest=new Snapshot(new JSONObject(),new JSONArray(),null); if(mqtt!=null)mqtt.offer(latest,false);return; }
         MediaSessionManager manager=(MediaSessionManager)getSystemService(MEDIA_SESSION_SERVICE);
         List<MediaController> sessions=new ArrayList<>(manager.getActiveSessions(new ComponentName(this,MediaListener.class)));
+        int observedSessionCount=sessions.size();
+        int observedPlexSessions=0;
+        for(MediaController controller:sessions)if("Plex".equals(app(controller.getPackageName())))observedPlexSessions++;
+        boolean recoveredPlex=false;
+        if(observedPlexSessions==0&&prefs.getBoolean("monitor_plex",true)){
+            MediaController recovered=notificationPlexController();
+            if(recovered!=null){sessions.add(recovered);recoveredPlex=true;}
+        }
         sessions.removeIf(c->!allowed(c.getPackageName(),prefs)); sessions.sort((a,b)->Integer.compare(priority(b),priority(a)));
         JSONArray raw=new JSONArray();
         JSONObject current=new JSONObject(); byte[] art=null; String plexId=null;
-        put(current,"schema_version",2); put(current,"device_model",android.os.Build.MODEL); put(current,"state","idle"); put(current,"session_count",sessions.size());
+        put(current,"schema_version",2); put(current,"app_version",BuildConfig.VERSION_NAME); put(current,"app_version_code",BuildConfig.VERSION_CODE); put(current,"device_model",android.os.Build.MODEL); put(current,"state","idle"); put(current,"session_count",sessions.size()); put(current,"android_session_count",observedSessionCount); put(current,"android_plex_session_count",observedPlexSessions); put(current,"plex_monitor_enabled",prefs.getBoolean("monitor_plex",true));
+        put(current,"plex_notification_recovery",recoveredPlex?"fresh_controller":"not_available");
+        
         for(int i=0;i<sessions.size();i++){
             MediaController c=sessions.get(i); MediaMetadata m=c.getMetadata(); PlaybackState p=c.getPlaybackState();
             JSONObject d=new JSONObject(); put(d,"package",c.getPackageName()); put(d,"app",app(c.getPackageName()));
@@ -209,6 +251,7 @@ public class MediaListener extends NotificationListenerService {
             if(p!=null){put(d,"playback_state",state(p.getState()));put(d,"position_ms",p.getPosition());put(d,"buffered_position_ms",p.getBufferedPosition());put(d,"speed",p.getPlaybackSpeed());put(d,"supported_actions",p.getActions());put(d,"playback_extras",bundle(p.getExtras()));}
             raw.put(d);
             if(i!=0)continue;
+            if(recoveredPlex&&"Plex".equals(app(c.getPackageName())))put(current,"playback_evidence","plex_notification_session");
             put(current,"app",app(c.getPackageName())); put(current,"package",c.getPackageName());
             put(current,"title",first(m,MediaMetadata.METADATA_KEY_TITLE,MediaMetadata.METADATA_KEY_DISPLAY_TITLE));
             put(current,"subtitle",first(m,MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)); put(current,"description",first(m,MediaMetadata.METADATA_KEY_DISPLAY_DESCRIPTION));
@@ -237,14 +280,51 @@ public class MediaListener extends NotificationListenerService {
             if(enricher!=null)art=enricher.enrich(current,null,null);
             put(current,"artwork_available",art!=null);
         }
+        PlexReader.append(current,prefs);
+
+        // Diagnostics only: public audio configurations are anonymous, not Plex attribution.
+        // Restrict collection to consented Plex-reader foreground observations without native sessions.
+        boolean competingPlayback=false;
+        for(MediaController c:sessions){
+            PlaybackState p=c.getPlaybackState();
+            if(p!=null&&(p.getState()==PlaybackState.STATE_PLAYING||p.getState()==PlaybackState.STATE_BUFFERING||p.getState()==PlaybackState.STATE_CONNECTING))competingPlayback=true;
+        }
+        if(observedPlexSessions==0&&!recoveredPlex&&!competingPlayback&&prefs.getBoolean("monitor_plex",true)
+            &&ProviderConsent.enabled(prefs,"plex_reader_enabled",false)
+            &&"episode_unavailable".equals(current.optString("plex_reader_status"))
+            &&current.optLong("plex_foreground_age_ms",-1)>=0&&current.optLong("plex_foreground_age_ms",-1)<=5000){
+            try{
+                android.media.AudioManager audio=getSystemService(android.media.AudioManager.class);
+                if(audio!=null){
+                    java.util.List<android.media.AudioPlaybackConfiguration> configs=audio.getActivePlaybackConfigurations();
+                    int media=0,movie=0;
+                    for(android.media.AudioPlaybackConfiguration config:configs){
+                        android.media.AudioAttributes attrs=config.getAudioAttributes();
+                        if(attrs!=null&&attrs.getUsage()==android.media.AudioAttributes.USAGE_MEDIA){
+                            media++;
+                            if(attrs.getContentType()==android.media.AudioAttributes.CONTENT_TYPE_MOVIE)movie++;
+                        }
+                    }
+                    put(current,"plex_audio_probe","anonymous_device_activity");
+                    put(current,"plex_audio_media_count",media);
+                    put(current,"plex_audio_movie_count",movie);
+                }
+            }catch(Exception ignored){put(current,"plex_audio_probe","unavailable");}
+        }
+
+        if(enricher!=null&&"local_overlay_progress".equals(current.optString("playback_evidence"))){
+            art=enricher.enrich(current,null,null);
+            put(current,"artwork_available",art!=null);
+        }
         MonitoringService.appendHealth(this,current);MqttBridge.appendHealth(current);put(current,"monitoring_capture_failures",captureFailures);
         put(current,"captured_at_ms",System.currentTimeMillis());
+        put(current,"history_recording_allowed",ProviderConsent.historyAllowed(prefs,current));
         Snapshot next=new Snapshot(current,raw,art);lastCaptureElapsed=next.capturedElapsed;latest=next;status="Monitoring active · "+sessions.size()+" matching sessions";
         String fp=current.optString("app")+"|"+current.optString("title")+"|"+current.optString("state")+"|"+current.optString("artwork_available")+"|"+current.optString("metadata_status")+"|"+current.optString("episode_number")+"|"+raw.length();
         if(!fp.equals(fingerprint)){fingerprint=fp;history.add(current.toString());}
         if(mqtt!=null)mqtt.offer(next,true);
         if(deviceHistory!=null)deviceHistory.offer(next);
-        nextCaptureDelay=MonitoringPolicy.captureDelay(true,true,sessions.size(),prefs.getBoolean("monitor_tivimate",true)&&prefs.getBoolean("tivimate_reader_enabled",false),sessionEventsRegistered);
+        nextCaptureDelay=MonitoringPolicy.captureDelay(true,true,sessions.size(),(prefs.getBoolean("monitor_tivimate",true)&&prefs.getBoolean("tivimate_reader_enabled",false))||PlexReader.requiresActiveCapture(prefs),sessionEventsRegistered);
     }
     static void clearDiagnosticHistory(){history.clear();}
     static String export(){JSONObject o=new JSONObject();put(o,"note","Diagnostic values are app-reported; some metadata strings can still contain personal information. Review before sharing.");put(o,"status",status);put(o,"mqtt",MqttBridge.diagnostics());Snapshot snapshot=latest;put(o,"current",snapshot.state);put(o,"sessions",snapshot.raw);JSONArray h=new JSONArray();for(String s:history.copy())try{h.put(new JSONObject(s));}catch(Exception ignored){}put(o,"recent_changes",h);try{return o.toString(2);}catch(Exception e){return o.toString();}}

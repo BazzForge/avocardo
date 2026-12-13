@@ -100,6 +100,9 @@ def sample(device, state, attrs, received, secret):
     if attrs.get("schema_version") != 2:
         return None
     app = APPS.get(clean(attrs.get("app")).lower())
+    # New clients explicitly declare their recording preference; legacy clients retain behaviour.
+    if app == "Spotify" and "history_recording_allowed" in attrs and attrs["history_recording_allowed"] is not True:
+        return None
     # Older versions could mix externally fetched data with local observations.
     if app in ("YouTube", "SmartTube") and ("youtube" in clean(attrs.get("metadata_source")).lower() or "youtube" in clean(attrs.get("artwork_source")).lower()):
         return None

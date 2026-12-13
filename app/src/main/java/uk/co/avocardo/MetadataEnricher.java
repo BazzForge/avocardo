@@ -52,17 +52,23 @@ final class MetadataEnricher {
                 plex?prefs.getString("plex_token","").trim():""};
         }
     }
+    static boolean mazeEnabled(SharedPreferences prefs){
+        return ProviderConsent.enabled(prefs,"tvmaze_enabled",true)
+            &&(!ProviderConsent.legacyProfile()||prefs.getBoolean("metadata_enabled",false));
+    }
     synchronized byte[] enrich(JSONObject s,byte[] art,String id){
         boolean vod="TiviMate".equals(str(s,"app"))&&"vod".equals(str(s,"tivimate_mode"));
-        boolean external=prefs.getBoolean("metadata_enabled",false),maze=prefs.getBoolean("tvmaze_enabled",true),plex=prefs.getBoolean("plex_enabled",false);
+        boolean localPlex="Plex".equals(str(s,"app"))&&"local_overlay_progress".equals(str(s,"playback_evidence"));
+        boolean external=ProviderConsent.enabled(prefs,"metadata_enabled",false),maze=mazeEnabled(prefs),plex=ProviderConsent.enabled(prefs,"plex_enabled",false);
         boolean vodMetadata=prefs.getBoolean("tivimate_vod_metadata_enabled",true);
+        if(localPlex&&(!ProviderConsent.enabled(prefs,"plex_reader_enabled",false)||!prefs.getBoolean("monitor_plex",true)||(!external&&!maze)))return art;
         if(vod){
-            if(!external||!vodMetadata||!prefs.getBoolean("monitor_tivimate",true)){
+            if((!external&&!maze)||!vodMetadata||!prefs.getBoolean("monitor_tivimate",true)){
                 put(s,"metadata_status","vod_metadata_disabled");return art;
             }
             if(!"film_candidate".equals(str(s,"content_type"))&&!"episode_candidate".equals(str(s,"content_type")))return art;
         }
-        if(!external&&!plex){
+        if(!external&&!maze&&!plex){
             if(!config.isEmpty()){config="";generation++;cache.clear();}
             return art;
         }
@@ -72,9 +78,9 @@ final class MetadataEnricher {
         if(!cfg.equals(config)){config=cfg;generation++;cache.clear();}
         // Keep the in-flight slot occupied across setting changes. Old results
         // are discarded by generation; no obsolete requests can accumulate.
-        if(!external&&!plex)return art;
+        if(!external&&!maze&&!plex)return art;
         if(str(s,"title").isEmpty())return art;
-        String key=str(s,"app")+"|"+str(s,"content_type")+"|"+str(s,"series_name")+"|"+str(s,"season_number")+"|"+str(s,"episode_number")+"|"+str(s,"title")+"|"+str(s,"release_year")+"|"+str(s,"series_year")+"|"+str(s,"series_country")+"|"+id+"|"+(s.optLong("duration_ms",0)/60000);
+        String key=(localPlex?"plex_overlay|":"")+str(s,"app")+"|"+str(s,"content_type")+"|"+str(s,"series_name")+"|"+str(s,"season_number")+"|"+str(s,"episode_number")+"|"+str(s,"title")+"|"+str(s,"release_year")+"|"+str(s,"series_year")+"|"+str(s,"series_country")+"|"+id+"|"+(s.optLong("duration_ms",0)/60000);
         Result r=cache.get(key);
         if(r!=null&&r.expires>System.currentTimeMillis()){
             for(Iterator<String> it=r.data.keys();it.hasNext();){String k=it.next();if(!r.data.isNull(k))put(s,k,r.data.opt(k));}
@@ -91,12 +97,13 @@ final class MetadataEnricher {
                 synchronized(MetadataEnricher.this){if(closed||gen!=generation)throw new java.io.IOException("Lookup superseded");}
                 if(!((SecureSettings)prefs).ready()||!prefs.getBoolean("monitor",true)||!prefs.getBoolean(vod?"monitor_tivimate":"monitor_plex",true))throw new java.io.IOException("Monitoring disabled");
                 // Recheck the queued request against current settings before opening a connection.
-                if(external!=prefs.getBoolean("metadata_enabled",false)||plex!=prefs.getBoolean("plex_enabled",false)
-                    ||maze!=prefs.getBoolean("tvmaze_enabled",true)
+                if(external!=ProviderConsent.enabled(prefs,"metadata_enabled",false)||plex!=ProviderConsent.enabled(prefs,"plex_enabled",false)
+                    ||maze!=mazeEnabled(prefs)
                     ||!Arrays.equals(credentials,providerCredentials(prefs,external,plex&&!vod)))
                     throw new java.io.IOException("Provider configuration changed");
-                if(vod&&(!prefs.getBoolean("metadata_enabled",false)||!prefs.getBoolean("tivimate_vod_metadata_enabled",true)||!prefs.getBoolean("tivimate_reader_enabled",false)||!prefs.getBoolean("tivimate_vod_reader_enabled",true)))throw new java.io.IOException("VOD lookup disabled");
-                result=lookup(input,vod?null:id,external,maze,tm,plex&&!vod,pu,pt);
+                if(vod&&((!ProviderConsent.enabled(prefs,"metadata_enabled",false)&&!mazeEnabled(prefs))||!prefs.getBoolean("tivimate_vod_metadata_enabled",true)||!ProviderConsent.enabled(prefs,"tivimate_reader_enabled",false)||!prefs.getBoolean("tivimate_vod_reader_enabled",true)))throw new java.io.IOException("VOD lookup disabled");
+                if(localPlex&&!ProviderConsent.enabled(prefs,"plex_reader_enabled",false))throw new java.io.IOException("Plex reader disabled");
+                result=localPlex?vodEpisode(input,external,maze,tm):lookup(input,vod?null:id,external,maze,tm,plex&&!vod,pu,pt);
             }
             catch(Exception e){result=message("lookup_error",120000);}
             synchronized(MetadataEnricher.this){if(gen==generation&&!closed)cache.put(key,result);pending="";}
@@ -113,7 +120,7 @@ final class MetadataEnricher {
         if(external&&!tm.isEmpty()){
             attempted=true;try{Result r=tmdb(s,tm);if(r!=null)return r;}catch(Exception e){failed=true;}
         }
-        if(external&&maze&&"episode".equals(str(s,"content_type"))){
+        if(maze&&"episode".equals(str(s,"content_type"))){
             attempted=true;try{Result r=tvmaze(s);if(r!=null)return r;}catch(Exception e){failed=true;}
         }
         return message(failed?"lookup_error":attempted?"no_unambiguous_match":"provider_or_id_required",120000);
@@ -208,7 +215,7 @@ final class MetadataEnricher {
         if(external&&!token.isEmpty()){
             attempted=true;try{Result r=vodTmdbEpisode(s,token);if(r!=null)return r;}catch(Exception e){failed=true;}
         }
-        if(external&&maze){
+        if(maze){
             attempted=true;try{Result r=vodMazeEpisode(s);if(r!=null)return r;}catch(Exception e){failed=true;}
         }
         return message(failed?"lookup_error":attempted?"no_unambiguous_match":"provider_or_id_required",120000);

@@ -3,7 +3,7 @@ android {
     namespace 'uk.co.avocardo'
     compileSdk 35
     buildFeatures { buildConfig true }
-    defaultConfig { applicationId 'uk.co.avocardo'; minSdk 26; targetSdk 35; versionCode 97; versionName '0.3.3'; buildConfigField 'String', 'PRIVATE_EPG_HOST', '""' }
+    defaultConfig { applicationId 'uk.co.avocardo'; minSdk 26; targetSdk 35; versionCode 101; versionName '0.3.7'; buildConfigField 'String', 'PRIVATE_EPG_HOST', '""'; buildConfigField 'boolean', 'LEGACY_PROVIDER_PROFILE', (providers.gradleProperty('avocardoPrivateEpg').orElse('false').get() == 'true').toString() }
     signingConfigs {
         if (System.getenv('MB_KEYSTORE_FILE')) {
             persistent {

@@ -90,6 +90,7 @@ final class LocalHistory extends SQLiteOpenHelper {
 
     void offer(MediaListener.Snapshot sample){
         if(!enabled())return;
+        if(!ProviderConsent.historyAllowed(prefs,sample.state)){breakCapture();return;}
         long generation=epoch.get();
         JSONObject state=sample.state;
         long captured=sample.capturedElapsed;
@@ -99,6 +100,7 @@ final class LocalHistory extends SQLiteOpenHelper {
 
     private void record(JSONObject state,long captured,long generation){
         if(generation!=epoch.get()||!enabled())return;
+        if(!ProviderConsent.historyAllowed(prefs,state)){anchor=null;return;}
         if(anchorEpoch!=generation){anchor=null;anchorEpoch=generation;}
         JSONObject point=JournalCodec.point(state);
         try{

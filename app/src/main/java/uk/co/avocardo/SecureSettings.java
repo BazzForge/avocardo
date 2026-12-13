@@ -19,8 +19,8 @@ import javax.crypto.spec.GCMParameterSpec;
 final class SecureSettings implements SharedPreferences {
     private static final String PREFIX="secure_v1_";
     private static final String ALIAS="avocardo_settings_v1";
-    private static final Set<String> PROTECTED=Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList("broker","username","password","tmdb_token","plex_url","plex_token","youtube_api_key","history_read_token","github_update_token")));
-    private static final Set<String> NETWORK=Collections.unmodifiableSet(new HashSet<>(Arrays.asList("mqtt_enabled","metadata_enabled","plex_enabled","youtube_lookup_enabled","youtube_thumbnail_enabled")));
+    private static final Set<String> PROTECTED=Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList("broker","username","password","tmdb_token","plex_url","plex_token","youtube_api_key","history_read_token",GitHubUpdates.TOKEN)));
+    private static final Set<String> NETWORK=Collections.unmodifiableSet(new HashSet<>(Arrays.asList("mqtt_enabled","metadata_enabled","plex_enabled","youtube_lookup_enabled","youtube_thumbnail_enabled","tvmaze_enabled","tivimate_public_catalogue_enabled")));
     private static SecureSettings instance;
     private final SharedPreferences raw;
     interface Keys { SecretKey existing() throws Exception; SecretKey create() throws Exception; void delete() throws Exception; }
@@ -119,7 +119,9 @@ final class SecureSettings implements SharedPreferences {
         catch(Exception e){fail();throw new Unavailable();}
     }
     @Override public synchronized boolean contains(String n){return PROTECTED.contains(n)?ready()&&raw.contains(PREFIX+n):raw.contains(n);}
-    @Override public synchronized boolean getBoolean(String n,boolean d){return NETWORK.contains(n)&&!ready()?false:raw.getBoolean(n,d);}
+    @Override public synchronized boolean getBoolean(String n,boolean d){if(NETWORK.contains(n)&&!ready())return false;
+        if(!ProviderConsent.legacyProfile()&&ProviderConsent.managed(n))return raw.getInt(ProviderConsent.revisionKey(n),0)==ProviderConsent.revision()&&raw.getBoolean(n,false);
+        return raw.getBoolean(n,d);}
     @Override public int getInt(String n,int d){return raw.getInt(n,d);}
     @Override public long getLong(String n,long d){return raw.getLong(n,d);}
     @Override public float getFloat(String n,float d){return raw.getFloat(n,d);}

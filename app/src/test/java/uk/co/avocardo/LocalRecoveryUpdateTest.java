@@ -1,0 +1,66 @@
+package uk.co.avocardo;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class LocalRecoveryUpdateTest {
+    private static final String SHA="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    private static final String SOURCE="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    private static JSONObject fixture()throws Exception{
+        JSONObject hashes=new JSONObject();
+        JSONArray assets=new JSONArray();
+        long id=100;
+        for(String name:new String[]{"AvoCARDo-v0.3.3.apk","AvoCARDo-v0.3.3-source.zip","SHA256SUMS"}){
+            hashes.put(name,SHA);
+            assets.put(new JSONObject().put("id",++id).put("name",name).put("state","uploaded").put("digest","sha256:"+SHA).put("size",200));
+        }
+        JSONObject manifest=new JSONObject().put("version","0.3.3").put("version_code",97)
+            .put("source_commit",SOURCE).put("apk_sha256",SHA).put("signer_sha256",GitHubUpdates.CERT)
+            .put("archive_readback_verified",true).put("assets",hashes).put("notes","Fixture");
+        return new JSONObject().put("id",200).put("tag_name","v0.3.3")
+            .put("target_commitish",SOURCE).put("draft",false).put("prerelease",false)
+            .put("assets",assets).put("body",GitHubUpdates.MARKER+manifest);
+    }
+    private static GitHubUpdates.Candidate select(JSONObject r){return GitHubUpdates.discover("0.3.2",96,new JSONArray().put(r));}
+    @Test public void exactArchiveSelected()throws Exception{
+        GitHubUpdates.Candidate c=select(fixture());
+        assertNotNull(c);assertEquals("0.3.3",c.version);assertEquals(97,c.code);assertEquals(101,c.asset);
+        assertEquals(200,c.size);assertEquals(SHA,c.sha256);assertEquals("Fixture",c.notes);
+    }
+    @Test public void compareBothVersions()throws Exception{
+        JSONArray releases=new JSONArray().put(fixture());
+        assertNull(GitHubUpdates.discover("0.3.3",96,releases));
+        assertNull(GitHubUpdates.discover("0.3.2",97,releases));
+        assertNull(GitHubUpdates.discover("0.3.4",98,releases));
+        assertTrue(GitHubUpdates.compare("0.3.10","0.3.9")>0);
+    }
+    @Test public void incompleteOrUnapprovedArchiveRejected()throws Exception{
+        JSONObject r=fixture();r.put("body","Awaiting verification");assertNull(select(r));
+        r=fixture();r.getJSONArray("assets").remove(1);assertNull(select(r));
+        r=fixture();r.getJSONArray("assets").getJSONObject(1).put("state","starter");assertNull(select(r));
+        r=fixture();r.getJSONArray("assets").getJSONObject(1).put("digest","sha256:bad");assertNull(select(r));
+        r=fixture();r.put("target_commitish","cccccccccccccccccccccccccccccccccccccccc");assertNull(select(r));
+        r=fixture();r.put("prerelease",true);assertNull(select(r));
+        r=fixture();r.put("draft",true);assertNull(select(r));
+    }
+    @Test public void duplicateAndOversizeRejected()throws Exception{
+        JSONObject r=fixture();r.getJSONArray("assets").put(r.getJSONArray("assets").getJSONObject(0));assertNull(select(r));
+        r=fixture();r.getJSONArray("assets").getJSONObject(0).put("size",ApkReview.MAX_BYTES+1);assertNull(select(r));
+        r=fixture();assertNull(GitHubUpdates.discover("0.3.2",96,new JSONArray().put(r).put(r)));
+    }
+    @Test public void exactBytesRequired()throws Exception{
+        GitHubUpdates.Candidate c=select(fixture());assertNotNull(c);
+        assertTrue(GitHubUpdates.validDownload(200,SHA,c));
+        assertFalse(GitHubUpdates.validDownload(199,SHA,c));
+        assertFalse(GitHubUpdates.validDownload(200,"bad",c));
+    }
+    @Test public void redirectsRestricted(){
+        assertTrue(GitHubUpdates.allowedRedirect("https://release-assets.githubusercontent.com/path?sig=fixture"));
+        assertTrue(GitHubUpdates.allowedRedirect("https://objects.githubusercontent.com/path"));
+        for(String bad:new String[]{"http://objects.githubusercontent.com/path","https://objects.githubusercontent.com.evil.invalid/path",
+            "https://user@objects.githubusercontent.com/path","https://objects.githubusercontent.com:444/path","https://api.github.com/path","https://127.0.0.1/path"})
+            assertFalse(bad,GitHubUpdates.allowedRedirect(bad));
+    }
+}

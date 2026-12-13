@@ -88,6 +88,7 @@ final class OfflineSync {
             if(!monitoring||sample==null||!MonitoringPolicy.freshCapture(sample.state.has("captured_at_ms"),sample.capturedElapsed,SystemClock.elapsedRealtime())){resetAnchor();return;}
             if(sample.capturedElapsed==lastCapture)return;
             lastCapture=sample.capturedElapsed;
+            if(!ProviderConsent.historyAllowed(prefs,sample.state)){resetAnchor();return;}
             JSONObject point=JournalCodec.point(sample.state);
             if(point==null){anchor=null;anchorElapsed=-1;return;}
             if(anchor!=null){

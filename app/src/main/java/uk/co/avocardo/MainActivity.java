@@ -138,7 +138,7 @@ public class MainActivity extends Activity {
         pageHeading.setText(name.equals("Welcome")?"AvoCARDo":name);
         menuButton.requestFocus();
         pageScroll.scrollTo(0,0);
-        if(uiResumed){restartUiRefresh();if(historyPage!=null&&"History".equals(name))historyPage.show();}
+        if(uiResumed){restartUiRefresh();if(historyPage!=null&&"History".equals(name))historyPage.show();if("Welcome".equals(name))checkGitHubUpdate(false);}
     }
 
     @Override protected void onSaveInstanceState(Bundle state){
@@ -265,7 +265,33 @@ public class MainActivity extends Activity {
         if(target!=null)target.post(()->{target.requestFocus();target.requestRectangleOnScreen(new android.graphics.Rect(0,0,target.getWidth(),target.getHeight()),false);});
     }
     private void button(LinearLayout layout,String name,Runnable action){Button b=new Button(this);b.setText(name);b.setAllCaps(false);b.setOnClickListener(v->action.run());layout.addView(b);}
-    private void toggle(LinearLayout layout,String title,String key,boolean defaultValue){Switch sw=new Switch(this);sw.setText(title);sw.setTextColor(WHITE);sw.setPadding(0,dp(8),0,dp(8));sw.setChecked(prefs.getBoolean(key,defaultValue));if(key.equals("monitor"))monitorSwitch=sw;sw.setOnCheckedChangeListener((v,c)->{prefs.edit().putBoolean(key,c).apply();if(key.equals("monitor")&&!c)MonitoringService.stop(this);});layout.addView(sw);}
+    private void toggle(LinearLayout layout,String title,String key,boolean defaultValue){Switch sw=new Switch(this);sw.setText(title);sw.setTextColor(WHITE);sw.setPadding(0,dp(8),0,dp(8));sw.setChecked(prefs.getBoolean(key,defaultValue));if(key.equals("monitor"))monitorSwitch=sw;bindProviderSwitch(sw,title,key,defaultValue,()->{if(key.equals("monitor")&&!sw.isChecked())MonitoringService.stop(this);});layout.addView(sw);}
+    private void bindProviderSwitch(Switch sw,String title,String key,boolean def,Runnable changed){
+        if(!ProviderConsent.managed(key)||ProviderConsent.legacyProfile()){
+            sw.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean(key,on).apply();changed.run();});
+            return;
+        }
+        final boolean[] updating={false};
+        sw.setChecked(ProviderConsent.enabled(prefs,key,def));
+        java.util.function.Consumer<Boolean> sync=on->{updating[0]=true;sw.setChecked(on);updating[0]=false;};
+        sw.setOnCheckedChangeListener((v,on)->{
+            if(updating[0])return;
+            if(!on){
+                if(!ProviderConsent.revoke(prefs,key))credentialSaveFailed();
+                sync.accept(ProviderConsent.enabled(prefs,key,def));changed.run();return;
+            }
+            sync.accept(false);
+            android.app.AlertDialog consentDialog=new android.app.AlertDialog.Builder(this).setTitle("Enable "+title+"?")
+                .setMessage(ProviderConsent.disclosure(key))
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton("Acknowledge and enable",(d,w)->{
+                    if(!ProviderConsent.accept(prefs,key)){credentialSaveFailed();return;}
+                    sync.accept(true);changed.run();
+                }).show();
+            TextView disclosure=consentDialog.findViewById(android.R.id.message);
+            if(disclosure!=null){android.text.util.Linkify.addLinks(disclosure,android.text.util.Linkify.WEB_URLS);disclosure.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());}
+        });
+    }
     private LinearLayout appPanel(LinearLayout parent,String name,String key,boolean def,int accent){
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(10),dp(8),dp(10),dp(8));
         android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(Appearance.surface(this));bg.setCornerRadius(dp(12));bg.setStroke(dp(1),Appearance.border(this));card.setBackground(bg);
@@ -282,7 +308,7 @@ public class MainActivity extends Activity {
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setVisibility(View.GONE);card.addView(panel);
         Runnable togglePanel=()->{boolean open=panel.getVisibility()!=View.VISIBLE;panel.setVisibility(open?View.VISIBLE:View.GONE);expand.setText(open?"▴":"▾");expand.setContentDescription((open?"Collapse ":"Expand ")+name+" settings");};
         expand.setOnClickListener(v->togglePanel.run());title.setOnClickListener(v->togglePanel.run());
-        sw.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean(key,on).apply();if(!on&&key.equals("monitor_tivimate"))TivimateReader.clearObservation();});
+        bindProviderSwitch(sw,name,key,def,()->{if(!sw.isChecked()&&key.equals("monitor_tivimate"))TivimateReader.clearObservation();});
         return panel;
     }
     // Collapsible groups retain all child views and unsaved field edits while closed.
@@ -386,6 +412,13 @@ public class MainActivity extends Activity {
         shell.addView(navigationBody,new LinearLayout.LayoutParams(-1,0,1));setContentView(shell);
         if(Build.VERSION.SDK_INT>=35)shell.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());v.setPadding(bars.left,bars.top,bars.right,bars.bottom);return WindowInsets.CONSUMED;});
         root.addView(label("Welcome",25,WHITE));root.addView(label("v"+BuildConfig.VERSION_NAME+"  /  "+Build.MODEL,14,MUTED));
+        updateBanner=overviewCard(root,"Update available");
+        updateVersions=label("",15,WHITE);updateBanner.addView(updateVersions);
+        updateNotes=label("",13,MUTED);updateNotes.setVisibility(View.GONE);updateBanner.addView(updateNotes);
+        updateDownloadStatus=label("",13,MUTED);updateDownloadStatus.setVisibility(View.GONE);updateBanner.addView(updateDownloadStatus);
+        updateAction=new Button(this);updateAction.setText("Download & install");updateAction.setAllCaps(false);
+        updateAction.setMinHeight(dp(48));updateAction.setOnClickListener(v->downloadAndInstallUpdate());updateBanner.addView(updateAction);
+        updateBanner.setVisibility(View.GONE);
         LinearLayout connectionCard=overviewCard(root,"Connection");connectionHealth=label("",14,WHITE);connectionCard.addView(connectionHealth);
         LinearLayout sourcesCard=overviewCard(root,"Media sources");sourceHealth=label("",14,WHITE);sourcesCard.addView(sourceHealth);
         LinearLayout offlineCard=overviewCard(root,"Offline recording");offlineHealth=label("",14,WHITE);offlineCard.addView(offlineHealth);
@@ -485,23 +518,43 @@ public class MainActivity extends Activity {
         offline.addView(label("Automatic upload uses the existing MQTT connection and recovery cycle. Local limit: 30 days, 100,000 records or 64 MiB encrypted payload. A blocked or expired head is preserved for explicit recovery. Do not uninstall while records are pending.",13,MUTED));
         finishPage("Offline recording");
         root.addView(label("MONITORED APPLICATIONS",15,GREEN));
+        button(root,"I want everything",()->{
+            String[] optional={"metadata_enabled","tvmaze_enabled","plex_enabled","monitor_spotify","spotify_history_enabled","tivimate_public_catalogue_enabled","tivimate_reader_enabled"};
+            StringBuilder notice=new StringBuilder("Enable all available monitoring and optional provider features on this device? Missing credentials and Android permissions still require setup. YouTube external enrichment remains unavailable. Existing history settings, MQTT connection and offline recording are not changed.\n\n");
+            for(String key:optional)notice.append(ProviderConsent.disclosure(key)).append("\n\n");
+            android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("I want everything")
+                .setMessage(notice.toString()).setNegativeButton("Cancel",null)
+                .setPositiveButton("Acknowledge and enable all",(d,w)->{
+                    android.content.SharedPreferences.Editor edit=prefs.edit();
+                    for(String key:optional)edit.putBoolean(key,true).putInt(ProviderConsent.revisionKey(key),ProviderConsent.revision());
+                    for(String key:new String[]{"monitor_plex","monitor_smarttube","monitor_tivimate","youtube","monitor_grayjay"})edit.putBoolean(key,true);
+                    if(!edit.commit()){credentialSaveFailed();return;}
+                    recreate();
+                }).show();
+            TextView disclosure=dialog.findViewById(android.R.id.message);
+            if(disclosure!=null){android.text.util.Linkify.addLinks(disclosure,android.text.util.Linkify.WEB_URLS);disclosure.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());}
+        });
         root.addView(label("Use each switch to control capture. Expand an app to edit its settings. Existing settings are retained when disabled.",13,MUTED));
         LinearLayout plexPanel=appPanel(root,"Plex","monitor_plex",true,Color.rgb(229,160,13));
         LinearLayout plexMetadata=settingsSection(plexPanel,"TMDB and TVmaze");
         plexMetadata.addView(label("External lookup sends the current Plex title, series and season to your selected provider. No playback history or Plex credentials are sent to public databases.",14,MUTED));
-        toggle(plexMetadata,"Enable external metadata lookup","metadata_enabled",false);
+        toggle(plexMetadata,"Enable TMDB metadata lookup","metadata_enabled",false);
         toggle(plexMetadata,"Allow free TVmaze TV lookup (no key)","tvmaze_enabled",true);
         EditText tmdb=field(plexMetadata,"TMDB API Read Access Token (optional)","tmdb_token","Read access token or v3 API key",true);
         button(plexMetadata,"Save TMDB settings",()->{if(!prefs.edit().putString("tmdb_token",tmdb.getText().toString().trim()).commit()){credentialSaveFailed();return;}Toast.makeText(this,"Saved",Toast.LENGTH_SHORT).show();});
-        connectionButton(plexMetadata,"Test TMDB connection",()->{String token=tmdb.getText().toString().trim();return ()->ConnectionChecks.tmdb(token);});
-        connectionButton(plexMetadata,"Test TVmaze connection",()->ConnectionChecks::tvmaze);
+        connectionButton(plexMetadata,"Test TMDB connection",()->{String token=tmdb.getText().toString().trim();return ()->ProviderConsent.enabled(prefs,"metadata_enabled",false)?ConnectionChecks.tmdb(token):new ConnectionChecks.Result(false,"Enable TMDB first.");});
+        connectionButton(plexMetadata,"Test TVmaze connection",()->()->ProviderConsent.enabled(prefs,"tvmaze_enabled",true)?ConnectionChecks.tvmaze():new ConnectionChecks.Result(false,"Enable TVmaze first."));
         plexMetadata.addView(label("Metadata: TMDB (not endorsed or certified by TMDB) / TVmaze (CC BY-SA). Links and source shown with results.",13,MUTED));
+        LinearLayout plexReader=settingsSection(plexPanel,"Local Plex playback fallback");
+        plexReader.addView(label("Experimental: reads visible Plex episode controls when Android does not expose a media session. Requires separate Android accessibility permission. No server credentials, screenshots or screen recording. Playback is not inferred when controls are hidden.",13,MUTED));
+        toggle(plexReader,"Enable local Plex reader","plex_reader_enabled",false);
+        button(plexReader,"Open Plex accessibility settings",()->{try{startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));}catch(Exception e){Toast.makeText(this,"Open device Settings > Accessibility manually",Toast.LENGTH_LONG).show();}});
         LinearLayout plexServer=settingsSection(plexPanel,"Plex server settings");
         plexServer.addView(label("Optional Plex server enrichment: HTTPS only; requires a matching local media ID. Your token is stored in private app settings and only sent to the configured server.",14,MUTED));
         toggle(plexServer,"Enable Plex server metadata","plex_enabled",false);
         EditText plexUrl=field(plexServer,"Plex HTTPS server URL","plex_url","https://your-server:32400",false), plexToken=field(plexServer,"Plex access token","plex_token","Private token",true);
         button(plexServer,"Save Plex settings",()->{String url=plexUrl.getText().toString().trim();if(!url.isEmpty()&&!MetadataEnricher.validPlexUrl(url)){plexUrl.setError("HTTPS server origin only");return;}if(!prefs.edit().putString("plex_url",url).putString("plex_token",plexToken.getText().toString().trim()).commit()){credentialSaveFailed();return;}Toast.makeText(this,"Saved",Toast.LENGTH_SHORT).show();});
-        connectionButton(plexServer,"Test Plex connection",()->{String origin=plexUrl.getText().toString().trim(),token=plexToken.getText().toString().trim();return ()->ConnectionChecks.plex(origin,token);});
+        connectionButton(plexServer,"Test Plex connection",()->{String origin=plexUrl.getText().toString().trim(),token=plexToken.getText().toString().trim();return ()->ProviderConsent.enabled(prefs,"plex_enabled",false)?ConnectionChecks.plex(origin,token):new ConnectionChecks.Result(false,"Enable Plex enrichment first.");});
         LinearLayout smartPanel=appPanel(root,"SmartTube","monitor_smarttube",true,Color.rgb(255,83,83));
         LinearLayout smartHelp=settingsSection(smartPanel,"Setup and troubleshooting");
         smartHelp.addView(label("No playback detected? In SmartTube, open Settings > Player > Dev. options and make sure Disable notifications is unticked. SmartTube needs its Android media session for AvoCARDo to read playback. Enable SmartTube monitoring here and start a video without returning to AvoCARDo.",13,MUTED));
@@ -638,11 +691,12 @@ public class MainActivity extends Activity {
             logoRefreshButton=new Button(this);logoRefreshButton.setAllCaps(false);tiviLogos.addView(logoRefreshButton);
             logoProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);logoProgress.setMax(1000);logoProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(GREEN));tiviLogos.addView(logoProgress,new LinearLayout.LayoutParams(-1,dp(12)));
             logoProgressText=label("",14,MUTED);tiviLogos.addView(logoProgressText);
-            logoRefreshButton.setOnClickListener(v->{ChannelLogos.refresh(this,msg->runOnUiThread(()->{if(!isDestroyed())refreshLogoProgress();}));refreshLogoProgress();});
+            logoRefreshButton.setOnClickListener(v->{if(!ProviderConsent.enabled(prefs,"tivimate_public_catalogue_enabled",false)){Toast.makeText(this,"Enable channel logos first.",Toast.LENGTH_SHORT).show();return;}ChannelLogos.refresh(this,msg->runOnUiThread(()->{if(!isDestroyed())refreshLogoProgress();}));refreshLogoProgress();});
             ChannelLogos.ensure(this);refreshLogoProgress();
         }
 
         LinearLayout spotifyPanel=appPanel(root,"Spotify","monitor_spotify",false,Color.rgb(30,215,96));
+        if(!ProviderConsent.legacyProfile())toggle(spotifyPanel,"Record Spotify listening history","spotify_history_enabled",false);
         spotifyPanel.addView(label("Uses Android media sessions for track, artist, album, available artwork and playback timings. No Spotify account login or API key required. Enable monitoring to share this metadata with your configured MQTT broker.",13,MUTED));
         LinearLayout grayjayPanel=appPanel(root,"Grayjay","monitor_grayjay",false,Color.rgb(83,190,227));
         grayjayPanel.addView(label("Reads video title, creator, available artwork and timing from the local Android media session. No Grayjay account, API key or source-plugin access is needed. Enable only if you want this playback shared with your MQTT broker.",13,MUTED));
@@ -687,7 +741,13 @@ public class MainActivity extends Activity {
         LinearLayout about=visibleSection(root,null);
         about.addView(label("AvoCARDo v"+BuildConfig.VERSION_NAME+" • Android and Android TV",14,WHITE));
         LinearLayout updates=visibleSection(about,"Software updates");
-        updates.addView(label("Installed v"+BuildConfig.VERSION_NAME+" (code "+BuildConfig.VERSION_CODE+"). Obtain updates from your trusted distribution source. No automatic downloads or installations.",13,MUTED));
+        updates.addView(label("Installed v"+BuildConfig.VERSION_NAME+" (code "+BuildConfig.VERSION_CODE+"). Updates are downloaded only on request and installed with Android confirmation.",13,MUTED));
+        updates.addView(label("Checks signed public GitHub releases when Welcome is opened, at most every six hours while the app is running. Download only on request; Android confirms installation. No GitHub account or token required.",13,MUTED));
+        updateStatus=label("Public update checks enabled",13,MUTED);updates.addView(updateStatus);
+        button(updates,"Check for updates",()->{updateDisabledInProcess=false;checkGitHubUpdate(true);});
+        button(updates,"Pause update checks for this session",()->{
+            invalidateUpdateCheck();updateDisabledInProcess=true;updateStatus.setText("Update checks paused for this session");
+        });
         button(updates,"Check a downloaded APK",this::chooseApkReview);
         apkReviewResult=label("Select a trusted APK to compare its package, signing identity and version. Android performs the final installation checks.",13,MUTED);
         apkReviewResult.setTextIsSelectable(true);updates.addView(apkReviewResult);
@@ -700,7 +760,7 @@ public class MainActivity extends Activity {
         button(about,"↗ TVmaze data licence — CC BY-SA 4.0 (website)",()->openProvider("https://creativecommons.org/licenses/by-sa/4.0/"));
         button(about,"Licences and third-party credits (offline)",this::showLicences);
         button(about,"↗ GitHub Sponsors (website)",()->openProvider("https://github.com/sponsors/BazzForge"));
-        button(about,"↗ Open project on GitHub (website)",()->openProvider("https://github.com/BazzForge/AvoCARDo"));
+        button(about,"↗ Open project on GitHub (website)",()->openProvider("https://github.com/BazzForge/avocardo"));
         finishPage("About and licences");
         LinearLayout diagPanel=visibleSection(root,null);
         LinearLayout technicalPanel=settingsSection(diagPanel,"Advanced diagnostic readings");
@@ -746,6 +806,92 @@ public class MainActivity extends Activity {
                 identity.setText(id);
                 Toast.makeText(this,"Device identity restored",Toast.LENGTH_LONG).show();
             }).show();
+    }
+    private LinearLayout updateBanner;
+    private TextView updateVersions,updateStatus,updateNotes,updateDownloadStatus;
+    private Button updateAction;
+    private boolean updateDownloading;
+    private java.util.concurrent.Future<?> updateDownloadRequest;
+    private GitHubUpdates.Candidate availableUpdate;
+    private long lastGitHubCheck=-1;
+    private boolean updateChecking,updateDisabledInProcess;
+    private int updateGeneration;
+    private java.util.concurrent.Future<?> updateRequest;
+    private void renderUpdateCandidate(GitHubUpdates.Candidate candidate){
+        availableUpdate=candidate;
+        if(updateBanner==null)return;
+        updateBanner.setVisibility(candidate==null?View.GONE:View.VISIBLE);
+        updateVersions.setText(candidate==null?"":"Current: v"+BuildConfig.VERSION_NAME+"\nAvailable: v"+candidate.version);
+        updateNotes.setText(candidate==null?"":candidate.notes);
+        updateNotes.setVisibility(candidate==null||candidate.notes.isEmpty()?View.GONE:View.VISIBLE);
+        updateAction.setEnabled(candidate!=null&&!updateDownloading);
+        if(!updateDownloading){updateDownloadStatus.setText("");updateDownloadStatus.setVisibility(View.GONE);}
+    }
+    private void invalidateUpdateCheck(){
+        updateGeneration++;updateChecking=false;lastGitHubCheck=-1;updateDownloading=false;
+        if(updateDownloadRequest!=null){updateDownloadRequest.cancel(true);updateDownloadRequest=null;}
+        if(updateRequest!=null){updateRequest.cancel(true);updateRequest=null;}
+        renderUpdateCandidate(null);
+    }
+    private void checkGitHubUpdate(boolean manual){
+        if(updateStatus==null||updateChecking||updateDownloading||isDestroyed())return;
+        if(updateDisabledInProcess)return;
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(!manual&&!GitHubUpdates.due(now,lastGitHubCheck))return;
+        updateChecking=true;lastGitHubCheck=now;
+        updateStatus.setText("Checking signed releases…");
+        final int generation=updateGeneration;
+        java.lang.ref.WeakReference<MainActivity> owner=new java.lang.ref.WeakReference<>(this);
+        updateRequest=connectionWorker.submit(()->{
+            GitHubUpdates.Candidate result=null;String status;
+            try{result=GitHubUpdates.check(BuildConfig.VERSION_NAME,BuildConfig.VERSION_CODE);status=result==null?"No newer verified release found":"Verified release available: v"+result.version;}
+            catch(Exception failure){status="Update check unavailable — check network connection";}
+            final GitHubUpdates.Candidate candidate=result;final String message=status;
+            new Handler(Looper.getMainLooper()).post(()->{
+                MainActivity a=owner.get();
+                if(a==null||a.isDestroyed()||a.updateGeneration!=generation)return;
+                a.updateChecking=false;a.updateRequest=null;a.updateStatus.setText(message);
+                a.renderUpdateCandidate(candidate);
+            });
+        });
+    }
+    private void downloadAndInstallUpdate(){
+        GitHubUpdates.Candidate candidate=availableUpdate;
+        if(candidate==null||updateDownloading||updateChecking||isDestroyed())return;
+        if(!getPackageManager().canRequestPackageInstalls()){
+            updateDownloadStatus.setText("Allow installs from AvoCARDo in Android settings, then return and tap Download & install again.");
+            updateDownloadStatus.setVisibility(View.VISIBLE);
+            try{startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,android.net.Uri.parse("package:"+getPackageName())));}
+            catch(Exception e){updateDownloadStatus.setText("Installation permission is unavailable on this device.");}
+            return;
+        }
+        updateDownloading=true;updateAction.setEnabled(false);
+        updateDownloadStatus.setText("Downloading and verifying APK…");updateDownloadStatus.setVisibility(View.VISIBLE);
+        final int generation=updateGeneration;
+        Context app=getApplicationContext();
+        java.lang.ref.WeakReference<MainActivity> owner=new java.lang.ref.WeakReference<>(this);
+        updateDownloadRequest=apkWorker.submit(()->{
+            java.io.File apk=null;
+            try{apk=GitHubUpdates.download(app,candidate);}catch(Exception ignored){}
+            final java.io.File verified=apk;
+            new Handler(Looper.getMainLooper()).post(()->{
+                MainActivity a=owner.get();
+                if(a==null||a.isDestroyed()||a.updateGeneration!=generation){
+                    if(verified!=null)verified.delete();return;
+                }
+                a.updateDownloading=false;a.updateDownloadRequest=null;a.updateAction.setEnabled(true);
+                if(verified==null){a.updateDownloadStatus.setText("Download or verification failed. No APK was installed.");return;}
+                if(!a.uiResumed){verified.delete();a.updateDownloadStatus.setText("Return to Welcome and tap Download & install again.");return;}
+                try{
+                    android.net.Uri uri=androidx.core.content.FileProvider.getUriForFile(a,a.getPackageName()+".updates",verified);
+                    Intent install=new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    a.startActivity(install);
+                    a.updateDownloadStatus.setText("Verified APK — confirm the update in Android.");
+                    // Installer retains the URI grant; stale cached APKs are removed on a later download.
+                }catch(Exception failure){verified.delete();a.updateDownloadStatus.setText("Android installer unavailable. No APK was installed.");}
+            });
+        });
     }
     private void chooseApkReview(){
         if(apkBusy){Toast.makeText(this,"An APK check is already running",Toast.LENGTH_SHORT).show();return;}
@@ -1189,7 +1335,7 @@ public class MainActivity extends Activity {
     private JSONObject readBackup(android.net.Uri uri,char[] secret)throws Exception{
         try(java.io.InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new java.io.IOException("Cannot open backup");return SettingsBackup.decrypt(in,secret);}
     }
-    @Override protected void onDestroy(){if(historyPage!=null)historyPage.close();uiResumed=false;handler.removeCallbacksAndMessages(null);if(pendingBackup!=null){pendingBackup.close();pendingBackup=null;}stopLan();lanWorker.shutdownNow();backupWorker.shutdown();connectionWorker.shutdownNow();if(apkCancellation!=null)apkCancellation.cancel();apkWorker.shutdownNow();if(tmdbLogo!=null){android.view.ViewParent p=tmdbLogo.getParent();if(p instanceof android.view.ViewGroup)((android.view.ViewGroup)p).removeView(tmdbLogo);tmdbLogo.destroy();tmdbLogo=null;}super.onDestroy();}
+    @Override protected void onDestroy(){invalidateUpdateCheck();if(historyPage!=null)historyPage.close();uiResumed=false;handler.removeCallbacksAndMessages(null);if(pendingBackup!=null){pendingBackup.close();pendingBackup=null;}stopLan();lanWorker.shutdownNow();backupWorker.shutdown();connectionWorker.shutdownNow();if(apkCancellation!=null)apkCancellation.cancel();apkWorker.shutdownNow();if(tmdbLogo!=null){android.view.ViewParent p=tmdbLogo.getParent();if(p instanceof android.view.ViewGroup)((android.view.ViewGroup)p).removeView(tmdbLogo);tmdbLogo.destroy();tmdbLogo=null;}super.onDestroy();}
     private static String get(JSONObject s,String key){return s.isNull(key)?"—":s.optString(key,"—");}
     private static String time(JSONObject s,String key){if(s.isNull(key)||!s.has(key))return "—";long sec=s.optLong(key)/1000;return String.format(java.util.Locale.ROOT,"%02d:%02d:%02d",sec/3600,(sec/60)%60,sec%60);}
     private Button logoRefreshButton;
@@ -1333,7 +1479,7 @@ public class MainActivity extends Activity {
         handler.removeCallbacks(update);
         handler.post(update);
     }
-    @Override protected void onResume(){super.onResume();uiResumed=true;ScreenshotPolicy.apply(this,getWindow(),revealedSecretFields>0);if(pageRoot==null)return;if(monitorSwitch!=null)monitorSwitch.setChecked(prefs.getBoolean("monitor",true));restartUiRefresh();if(historyPage!=null&&"History".equals(currentPage))historyPage.show();}
+    @Override protected void onResume(){super.onResume();uiResumed=true;ScreenshotPolicy.apply(this,getWindow(),revealedSecretFields>0);if(pageRoot==null)return;if(monitorSwitch!=null)monitorSwitch.setChecked(prefs.getBoolean("monitor",true));restartUiRefresh();if(historyPage!=null&&"History".equals(currentPage))historyPage.show();if("Welcome".equals(currentPage))checkGitHubUpdate(false);}
     @Override protected void onPause(){if(historyPage!=null)historyPage.hide();uiResumed=false;stopLan();handler.removeCallbacks(update);super.onPause();}
 
 }

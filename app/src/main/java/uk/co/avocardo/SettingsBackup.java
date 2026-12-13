@@ -159,6 +159,7 @@ final class SettingsBackup {
         while(keys.hasNext()){
             String key=keys.next();Object value=selected.get(key);
             if(key.equals("mqtt_enabled"))continue;
+            if(!ProviderConsent.legacyProfile()&&ProviderConsent.managed(key)){ProviderConsent.invalidateRestored(edit,key);continue;}
             if(value instanceof String)edit.putString(key,(String)value);
             else if(value instanceof Boolean)edit.putBoolean(key,(Boolean)value);
             else if(value instanceof Integer||value instanceof Long)edit.putInt(key,((Number)value).intValue());
