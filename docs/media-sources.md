@@ -12,6 +12,20 @@ Start with the [five-step setup guide](quick-start.md). Enable each app's monito
 
 You do not need to run your own Plex server. Shared libraries can work using the media session alone. Extra metadata depends on a reliable match; some sessions are intermittently missing. If no media is detected, check Android notification access and try starting playback again. Do not assume that the connection test guarantees a particular title match.
 
+### Plex opens on Android TV but an episode is missing
+
+If films work but an episode disappears after you hear a series theme, try this on the TV. On a Shield running Plex 2026.24.0, the original AvoCARDo v0.3.7 detected playback again after these steps.
+
+1. In Plex, open **Settings → Experience → General Experience → Theme Music** and choose **Off**.
+2. In Android TV settings, open **Apps → Plex → Force stop**. Leave app data intact.
+3. Reopen Plex and play an episode from the series page. Look for the episode title and advancing position in AvoCARDo. Pause, check that the position holds, then resume.
+
+Leave **Next Player** and audio settings unchanged during this comparison. If the result is the same both ways, restore your preferred theme volume. This procedure needs no server token, Plex Pass purchase, extra Android permission or phone configuration change.
+
+A series theme can start a player without a media session. Some player versions can reuse that player for video. Android can then have movie audio while AvoCARDo has no controller to read. Device audio alone cannot identify an episode or distinguish pause from stop. An unconfirmed audio hint leaves the playback state and history alone.
+
+With the optional local reader enabled and Plex in the foreground, diagnostics may show counts of media, music and movie audio. Music is a content type reported by Android. It does not identify a Plex theme. The notification check shows why a fallback scan did or did not recover a controller. No token is included. The server metadata setting needs an existing item identifier and cannot discover a missing local session.
+
 ## SmartTube — YouTube videos on Android TV
 
 1. In AvoCARDo, enable **SmartTube**.
