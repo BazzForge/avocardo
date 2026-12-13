@@ -261,9 +261,20 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       this.chart(grid,label,Object.entries(groups[key]||{}),key,icon,Number(groups.type?.[kind])||0,available?Number(data.unclassified?.[kind])||0:null);
     }
     this.chart(grid,"All genres",Object.entries(groups.genre||{}),"genre","♫",total);
-    const recent=Array.isArray(data.recent)?data.recent.slice(0,recentLimit):[];
-    const log=element("section",this.result);log.className="activity";const head=element("div",log);head.className="section-head";element("h3",head,"Recent activity");element("span",head,recent.length+" shown").className="muted";
+    const allRecent=Array.isArray(data.recent)?data.recent:[];
+    const log=element("section",this.result);log.className="activity";const head=element("div",log);head.className="section-head";element("h3",head,"Recent activity");const toggle=element("button",head,"Filters ▾");toggle.type="button";toggle.className="filter-toggle";toggle.setAttribute("aria-expanded","false");
+    const panel=element("div",log);panel.className="filter-shell";panel.hidden=true;
+    toggle.addEventListener("click",()=>{panel.hidden=!panel.hidden;toggle.setAttribute("aria-expanded",String(!panel.hidden));});
+    const controls={};
+    for(const [key,label] of [["provider","Source"],["device","Device"]]){
+      const wrap=element("label",panel,label+" ");const select=element("select",wrap);controls[key]=select;
+      const all=element("option",select,"All");all.value="";
+      for(const value of [...new Set(allRecent.map(r=>r[key]).filter(Boolean))].sort()){const opt=element("option",select,key==="device"?this.deviceLabel(value):value);opt.value=value;}
+    }
+    const reset=element("button",panel,"Reset");reset.type="button";reset.addEventListener("click",()=>{for(const select of Object.values(controls))select.value="";draw();});
     const feed=element("div",log);feed.className="feed";
+    const draw=()=>{feed.replaceChildren();const recent=allRecent.filter(r=>Object.entries(controls).every(([k,v])=>!v.value||r[k]===v.value)).slice(0,recentLimit);
+    toggle.textContent="Filters"+(Object.values(controls).some(v=>v.value)?" •":"")+" ▾";
     if(!recent.length)element("p",feed,"No matching activity").className="empty";
     for(const activity of recent){
       const event=element("button",feed);event.className="event";event.type="button";event.setAttribute("aria-expanded","false");
@@ -282,6 +293,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
         if(open){this.activityDetails(detail,activity,date);detail.hidden=false;event.setAttribute("aria-expanded","true");}
       });
     }
+    };for(const select of Object.values(controls))select.addEventListener("change",draw);draw();
   }
 
   viewingHabits(parent,data) {

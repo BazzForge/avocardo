@@ -185,7 +185,7 @@ final class HistoryCache {
         for(int n=0;n<2;n++){JSONArray arr=n==0?result.optJSONArray("recent"):pending.optJSONArray("recent");
             if(arr!=null)for(int i=0;i<arr.length();i++){JSONObject row=arr.optJSONObject(i);if(row!=null){if(n==1)row.put("pending",true);recent.add(row);}}}
         recent.sort((a,b)->Double.compare(b.optDouble("last_seen"),a.optDouble("last_seen")));
-        result.put("recent",new JSONArray(recent.subList(0,Math.min(20,recent.size()))));
+        result.put("recent",new JSONArray(recent.subList(0,Math.min(100,recent.size()))));
         return result;
     }
     static void combineVideoHours(JSONObject result,JSONObject base,JSONObject pending)throws Exception{

@@ -13,6 +13,8 @@ FIELDS = ("provider", "device", "type", "genre")
 PERIODS = ("today", "yesterday", "week", "month", "year", "all", "custom")
 MAX_ROWS = 250_000
 MAX_LABELS = 100
+RESUME_SECONDS = 900
+RECENT_LIMIT = 100
 TOKEN = re.compile(r"^[a-f0-9]{64}$")
 
 
@@ -66,7 +68,8 @@ def overview(history, params, now=None, journal_device=None):
     groups = {key: defaultdict(float) for key in (*FIELDS, "film_genres", "tv_genres")}
     unclassified = {"film": 0.0, "episode": 0.0}
     options = {key: set() for key in FIELDS}
-    recent = {}
+    recent = []
+    previous = {}
     details = {}
     total = 0.0
     video_total = 0.0
@@ -99,7 +102,7 @@ def overview(history, params, now=None, journal_device=None):
                       CASE WHEN ? THEN d.title ELSE NULL END,d.seconds,d.last_seen,d.session,d.media_key
                  FROM daily d LEFT JOIN media_genres g USING(media_key)
                 WHERE d.day BETWEEN ? AND ?
-                ORDER BY d.day DESC LIMIT ?""",
+                ORDER BY d.last_seen ASC, d.device, d.session LIMIT ?""",
             (history.titles, first.isoformat(), last.isoformat(), MAX_ROWS + 1))
         for index, (day, app, dev, kind, raw, title, seconds, seen, session, media_key) in enumerate(rows):
             if index == MAX_ROWS:
@@ -109,8 +112,9 @@ def overview(history, params, now=None, journal_device=None):
             dimensions = {"provider": (app,), "device": (canonical,), "type": (kind,), "genre": labels}
             for key, values in dimensions.items():
                 options[key].update(values)
-            coverage = day
+            coverage = min(coverage, day) if coverage is not None else day
             if any(filters[key] and filters[key] not in dimensions[key] for key in FIELDS):
+                previous.pop(dev, None)
                 continue
             total += seconds
             if kind in video_kinds:
@@ -127,16 +131,29 @@ def overview(history, params, now=None, journal_device=None):
                         target[label] += seconds
                 else:
                     unclassified[kind] += seconds
-            identity = (dev, session)
-            if identity in recent:
-                item = recent[identity]
-                item["seconds"] += seconds
-                item["last_seen"] = max(item["last_seen"], seen)
-            elif len(recent) < 40 or seen > min(item["last_seen"] for item in recent.values()):
-                if len(recent) == 40:
-                    del recent[min(recent, key=lambda k: recent[k]["last_seen"])]
-                recent[identity] = {"provider": app, "device": canonical, "type": kind, "title": title,
-                                    "seconds": seconds, "last_seen": seen, "_key": media_key}
+            # Retained daily rows expose credited seconds and end, not exact start.
+            # Group only consecutive media on each physical device; never credit a gap.
+            prior = previous.get(dev)
+            start = seen - seconds
+            identity = (app, kind, media_key)
+            if (prior is not None and prior["_identity"] == identity
+                    and (prior["_session"] == session or 0 <= start - prior["last_seen"] <= RESUME_SECONDS)):
+                prior["seconds"] += seconds
+                prior["last_seen"] = max(prior["last_seen"], seen)
+                prior["_session"] = session
+                if prior in recent:
+                    recent.remove(prior)
+                recent.append(prior)
+                if len(recent) > RECENT_LIMIT:
+                    recent.pop(0)
+            else:
+                item = {"provider": app, "device": canonical, "type": kind, "title": title,
+                        "seconds": seconds, "last_seen": seen, "_key": media_key,
+                        "_identity": identity, "_session": session}
+                previous[dev] = item
+                recent.append(item)
+                if len(recent) > RECENT_LIMIT:
+                    recent.pop(0)
         # Never infer historical clock hours from daily totals or last_seen.
         if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='video_hourly'").fetchone():
             hours = db.execute("""SELECT h.hour,h.app,h.device,h.kind,g.labels,SUM(h.seconds)
@@ -162,9 +179,11 @@ def overview(history, params, now=None, journal_device=None):
                         details[key] = parsed
                 except (ValueError, TypeError):
                     pass
-    selected_recent = sorted(recent.values(), key=lambda item: -item["last_seen"])[:20]
+    selected_recent = sorted(recent, key=lambda item: -item["last_seen"])[:RECENT_LIMIT]
     for item in selected_recent:
         key = item.pop("_key")
+        item.pop("_identity", None)
+        item.pop("_session", None)
         if history.titles and item["title"] and key in details:
             item["details"] = details[key]
     daily = {}

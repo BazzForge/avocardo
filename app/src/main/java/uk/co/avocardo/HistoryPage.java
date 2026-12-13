@@ -56,6 +56,7 @@ final class HistoryPage {
     private final Button[] filterButtons=new Button[4];
     private final String[][] options={{},{},{},{}};
     private final Map<String,String> filters=new LinkedHashMap<>();
+    private final Map<String,String> recentFilters=new LinkedHashMap<>();
     private final java.util.concurrent.ThreadPoolExecutor worker=createWorker();
     private static java.util.concurrent.ThreadPoolExecutor createWorker(){
         java.util.concurrent.ThreadPoolExecutor executor=new java.util.concurrent.ThreadPoolExecutor(1,1,30,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.LinkedBlockingQueue<>());
@@ -377,15 +378,36 @@ final class HistoryPage {
         }
         for(String[] entry:new String[][]{{"provider","Apps used"},{"device","Devices used"},{"type","Content types"},{"film_genres","Film genres"},{"tv_genres","TV show genres"},{"genre","All genres"}})
             section(entry[1],breakdowns==null?null:breakdowns.optJSONObject(entry[0]),entry[0],false);
-        LinearLayout log=panel(results);text(log,"Recent activity",true);
+        LinearLayout log=panel(results);
+        LinearLayout heading=new LinearLayout(activity);heading.setGravity(Gravity.CENTER_VERTICAL);log.addView(heading);
+        TextView name=text(heading,"Recent activity",true);name.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+        Button toggle=quickButton("Filters ▾");heading.addView(toggle,new LinearLayout.LayoutParams(-2,dp(44)));
+        LinearLayout panel=new LinearLayout(activity);panel.setOrientation(LinearLayout.VERTICAL);panel.setVisibility(View.GONE);log.addView(panel);
+        LinearLayout feed=new LinearLayout(activity);feed.setOrientation(LinearLayout.VERTICAL);log.addView(feed);
+        JSONArray recent=report.optJSONArray("recent");
+        Runnable draw=()->{if(pendingArtwork!=null)pendingArtwork.cancel(true);feed.removeAllViews();renderRecent(feed,report,shared);toggle.setText(recentFilters.isEmpty()?"Filters ▾":"Filters • ▾");};
+        toggle.setOnClickListener(v->panel.setVisibility(panel.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
+        for(String key:new String[]{"provider","device"}){
+            java.util.TreeSet<String> available=new java.util.TreeSet<>();if(recent!=null)for(int n=0;n<recent.length();n++){JSONObject item=recent.optJSONObject(n);if(item!=null&&!item.optString(key).isEmpty())available.add(item.optString(key));}
+            if(!available.contains(recentFilters.getOrDefault(key,"")))recentFilters.remove(key);
+            String label=key.equals("provider")?"Source":"Device";
+            Button choice=quickButton(label+": "+(recentFilters.containsKey(key)?label(key,recentFilters.get(key)):"All"));panel.addView(choice);
+            choice.setOnClickListener(v->{ArrayList<String> values=new ArrayList<>();values.add("");values.addAll(available);String[] shown=new String[values.size()];for(int n=0;n<shown.length;n++)shown[n]=n==0?"All":label(key,values.get(n));new AlertDialog.Builder(activity).setTitle(label).setItems(shown,(d,n)->{if(n==0)recentFilters.remove(key);else recentFilters.put(key,values.get(n));choice.setText(label+": "+shown[n]);draw.run();}).show();});
+        }
+        draw.run();
+    }
+    private void renderRecent(LinearLayout log,JSONObject report,boolean shared){
         JSONArray recent=report.optJSONArray("recent");
         if(recent==null||recent.length()==0){text(log,"No activity in this range",false);return;}
         // Cached/offline history never causes provider requests. Respect the existing
         // external metadata switch and fetch only the bounded visible report's artwork.
         java.util.List<ArtworkRow> artwork=new ArrayList<>();
         boolean allowArtwork=shared&&!report.has("cached_ms")&&artworkAllowed();
-        for(int k=0;k<Math.min(RECENT_LIMIT,recent.length());k++){
+        int shown=0;
+        for(int k=0;k<recent.length()&&shown<RECENT_LIMIT;k++){
             JSONObject row=recent.optJSONObject(k);if(row==null)continue;
+            boolean match=true;for(Map.Entry<String,String> filter:recentFilters.entrySet())if(!filter.getValue().equals(row.optString(filter.getKey())))match=false;
+            if(!match)continue;shown++;
             String title=row.isNull("title")?"":row.optString("title");
             if(title.isEmpty())title=label("type",row.optString("type","Media activity"));
             long seen=(long)row.optDouble("last_seen",0);
@@ -423,6 +445,7 @@ final class HistoryPage {
                 }else message.append("\n\nSynopsis was not retained for this activity.");
                 new AlertDialog.Builder(activity).setTitle(selectedTitle).setMessage(message.toString()).setPositiveButton("Close",null).show();});
         }
+        if(shown==0)text(log,"No matching activity",false);
         loadArtwork(artwork,generation);
     }
     private ArrayList<String> labels(JSONObject values,boolean chronological,boolean genres){

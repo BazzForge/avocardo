@@ -5,6 +5,13 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 
 public class PublicHistoryRegressionTest {
+ @Test public void resumeWindowIncludesTwoMinutesAndExactBoundary() {
+  assertTrue(HistoryReport.resumeGap(0));
+  assertTrue(HistoryReport.resumeGap(120000));
+  assertTrue(HistoryReport.resumeGap(900000));
+  assertFalse(HistoryReport.resumeGap(900001));
+  assertFalse(HistoryReport.resumeGap(-1));
+ }
  @Test public void creditsWallTimeNotMediaTime() {
   assertEquals(10000L,PlaybackAccounting.creditedMillis(10000,20000,2));
   assertEquals(10000L,PlaybackAccounting.creditedMillis(10000,5000,.5));

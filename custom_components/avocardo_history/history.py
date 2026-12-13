@@ -15,7 +15,7 @@ import uuid
 
 MAX_GAP = 35
 MAX_AGE = 45
-SESSION_RESUME_WINDOW = 300
+SESSION_RESUME_WINDOW = 900
 RECENT_LIMIT = 15
 APPS = {"plex": "Plex", "smarttube": "SmartTube", "tivimate": "TiviMate",
         "spotify": "Spotify", "grayjay": "Grayjay", "youtube": "YouTube", "youtube (test)": "YouTube"}

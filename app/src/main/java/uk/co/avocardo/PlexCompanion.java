@@ -122,12 +122,14 @@ final class PlexCompanion implements AutoCloseable {
         f.season=index(attr(x,"parentIndex"));f.episode=index(attr(x,"index"));
     }
     synchronized void observe(boolean eligible,long now){
-        if(!eligible){generation++;prior=null;verified=null;next=0;status="inactive";return;}
+        if(!eligible){if(!"inactive".equals(status)||busy){generation++;prior=null;verified=null;next=0;status="inactive";}return;}
         if(closed||busy||now<next)return;
         busy=true;next=now+3000;final long epoch=generation;
         executor.execute(()->{
             Frame f=null;String outcome="unavailable";
             try{f=poll();outcome=f.complete()?"awaiting_progress":"metadata_incomplete";}
+            catch(java.net.ConnectException e){outcome="connection_refused";}
+            catch(java.net.SocketTimeoutException e){outcome="timeout";}
             catch(IOException e){String m=e.getMessage();if(m!=null&&m.matches("(http_[0-9]{3}|identity_unavailable|no_unique_video|conflicting_key|ambiguous_metadata|response_limit|unsafe_xml)"))outcome=m;}
             catch(Exception ignored){}
             synchronized(this){
@@ -138,7 +140,7 @@ final class PlexCompanion implements AutoCloseable {
                     verified=f;status="verified";
                 }else{verified=null;status=outcome;}
                 prior=f!=null&&f.complete()?f:null;
-                if(f==null)next=SystemClock.elapsedRealtime()+15000;
+                if(f==null)next=SystemClock.elapsedRealtime()+30000;
             }
             MediaListener.refreshCapture();
         });

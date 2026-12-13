@@ -6,6 +6,11 @@ import org.json.JSONObject;
 final class PlexActivityHint {
     private PlexActivityHint() {}
 
+    static boolean themeWorkaround(JSONObject state,long ageMs) {
+        return "Movie audio detected · source unconfirmed".equals(describe(state,ageMs))
+            &&"no_plex_notice".equals(state.optString("plex_notification_check"));
+    }
+
     static String describe(JSONObject state, long ageMs) {
         long foregroundAge = state.optLong("plex_foreground_age_ms", -1);
         if (ageMs < 0 || ageMs > 15000 || foregroundAge < 0 || foregroundAge > 5000

@@ -25,6 +25,7 @@ final class HistoryReport {
     final ArrayList<JSONObject> recent=new ArrayList<>();
     long total;
     private final long[] videoHours=new long[24];
+    static boolean resumeGap(long gap){return gap>=0&&gap<=900000L;}
     static boolean videoKind(String kind){return "film".equals(kind)||"episode".equals(kind)||"video".equals(kind)||"live_tv".equals(kind);}
     static void addVideoHours(long[] buckets,long from,long until,ZoneId zone){
         while(from<until){
@@ -38,8 +39,8 @@ final class HistoryReport {
             buckets[local.getHour()]+=next-from;from=next;
         }
     }
-    private JSONObject last;
-    private String lastIdentity;
+    private final Map<String,JSONObject> lastByDevice=new LinkedHashMap<>();
+    private final Map<String,String> identityByDevice=new LinkedHashMap<>();
     private final Map<String,Long> unclassified=new TreeMap<>();
 
     HistoryReport(String period,String from,String to,Map<String,String> filters,LocalDate today,ZoneId zone){
@@ -94,7 +95,7 @@ final class HistoryReport {
             }
             matches&=found;
         }
-        if(!matches)return;
+        if(!matches){lastByDevice.remove(device);identityByDevice.remove(device);return;}
         long duration=endMs-startMs;
         total+=duration;
         if(videoKind(type))addVideoHours(videoHours,startMs,endMs,zone);
@@ -114,18 +115,22 @@ final class HistoryReport {
         }
         String title=PlaybackAccounting.title(provider,point.optString("title"),point.optString("series_name"),point.optString("artist"));
         String identity=new JSONArray(java.util.Arrays.asList(provider,point.optString("title"),point.optString("series_name"),point.optString("artist"),point.opt("season_number"),point.opt("episode_number"))).toString();
-        if(last!=null&&identity.equals(lastIdentity)&&type.equals(last.optString("type"))&&provider.equals(last.optString("provider"))
-            &&device.equals(last.optString("device"))&&startMs==last.optLong("last_seen_ms")){
+        JSONObject last=lastByDevice.get(device);
+        long gap=last==null?-1:startMs-last.optLong("last_seen_ms");
+        if(last!=null&&identity.equals(identityByDevice.get(device))&&type.equals(last.optString("type"))&&provider.equals(last.optString("provider"))
+            &&resumeGap(gap)){
             last.put("seconds",last.getDouble("seconds")+duration/1000.0)
                 .put("last_seen",endMs/1000.0).put("last_seen_ms",endMs);
         }else{
-            lastIdentity=identity;
+            identityByDevice.put(device,identity);
             last=new JSONObject().put("title",titles?title:JSONObject.NULL).put("provider",provider).put("device",device)
                 .put("type",type).put("seconds",duration/1000.0).put("last_seen",endMs/1000.0)
                 .put("last_seen_ms",endMs);
-            recent.add(0,last);
-            if(recent.size()>20)recent.remove(20);
+            lastByDevice.put(device,last);
+            recent.add(last);
         }
+        recent.remove(last);recent.add(0,last);
+        if(recent.size()>100)recent.remove(100);
     }
 
     JSONObject json()throws Exception{
