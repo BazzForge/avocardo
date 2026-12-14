@@ -167,6 +167,7 @@ final class HistoryCache {
         result.put("pending_seconds",extra).put("seconds",base.optDouble("seconds",0)+extra).put("to",last);
         addNumbers(result.getJSONObject("daily"),pending.getJSONObject("daily"));
         combineVideoHours(result,base,pending);
+        combineVideoHeatmap(result,base,pending);
         JSONObject unclassified=result.optJSONObject("unclassified"),additional=pending.optJSONObject("unclassified");
         if(unclassified!=null&&additional!=null)addNumbers(unclassified,additional);
         JSONObject breakdowns=result.getJSONObject("breakdowns"),more=pending.getJSONObject("breakdowns");
@@ -203,6 +204,25 @@ final class HistoryCache {
         if(!Double.isFinite(x)||!Double.isFinite(y)||x<0||y<0||!Double.isFinite(x+y)){result.remove("video_hours");return;}
         long days=java.time.temporal.ChronoUnit.DAYS.between(LocalDate.parse(result.getString("from")),LocalDate.parse(result.getString("to")))+1;
         result.put("video_hours",new JSONObject().put("seconds",sum).put("unknown_seconds",x+y).put("days",Math.max(0,days)));
+    }
+    static void combineVideoHeatmap(JSONObject result,JSONObject base,JSONObject pending)throws Exception{
+        // Never leave the older household matrix beside totals that include pending playback.
+        result.remove("video_week_hours");
+        JSONObject insights=result.optJSONObject("insights");
+        if(insights!=null)insights.remove("heatmap");
+        double[][] a=HistoryPage.viewingHeatmap(base),b=HistoryPage.viewingHeatmap(pending);
+        if(a==null||b==null||result.optJSONObject("video_hours")==null)return;
+        JSONArray rows=new JSONArray();
+        for(int d=0;d<7;d++){
+            JSONArray row=new JSONArray();
+            for(int h=0;h<24;h++){
+                double sum=a[d][h]+b[d][h];
+                if(!Double.isFinite(sum))return;
+                row.put(sum);
+            }
+            rows.put(row);
+        }
+        result.put("video_week_hours",rows);
     }
     private static void addNumbers(JSONObject target,JSONObject source)throws Exception{
         for(java.util.Iterator<String> it=source.keys();it.hasNext();){String k=it.next();double n=source.optDouble(k,0);if(Double.isFinite(n)&&n>=0)target.put(k,target.optDouble(k,0)+n);}

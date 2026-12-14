@@ -125,6 +125,10 @@ final class HistoryPage {
         }
         filterToggle=quickButton("Filters ▾");quickRow.addView(filterToggle,new LinearLayout.LayoutParams(0,dp(48),1.1f));
         paintQuickPeriods();
+        button(parent,"Open History dashboard (preview)",()->{
+            android.content.Intent intent=new android.content.Intent(activity,HistoryDashboardActivity.class);
+            intent.putExtra("household",scopeSelection==1);activity.startActivity(intent);
+        });
         controls=panel(parent);controls.setVisibility(View.GONE);
         filterToggle.setOnClickListener(v->{boolean open=controls.getVisibility()!=View.VISIBLE;controls.setVisibility(open?View.VISIBLE:View.GONE);filterToggle.setText(open?"Filters ▴":"Filters ▾");});
         Switch auto=new Switch(activity);auto.setText("Automatically download household history");auto.setChecked(SecureSettings.open(activity).getBoolean(HistoryCache.AUTO,true));controls.addView(auto);
@@ -370,6 +374,7 @@ final class HistoryPage {
         }
         section("Viewing over time",daily,"daily",true);
         addViewingHabits(report);
+        addViewingHeatmap(report,shared);
         for(int k=0;k<filterButtons.length;k++){
             String key=HistoryReport.DIMENSIONS[k];JSONArray values=facets==null?null:facets.optJSONArray(key);
             ArrayList<String> choices=new ArrayList<>();
@@ -574,6 +579,75 @@ final class HistoryPage {
         });
         card.addView(chart,new LinearLayout.LayoutParams(-1,dp(175)));
         text(card,"Select chart for hourly values · Includes films, TV shows, online video and live TV",false).setTextColor(Appearance.muted(activity));
+    }
+
+    // The device-local report supplies exact clock buckets; never infer a heatmap from marginals.
+    static double[][] viewingHeatmap(JSONObject report){
+        JSONArray rows=report.optJSONArray("video_week_hours");
+        if(rows==null){JSONObject insights=report.optJSONObject("insights");if(insights!=null)rows=insights.optJSONArray("heatmap");}
+        if(rows==null||rows.length()!=7)return null;
+        double[][] cells=new double[7][24];
+        for(int d=0;d<7;d++){
+            JSONArray row=rows.optJSONArray(d);
+            if(row==null||row.length()!=24)return null;
+            for(int h=0;h<24;h++){
+                double v=row.optDouble(h,-1);
+                if(!Double.isFinite(v)||v<0)return null;
+                cells[d][h]=v;
+            }
+        }
+        return cells;
+    }
+    private void addViewingHeatmap(JSONObject report,boolean shared){
+        LinearLayout card=panel(results);text(card,"Viewing heatmap",true);
+        final double[][] cells=viewingHeatmap(report);
+        if(cells==null){
+            text(card,shared?"Weekday/hour data is not available in this household report yet.":"No weekday/hour data available.",false).setTextColor(Appearance.muted(activity));
+            return;
+        }
+        JSONObject hours=report.optJSONObject("video_hours");
+        double unknown=hours==null?Double.NaN:hours.optDouble("unknown_seconds",Double.NaN);
+        if(!Double.isFinite(unknown)||unknown<0)text(card,"Clock-hour coverage is not reported. Cells show recorded values only.",false).setTextColor(Appearance.muted(activity));
+        else if(unknown>0.001)text(card,"Partial coverage · "+duration(unknown)+" has no retained clock hour.",false).setTextColor(Appearance.muted(activity));
+        final String[] days={"Mon","Tue","Wed","Thu","Fri","Sat","Sun"};
+        double peak=0;
+        for(double[] row:cells)for(double value:row)peak=Math.max(peak,value);
+        if(peak==0){text(card,"No video playback with recorded weekday/hour data in this range.",false);return;}
+        final double maximum=peak;
+        text(card,"Video only · Recorded time by local weekday and hour · "+report.optString("zone"),false).setTextColor(Appearance.muted(activity));
+        View chart=new View(activity){
+            final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas c){
+                float left=dp(35),top=dp(22),w=(getWidth()-left-dp(5))/24f,h=(getHeight()-top-dp(5))/7f;
+                if(w<=0||h<=0)return;
+                paint.setTextSize(dp(10));paint.setTextAlign(Paint.Align.CENTER);
+                for(int hour=0;hour<24;hour+=4){
+                    paint.setColor(Appearance.muted(activity));c.drawText(String.format(Locale.ROOT,"%02d",hour),left+(hour+.5f)*w,dp(14),paint);
+                }
+                for(int d=0;d<7;d++){
+                    float y=top+d*h;
+                    paint.setTextAlign(Paint.Align.RIGHT);paint.setColor(Appearance.muted(activity));c.drawText(days[d],left-dp(4),y+h*.66f,paint);
+                    for(int hour=0;hour<24;hour++){
+                        float x=left+hour*w;
+                        paint.setColor(Appearance.border(activity));paint.setAlpha(115);c.drawRoundRect(x,y,x+w-dp(1),y+h-dp(2),dp(1),dp(1),paint);
+                        if(cells[d][hour]>0){
+                            paint.setColor(Appearance.accent(activity));paint.setAlpha(70+(int)(185*cells[d][hour]/maximum));
+                            c.drawRoundRect(x,y,x+w-dp(1),y+h-dp(2),dp(1),dp(1),paint);
+                        }
+                        paint.setAlpha(255);
+                    }
+                }
+            }
+        };
+        chart.setContentDescription("Viewing heatmap. Select to read recorded times for each weekday and hour.");
+        chart.setFocusable(true);
+        chart.setOnClickListener(v->new AlertDialog.Builder(activity).setTitle("Choose a weekday").setItems(days,(dialog,d)->{
+            StringBuilder message=new StringBuilder();
+            for(int h=0;h<24;h++)message.append(clockHour(h)).append(" – ").append(clockHour(h+1)).append("   ").append(duration(cells[d][h])).append("\n");
+            new AlertDialog.Builder(activity).setTitle(days[d]+" · Recorded viewing").setMessage(message.toString()).setPositiveButton("Close",null).show();
+        }).setNegativeButton("Cancel",null).show());
+        card.addView(chart,new LinearLayout.LayoutParams(-1,dp(190)));
+        text(card,"Darker cells indicate more recorded viewing. Select the chart for exact times.",false).setTextColor(Appearance.muted(activity));
     }
 
     private static String duration(double seconds){

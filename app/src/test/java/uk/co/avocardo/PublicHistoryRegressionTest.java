@@ -12,6 +12,84 @@ public class PublicHistoryRegressionTest {
   assertFalse(HistoryReport.resumeGap(900001));
   assertFalse(HistoryReport.resumeGap(-1));
  }
+ @Test public void heatmapSplitsMidnightAndConservesTime() {
+  java.time.ZoneId zone=java.time.ZoneId.of("Europe/London");
+  long from=java.time.ZonedDateTime.of(2026,12,14,23,30,0,0,zone).toInstant().toEpochMilli();
+  long[] hours=new long[24];long[][] week=new long[7][24];
+  HistoryReport.addVideoHours(hours,week,from,from+3600000,zone);
+  assertEquals(1800000L,week[0][23]);assertEquals(1800000L,week[1][0]);
+  assertEquals(1800000L,hours[23]);assertEquals(1800000L,hours[0]);
+  long sum=0;for(long[] row:week)for(long cell:row)sum+=cell;assertEquals(3600000L,sum);
+ }
+ @Test public void heatmapRepeatedHourIsCountedTwiceWithoutInflation() {
+  java.time.ZoneId zone=java.time.ZoneId.of("Europe/London");
+  long from=java.time.Instant.parse("2026-10-25T00:00:00Z").toEpochMilli();
+  long[] hours=new long[24];long[][] week=new long[7][24];
+  HistoryReport.addVideoHours(hours,week,from,from+7200000,zone);
+  assertEquals(7200000L,week[6][1]);assertEquals(7200000L,hours[1]);
+ }
+ @Test public void heatmapSkipsMissingSpringHour() {
+  java.time.ZoneId zone=java.time.ZoneId.of("Europe/London");
+  long from=java.time.Instant.parse("2026-03-29T00:30:00Z").toEpochMilli();
+  long[] hours=new long[24];long[][] week=new long[7][24];
+  HistoryReport.addVideoHours(hours,week,from,from+3600000,zone);
+  assertEquals(1800000L,week[6][0]);assertEquals(0L,week[6][1]);assertEquals(1800000L,week[6][2]);
+ }
+ private static org.json.JSONArray heatmap(double value) throws Exception {
+  org.json.JSONArray rows=new org.json.JSONArray();
+  for(int d=0;d<7;d++){org.json.JSONArray row=new org.json.JSONArray();for(int h=0;h<24;h++)row.put(d==0&&h==16?value:0);rows.put(row);}
+  return rows;
+ }
+ @Test public void readsHomeAssistantHeatmapSchema() throws Exception {
+  org.json.JSONObject base=new org.json.JSONObject().put("insights",new org.json.JSONObject().put("heatmap",heatmap(120)));
+  assertEquals(120,HistoryPage.viewingHeatmap(base)[0][16],0);
+ }
+ @Test public void combinesReconciledPendingHeatmap() throws Exception {
+  org.json.JSONObject base=new org.json.JSONObject().put("insights",new org.json.JSONObject().put("heatmap",heatmap(120)));
+  org.json.JSONObject pending=new org.json.JSONObject().put("video_week_hours",heatmap(30));
+  org.json.JSONObject result=new org.json.JSONObject(base.toString()).put("video_hours",new org.json.JSONObject());
+  HistoryCache.combineVideoHeatmap(result,base,pending);
+  assertEquals(150,HistoryPage.viewingHeatmap(result)[0][16],0);
+  assertEquals(120,HistoryPage.viewingHeatmap(base)[0][16],0);
+ }
+ @Test public void missingPendingMatrixRemovesStaleHeatmap() throws Exception {
+  org.json.JSONObject base=new org.json.JSONObject().put("insights",new org.json.JSONObject().put("heatmap",heatmap(120)));
+  org.json.JSONObject result=new org.json.JSONObject(base.toString()).put("video_hours",new org.json.JSONObject());
+  HistoryCache.combineVideoHeatmap(result,base,new org.json.JSONObject());
+  assertNull(HistoryPage.viewingHeatmap(result));
+ }
+ @Test public void rejectsMalformedHeatmap() throws Exception {
+  org.json.JSONArray rows=heatmap(30);rows.getJSONArray(1).put(2,-1);
+  assertNull(HistoryPage.viewingHeatmap(new org.json.JSONObject().put("video_week_hours",rows)));
+ }
+ @Test public void dashboardReadOnlyQueryValidation() throws Exception {
+  org.json.JSONObject query=new org.json.JSONObject().put("period","month").put("provider","Plex");
+  assertEquals("Plex",HistoryDashboardActivity.validateQuery(query).get("provider"));
+  for(org.json.JSONObject invalid:new org.json.JSONObject[]{
+      new org.json.JSONObject().put("period","month").put("action","delete"),
+      new org.json.JSONObject().put("period","month").put("start","2026-01-01"),
+      new org.json.JSONObject().put("period","custom").put("start","2026-12-12").put("end","2026-12-01"),
+      new org.json.JSONObject().put("period","month").put("provider",42)
+  }){
+    try{HistoryDashboardActivity.validateQuery(invalid);fail("Invalid query accepted");}catch(IllegalArgumentException expected){}
+  }
+ }
+ @Test public void localRankingsUseCreditedDurationAndRespectTitlePolicy() throws Exception {
+  java.time.ZoneId zone=java.time.ZoneId.of("Europe/London");
+  java.time.LocalDate day=java.time.LocalDate.of(2026,12,14);
+  HistoryReport report=new HistoryReport("today","","",java.util.Collections.emptyMap(),day,zone);
+  long t=day.atStartOfDay(zone).toInstant().toEpochMilli();
+  org.json.JSONObject a=new org.json.JSONObject().put("app","Plex").put("content_type","film").put("title","Example film");
+  org.json.JSONObject b=new org.json.JSONObject().put("app","Plex").put("content_type","film").put("title","Private title");
+  report.add(a,"This device",t,t+10000,true);
+  report.add(b,"This device",t+10000,t+20000,false);
+  report.add(a,"This device",t+20000,t+30000,true);
+  org.json.JSONObject result=report.json();
+  org.json.JSONArray ranked=result.getJSONObject("insights").getJSONArray("ranked");
+  assertEquals(1,ranked.length());assertEquals("Example film",ranked.getJSONObject(0).getString("title"));
+  assertEquals(20,ranked.getJSONObject(0).getDouble("seconds"),0);
+  assertEquals(30,result.getDouble("seconds"),0);
+ }
  @Test public void creditsWallTimeNotMediaTime() {
   assertEquals(10000L,PlaybackAccounting.creditedMillis(10000,20000,2));
   assertEquals(10000L,PlaybackAccounting.creditedMillis(10000,5000,.5));

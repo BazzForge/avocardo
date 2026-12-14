@@ -25,9 +25,14 @@ final class HistoryReport {
     final ArrayList<JSONObject> recent=new ArrayList<>();
     long total;
     private final long[] videoHours=new long[24];
+    private final long[][] videoWeekHours=new long[7][24];
+    private final Map<String,Map<String,Long>> rankedTitles=new TreeMap<>();
     static boolean resumeGap(long gap){return gap>=0&&gap<=900000L;}
     static boolean videoKind(String kind){return "film".equals(kind)||"episode".equals(kind)||"video".equals(kind)||"live_tv".equals(kind);}
     static void addVideoHours(long[] buckets,long from,long until,ZoneId zone){
+        addVideoHours(buckets,null,from,until,zone);
+    }
+    static void addVideoHours(long[] buckets,long[][] weekHours,long from,long until,ZoneId zone){
         while(from<until){
             java.time.Instant instant=java.time.Instant.ofEpochMilli(from);
             java.time.ZonedDateTime local=instant.atZone(zone);
@@ -36,7 +41,10 @@ final class HistoryReport {
             if(transition!=null)next=Math.min(next,transition.getInstant().toEpochMilli());
             next=Math.min(next,until);
             if(next<=from)throw new IllegalStateException("Invalid hour boundary");
-            buckets[local.getHour()]+=next-from;from=next;
+            long credited=next-from;
+            buckets[local.getHour()]+=credited;
+            if(weekHours!=null)weekHours[local.getDayOfWeek().getValue()-1][local.getHour()]+=credited;
+            from=next;
         }
     }
     private final Map<String,JSONObject> lastByDevice=new LinkedHashMap<>();
@@ -98,7 +106,7 @@ final class HistoryReport {
         if(!matches){lastByDevice.remove(device);identityByDevice.remove(device);return;}
         long duration=endMs-startMs;
         total+=duration;
-        if(videoKind(type))addVideoHours(videoHours,startMs,endMs,zone);
+        if(videoKind(type))addVideoHours(videoHours,videoWeekHours,startMs,endMs,zone);
         for(int i=0;i<DIMENSIONS.length;i++)for(String label:labels[i])
             groups.get(DIMENSIONS[i]).merge(label,duration,Long::sum);
         if("film".equals(type)||"episode".equals(type)){
@@ -114,6 +122,11 @@ final class HistoryReport {
             position=next;
         }
         String title=PlaybackAccounting.title(provider,point.optString("title"),point.optString("series_name"),point.optString("artist"));
+        // Derive full-period rankings from the credited intervals, not the bounded recent list.
+        // Honour the caller's title-retention policy (including pending household records).
+        if(titles&&!title.trim().isEmpty()&&(videoKind(type)||"music".equals(type))){
+            rankedTitles.computeIfAbsent(type,k->new TreeMap<>()).merge(title,duration,Long::sum);
+        }
         String identity=new JSONArray(java.util.Arrays.asList(provider,point.optString("title"),point.optString("series_name"),point.optString("artist"),point.opt("season_number"),point.opt("episode_number"))).toString();
         JSONObject last=lastByDevice.get(device);
         long gap=last==null?-1:startMs-last.optLong("last_seen_ms");
@@ -147,7 +160,16 @@ final class HistoryReport {
         }
         JSONArray hours=new JSONArray();for(long value:videoHours)hours.put(value/1000.0);
         JSONObject habits=new JSONObject().put("seconds",hours).put("unknown_seconds",0).put("days",daily.size());
-        return new JSONObject().put("video_hours",habits).put("scope","local").put("from",start.toString()).put("to",end.toString())
+        JSONArray heatmap=new JSONArray();
+        for(long[] row:videoWeekHours){JSONArray cells=new JSONArray();for(long ms:row)cells.put(ms/1000.0);heatmap.put(cells);}
+        ArrayList<JSONObject> ranked=new ArrayList<>();
+        for(Map.Entry<String,Map<String,Long>> group:rankedTitles.entrySet())
+            for(Map.Entry<String,Long> value:group.getValue().entrySet())
+                ranked.add(new JSONObject().put("type",group.getKey()).put("title",value.getKey()).put("seconds",value.getValue()/1000.0));
+        ranked.sort((a,b)->Double.compare(b.optDouble("seconds"),a.optDouble("seconds")));
+        JSONObject insights=new JSONObject().put("heatmap",heatmap)
+            .put("ranked",new JSONArray(ranked.subList(0,Math.min(100,ranked.size()))));
+        return new JSONObject().put("video_hours",habits).put("video_week_hours",heatmap).put("insights",insights).put("scope","local").put("from",start.toString()).put("to",end.toString())
             .put("zone",zone.toString()).put("seconds",total/1000.0).put("daily",days)
             .put("breakdowns",breakdowns).put("options",facets).put("recent",new JSONArray(recent))
             .put("unclassified",new JSONObject().put("film",unclassified.getOrDefault("film",0L)/1000.0).put("episode",unclassified.getOrDefault("episode",0L)/1000.0));
