@@ -122,6 +122,36 @@ public class PublicHistoryRegressionTest {
   assertFalse(HistoryReport.videoKind("audiobook"));
   assertEquals("Episode — Host",PlaybackAccounting.title("AntennaPod","Episode","","Host"));
  }
+ @Test public void audioHistoryRequiresBothDeviceLocalAcknowledgements() throws Exception {
+  org.junit.Assume.assumeFalse(ProviderConsent.legacyProfile());
+  java.util.Map<String,Object> values=new java.util.HashMap<>();
+  android.content.SharedPreferences prefs=(android.content.SharedPreferences)java.lang.reflect.Proxy.newProxyInstance(
+    android.content.SharedPreferences.class.getClassLoader(),
+    new Class<?>[]{android.content.SharedPreferences.class},
+    (proxy,method,args)->{
+      if("getBoolean".equals(method.getName())||"getInt".equals(method.getName()))
+        return values.getOrDefault((String)args[0],args[1]);
+      throw new UnsupportedOperationException(method.getName());
+    });
+  for(String[] source:new String[][]{
+    {"Spotify","monitor_spotify","spotify_history_enabled"},
+    {"AntennaPod","monitor_antennapod","antennapod_history_enabled"},
+    {"Smart AudioBook Player","monitor_audiobook","audiobook_history_enabled"}
+  }){
+    values.clear();
+    org.json.JSONObject state=new org.json.JSONObject().put("app",source[0]);
+    values.put(source[1],true);values.put(source[2],true);
+    assertFalse(ProviderConsent.enabled(prefs,source[1],false));
+    assertFalse(ProviderConsent.historyAllowed(prefs,state));
+    values.put(ProviderConsent.revisionKey(source[1]),ProviderConsent.revision());
+    assertTrue(ProviderConsent.enabled(prefs,source[1],false));
+    assertFalse(ProviderConsent.historyAllowed(prefs,state));
+    values.put(ProviderConsent.revisionKey(source[2]),ProviderConsent.revision());
+    assertTrue(ProviderConsent.historyAllowed(prefs,state));
+    values.put(source[1],false);
+    assertFalse(ProviderConsent.historyAllowed(prefs,state));
+  }
+ }
  @Test public void creditsWallTimeNotMediaTime() {
   assertEquals(10000L,PlaybackAccounting.creditedMillis(10000,20000,2));
   assertEquals(10000L,PlaybackAccounting.creditedMillis(10000,5000,.5));
