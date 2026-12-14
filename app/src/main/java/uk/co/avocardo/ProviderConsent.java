@@ -8,6 +8,10 @@ final class ProviderConsent {
     private ProviderConsent() {}
     static boolean legacyProfile() { return BuildConfig.LEGACY_PROVIDER_PROFILE; }
     static boolean historyAllowed(SharedPreferences prefs, org.json.JSONObject state) {
+        String packageName=state.optString("package","");
+        if(state.optBoolean("generic_media_provider",false) ||
+           (!packageName.isEmpty() && MediaListener.app(packageName)==null))
+            return GenericMediaPolicy.historyEnabled(prefs,packageName);
         if("plex_companion_timeline".equals(state.optString("playback_evidence")))
             return enabled(prefs,"plex_companion_enabled",false)&&enabled(prefs,"plex_reader_enabled",false)
                 &&prefs.getBoolean("monitor",true)&&prefs.getBoolean("monitor_plex",true);
