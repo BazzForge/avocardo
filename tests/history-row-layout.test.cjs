@@ -24,3 +24,17 @@ assert.match(source,/feed>button\.event\{flex:0 0 auto;height:auto/);
 assert.match(source,/mdi:table-row-up/);
 assert.match(source,/mdi:table-row-down/);
 console.log("History row movement and layout regression checks passed");
+
+for(const path of ["custom_components/avocardo_history/history-card.js","app/src/main/assets/history-dashboard/history-card.js"]){
+ const context=vm.createContext({HTMLElement:class{},customElements:{get(){return undefined},define(){}},window:{customCards:[]},check:assert.equal});
+ vm.runInContext(fs.readFileSync(path,"utf8"),context);
+ vm.runInContext(`
+ const sample={provider:"SmartTube",details:{source:"Local SmartTube artwork",thumbnail_jpeg:"/9j/2Q=="}};
+ check(historyArtwork(sample),"data:image/jpeg;base64,/9j/2Q==");
+ check(historyArtwork({...sample,provider:"Plex"}),"");
+ check(historyArtwork({...sample,details:{...sample.details,thumbnail_jpeg:"https://example.com/x"}}),"");
+ check(historyArtwork({...sample,details:{...sample.details,thumbnail_jpeg:"/9j/"+"A".repeat(11000)}}),"");
+ check(historyArtwork({...sample,details:{...sample.details,source:"YouTube API"}}),"");
+ `,context);
+}
+console.log("SmartTube local artwork renderer regression checks passed");
