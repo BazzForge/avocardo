@@ -16,6 +16,16 @@ for(const [app,type] of [["Spotify","music"],["AntennaPod","podcast"],["Smart Au
  check(d.category,type);check(d.artist,"Creator");check(d.album,"Collection");
  check(posterRatio(settings,d),"1/1");check(posterFit(settings,d),"contain");
 }
+function timed(state,extra={},offset=5000){return mediaData({states:{"sensor.test":{state,attributes:{app:"SmartTube",content_type:"video",title:"Example",captured_at_ms:testNow,position_ms:10000,duration_ms:30000,remaining_ms:20000,speed:1,...extra}}}},settings,testNow+offset);}
+check(timed("playing").position,15000);
+check(timed("playing").remaining,15000);
+check(timed("playing").playing,true);
+check(timed("paused").position,10000);
+check(timed("buffering").position,10000);
+check(timed("playing",{speed:2}).position,20000);
+check(timed("playing",{},25000).position,30000);
+check(timed("playing",{},60000).position,10000);
+check(timed("playing",{speed:null}).position,10000);
 const video=sample("Grayjay","video");
 check(video.artist,"");check(posterRatio(settings,video),"16/9");check(posterFit(settings,video),"contain");
 check(posterRatio(settings,sample("Plex","film")),"2/3");
