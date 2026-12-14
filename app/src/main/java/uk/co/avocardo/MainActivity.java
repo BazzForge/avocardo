@@ -200,7 +200,7 @@ public class MainActivity extends Activity {
         String[] keys={"monitor_plex","monitor_spotify","monitor_smarttube","monitor_tivimate","youtube","monitor_grayjay","monitor_antennapod","monitor_audiobook"};
         int enabledCount=0;
         java.util.ArrayList<String> selected=new java.util.ArrayList<>();
-        for(int i=0;i<keys.length;i++)if(prefs.getBoolean(keys[i],i==0||i==2||i==3)){enabledCount++;selected.add(names[i]);}
+        for(int i=0;i<keys.length;i++)if(MediaListener.appEnabled("youtube".equals(keys[i])?"YouTube (test)":names[i],prefs)){enabledCount++;selected.add(names[i]);}
         JSONObject live=MediaListener.latest.state;
         sourceHealth.setText(getString(R.string.source_overview,enabledCount,keys.length,
             selected.isEmpty()?getString(R.string.no_sources_enabled):android.text.TextUtils.join(" · ",selected),
@@ -536,8 +536,8 @@ public class MainActivity extends Activity {
         finishPage("Offline recording");
         root.addView(label("MONITORED APPLICATIONS",15,GREEN));
         button(root,"I want everything",()->{
-            String[] optional={"metadata_enabled","tvmaze_enabled","plex_enabled","monitor_spotify","spotify_history_enabled","tivimate_public_catalogue_enabled","tivimate_reader_enabled"};
-            StringBuilder notice=new StringBuilder("Enable all available monitoring and optional provider features on this device? Missing credentials and Android permissions still require setup. YouTube external enrichment remains unavailable. Existing history settings, MQTT connection and offline recording are not changed.\n\n");
+            String[] optional={"metadata_enabled","tvmaze_enabled","plex_enabled","monitor_spotify","spotify_history_enabled","monitor_antennapod","monitor_audiobook","tivimate_public_catalogue_enabled","tivimate_reader_enabled"};
+            StringBuilder notice=new StringBuilder("Enable all available monitoring and optional provider features on this device? Missing credentials and Android permissions still require setup. YouTube external enrichment remains unavailable. Spotify listening history is included. Podcast and audiobook listening history must be enabled separately. MQTT connection and offline recording are not changed.\n\n");
             for(String key:optional)notice.append(ProviderConsent.disclosure(key)).append("\n\n");
             android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("I want everything")
                 .setMessage(notice.toString()).setNegativeButton("Cancel",null)
