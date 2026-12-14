@@ -30,7 +30,7 @@ assert.match(fs.readFileSync(path+"history-card.js","utf8"),/this\.connection\?\
     MutationObserver:class{observe(){}},setTimeout(){return 1;},clearTimeout(){},
     BuddyHistory:{
       request(body){request=JSON.parse(body);},
-      visible(report,ids){visibleRequest={report,ids:JSON.parse(ids)};return JSON.stringify({token:String(++token),images:{AbCdEf123_-:"/9j/AA=="}});}
+      visible(report,ids){visibleRequest={report,ids:JSON.parse(ids)};return JSON.stringify({token:String(++token),images:{"AbCdEf123_-":"/9j/AA=="}});}
     }
   });
   vm.runInContext(fs.readFileSync(path+"adapter.js","utf8"),adapter);
@@ -45,9 +45,9 @@ assert.match(fs.readFileSync(path+"history-card.js","utf8"),/this\.connection\?\
   bridge.prepareRecent(report,[report.recent[1]]);
   assert.equal(report.recent[0].android_display_jpeg,undefined,"evicted row drops embedded JPEG");
   assert.deepEqual(visibleRequest.ids,["ZyXwVu987_-"]);
-  window.buddyHistoryArtwork("1",JSON.stringify({AbCdEf123_-:"/9j/AA==",ZyXwVu987_-:"/9j/AA=="}));
+  window.buddyHistoryArtwork("1",JSON.stringify({"AbCdEf123_-":"/9j/AA==","ZyXwVu987_-":"/9j/AA=="}));
   assert.equal(report.recent[1].android_display_jpeg,undefined,"late obsolete callback ignored");
-  window.buddyHistoryArtwork("2",JSON.stringify({AbCdEf123_-:"/9j/AA==",ZyXwVu987_-:"/9j/AA=="}));
+  window.buddyHistoryArtwork("2",JSON.stringify({"AbCdEf123_-":"/9j/AA==","ZyXwVu987_-":"/9j/AA=="}));
   assert.equal(report.recent[0].android_display_jpeg,undefined,"never attach images outside visible list");
   assert.equal(report.recent[1].android_display_jpeg,"/9j/AA==");
   assert.equal(redraws,1);
