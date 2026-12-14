@@ -31,13 +31,17 @@ final class HistoryThumbnailCache {
     private long generation;
     HistoryThumbnailCache(LongSupplier clock){this.clock=clock;}
     synchronized long select(String account,Collection<String> ids){
-        if(!binding.equals(account)){entries.clear();binding=account;}
+        boolean changed=!binding.equals(account);
+        if(changed){entries.clear();binding=account;}
         Set<String> next=new LinkedHashSet<>();
         for(String id:ids){
             if(SmartTubeDisplay.validId(id))next.add(id);
             if(next.size()==MAX_ITEMS)break;
         }
-        entries.keySet().retainAll(next);visible=next;expire();return ++generation;
+        changed|=!visible.equals(next);
+        entries.keySet().retainAll(next);visible=next;expire();
+        if(changed)++generation;
+        return generation;
     }
     synchronized void expire(){
         long now=clock.getAsLong();
