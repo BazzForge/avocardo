@@ -122,7 +122,7 @@ public class MediaListener extends NotificationListenerService {
         if("Plex".equals(a))return prefs.getBoolean("monitor_plex",true);
         if("AntennaPod".equals(a))return ProviderConsent.enabled(prefs,"monitor_antennapod",false);
         if("Smart AudioBook Player".equals(a))return ProviderConsent.enabled(prefs,"monitor_audiobook",false);
-        if("Spotify".equals(a))return prefs.getBoolean("monitor_spotify",false);
+        if("Spotify".equals(a))return ProviderConsent.enabled(prefs,"monitor_spotify",false);
         if("Grayjay".equals(a))return prefs.getBoolean("monitor_grayjay",false);
         if("SmartTube".equals(a))return prefs.getBoolean("monitor_smarttube",true);
         if("TiviMate".equals(a))return prefs.getBoolean("monitor_tivimate",true);
