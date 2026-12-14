@@ -754,13 +754,13 @@ public class MainActivity extends Activity {
             }
             String[] names=packages.toArray(new String[0]);
             String[] rows=new String[names.length];
-            for(int i=0;i<names.length;i++)rows[i]=names[i]+(GenericMediaPolicy.enabled(prefs,names[i])?" — enabled":" — disabled");
+            for(int i=0;i<names.length;i++)rows[i]=GenericMediaPolicy.displayName(this,names[i])+" ("+names[i]+")"+(GenericMediaPolicy.enabled(prefs,names[i])?" — enabled":" — disabled");
             new android.app.AlertDialog.Builder(this).setTitle("Manage media apps").setItems(rows,(dialog,index)->{
                 String name=names[index];
                 boolean monitor=GenericMediaPolicy.enabled(prefs,name);
                 boolean history=GenericMediaPolicy.historyEnabled(prefs,name);
                 String[] choices={monitor?"Disable monitoring":"Enable monitoring",history?"Disable History":"Enable History","Media category"};
-                new android.app.AlertDialog.Builder(this).setTitle(name).setItems(choices,(d,which)->{
+                new android.app.AlertDialog.Builder(this).setTitle(GenericMediaPolicy.displayName(this,name)).setItems(choices,(d,which)->{
                     if(which!=0&&!monitor){Toast.makeText(this,"Enable monitoring first",Toast.LENGTH_SHORT).show();return;}
                     if(which==2){
                         String[] labels={"Automatic","Films","TV episodes","Videos","Live TV","Music","Podcasts","Audiobooks","Other"};
