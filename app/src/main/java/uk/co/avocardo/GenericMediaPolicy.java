@@ -53,6 +53,15 @@ final class GenericMediaPolicy {
         String value=category(prefs,name);
         return "auto".equals(value)?classify(genre):value;
     }
+    static String displayName(android.content.Context context,String name){
+        if(!validPackage(name))return "";
+        try{
+            android.content.pm.PackageManager pm=context.getPackageManager();
+            String label=pm.getApplicationLabel(pm.getApplicationInfo(name,0)).toString().trim();
+            if(!label.isEmpty())return label.substring(0,Math.min(100,label.length()));
+        }catch(android.content.pm.PackageManager.NameNotFoundException|RuntimeException ignored){}
+        return name;
+    }
     static boolean validPackage(String name) {
         return name != null && name.length() <= 255
             && name.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
