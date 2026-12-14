@@ -125,6 +125,7 @@ public class MediaListener extends NotificationListenerService {
     @Override public void onDestroy() { handler.removeCallbacksAndMessages(null); stop(); super.onDestroy(); }
     private void stop() { connected=false; genericCandidates=Collections.emptyList(); cancelRefresh(); handler.removeCallbacks(rebind); if(sessionEventsRegistered&&sessionManager!=null)try{sessionManager.removeOnActiveSessionsChangedListener(sessionEvents);}catch(Exception ignored){} sessionEventsRegistered=false;sessionManager=null; clearArtworkCache(); if(deviceHistory!=null){deviceHistory.breakCapture();deviceHistory=null;} if(activeListener==this){activeListener=null;listenerReady=false;lastCaptureElapsed=-1;} handler.removeCallbacks(tick); if(mqtt!=null){mqtt.close(); mqtt=null;} if(enricher!=null){enricher.close();enricher=null;} if(youtube!=null){youtube.close();youtube=null;} if(companion!=null){companion.close();companion=null;} plexMusicObserved=false;plexTransitionUntil=0;plexMissingSince=-1;plexThemeWarning=false; latest=new Snapshot(new JSONObject(),new JSONArray(),null); }
     static String app(String p) {
+        if(p==null)return null;
         if(p.equals("com.plexapp.android")) return "Plex";
         if("com.futo.platformplayer".equals(p)||"com.futo.platformplayer.d".equals(p)||"com.futo.platformplayer.playstore".equals(p))return "Grayjay";
         if("de.danoeh.antennapod".equals(p))return "AntennaPod";
@@ -146,7 +147,8 @@ public class MediaListener extends NotificationListenerService {
         if("YouTube (test)".equals(a))return prefs.getBoolean("youtube",false);
         return false;
     }
-    private boolean allowed(String p, SharedPreferences prefs){return appEnabled(app(p),prefs);}
+    private boolean allowed(String p, SharedPreferences prefs){String known=app(p);return known!=null?appEnabled(known,prefs):GenericMediaPolicy.enabled(prefs,p)&&genericCandidates.contains(p);}
+    private static String providerName(String p){String known=app(p);return known==null?p:known;}
     private static void put(JSONObject o,String k,Object v) { try { o.put(k,v==null?JSONObject.NULL:v); } catch(JSONException ignored){} }
     private static final java.util.regex.Pattern URI_OR_CREDENTIAL=java.util.regex.Pattern.compile("https?://|content://|file://|rtsp://|x-plex-token|bearer\\s",java.util.regex.Pattern.CASE_INSENSITIVE);
     private static final java.util.regex.Pattern SECRET_KEY=java.util.regex.Pattern.compile("token|password|secret|credential|cookie|authorization|api.?key|url|uri",java.util.regex.Pattern.CASE_INSENSITIVE|java.util.regex.Pattern.DOTALL);
@@ -273,7 +275,7 @@ public class MediaListener extends NotificationListenerService {
         
         for(int i=0;i<sessions.size();i++){
             MediaController c=sessions.get(i); MediaMetadata m=c.getMetadata(); PlaybackState p=c.getPlaybackState();
-            JSONObject d=new JSONObject(); put(d,"package",c.getPackageName()); put(d,"app",app(c.getPackageName()));
+            JSONObject d=new JSONObject(); put(d,"package",c.getPackageName()); put(d,"app",providerName(c.getPackageName()));
             JSONObject metadata=new JSONObject(); if(m!=null)for(String k:m.keySet())try{
                 if(redactKey(k)){put(metadata,k,"[redacted]");continue;}
                 Bitmap b=null; try{b=m.getBitmap(k);}catch(Exception ignored){}
@@ -288,7 +290,8 @@ public class MediaListener extends NotificationListenerService {
             raw.put(d);
             if(i!=0)continue;
             if(recoveredPlex&&"Plex".equals(app(c.getPackageName())))put(current,"playback_evidence","plex_notification_session");
-            put(current,"app",app(c.getPackageName())); put(current,"package",c.getPackageName());
+            put(current,"app",providerName(c.getPackageName())); put(current,"package",c.getPackageName());
+            if(app(c.getPackageName())==null){put(current,"generic_media_provider",true);put(current,"content_type","other");put(current,"metadata_source","Android media session");}
             put(current,"title",first(m,MediaMetadata.METADATA_KEY_TITLE,MediaMetadata.METADATA_KEY_DISPLAY_TITLE));
             put(current,"subtitle",first(m,MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)); put(current,"description",first(m,MediaMetadata.METADATA_KEY_DISPLAY_DESCRIPTION));
             if("Spotify".equals(current.optString("app")))put(current,"content_type","music");
