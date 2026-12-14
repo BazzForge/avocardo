@@ -156,6 +156,8 @@ final class HistoryReport {
             last=new JSONObject().put("title",titles?title:JSONObject.NULL).put("provider",provider).put("device",device)
                 .put("type",type).put("seconds",duration/1000.0).put("last_seen",endMs/1000.0)
                 .put("last_seen_ms",endMs);
+            if(titles&&"SmartTube".equals(provider)&&videoId.matches("[A-Za-z0-9_-]{11}"))
+                last.put("details",new JSONObject().put("history_video_id",videoId));
             lastByDevice.put(device,last);
             recent.add(last);
         }
