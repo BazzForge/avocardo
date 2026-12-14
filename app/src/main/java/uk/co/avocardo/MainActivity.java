@@ -738,6 +738,14 @@ public class MainActivity extends Activity {
         button(sharedVideo,"YouTube Terms of Service",()->openProvider("https://www.youtube.com/t/terms"));
         button(sharedVideo,"Google Privacy Policy",()->openProvider("https://policies.google.com/privacy"));
         button(sharedVideo,"YouTube API developer policies",()->openProvider("https://developers.google.com/youtube/terms/developer-policies"));
+        LinearLayout discovered=settingsSection(root,"Discover other media apps");
+        discovered.addView(label("Play something in another app, then return here to see compatible Android media sessions. Discovery is local only and does not enable monitoring or History.",13,MUTED));
+        button(discovered,"Show discovered apps",()->{
+            java.util.List<String> packages=MediaListener.discoveredGenericPackages();
+            String message=packages.isEmpty()?"No compatible additional media sessions currently detected. Start playback in another app and try again.":android.text.TextUtils.join("\n",packages);
+            new android.app.AlertDialog.Builder(this).setTitle("Discovered media apps").setMessage(message).setPositiveButton("Close",null).show();
+            MediaListener.refreshCapture();
+        });
         finishPage("Media sources");
         LinearLayout mqttPanel=visibleSection(root,null);
         toggle(mqttPanel,"Enable MQTT","mqtt_enabled",false);
