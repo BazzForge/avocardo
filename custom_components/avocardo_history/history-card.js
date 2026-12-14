@@ -1,6 +1,6 @@
 /* Optional, local Lovelace card for the History overview API. */
 // Modified 2026-12-14: private standalone History panels.
-const frontendVersion="0.1.24-dev.1";
+const frontendVersion="0.1.24-dev.2";
 const panelModes=[["overview","Full overview"],["totals","Total playback"],["trend","Viewing over time"],["habits","Viewing habits"],["provider","Apps used"],["device","Devices used"],["type","Content types"],["genre","All genres"],["recent","Recent activity"],["heatmap","Viewing heatmap"],["ranked","Viewing statistics"],["comparison","Period comparison"],["insights","Viewing insights"],["music","Listening statistics"],["film_genres","Film genres"],["tv_genres","TV show genres"]];
 // Share only in-flight requests within the same authenticated HA connection.
 // Never retain household history after a request completes; Refresh stays fresh.
@@ -95,8 +95,12 @@ class AvocardoHistoryQueryCard extends HTMLElement {
   }
 
   set hass(value) { this.connection = value; this.loadHistoryTheme(); this.maybeLoad(); }
-  connectedCallback() { this.maybeLoad(); }
+  connectedCallback() {
+    this.maybeLoad();
+    if(this.refreshTimer==null)this.refreshTimer=setInterval(()=>this.refreshVisibleHistory(),60000);
+  }
   disconnectedCallback() {
+    if(this.refreshTimer!=null){clearInterval(this.refreshTimer);this.refreshTimer=null;}
     this.rowObserver?.disconnect();
     this.request = (this.request || 0) + 1;
     this.initialLoaded=false;
@@ -108,6 +112,25 @@ class AvocardoHistoryQueryCard extends HTMLElement {
     if(!this.isConnected||!this.connection?.callWS||!this.form||this.initialLoaded)return;
     this.initialLoaded=true;
     this.form.requestSubmit();
+  }
+
+  canRefreshVisibleHistory() {
+    const root=this.shadowRoot;
+    return !!(this.isConnected&&!document.hidden&&this.getClientRects().length&&this.lastQuery&&this.connection?.callWS&&this.form&&this.submitButton&&!this.submitButton.disabled&&!this.layoutDraft&&!root?.querySelector("dialog[open], .filter-shell:not([hidden]), .event[aria-expanded=true]")&&!Array.from(root?.querySelectorAll(".activity select")||[]).some(s=>s.value));
+  }
+  async refreshVisibleHistory() {
+    if(this.refreshInFlight||!this.canRefreshVisibleHistory())return;
+    const request=this.request,connection=this.connection,query={...this.lastQuery};
+    this.refreshInFlight=true;
+    try {
+      const args={type:"avocardo_history/overview",query};
+      if(this.config.entry_id)args.entry_id=this.config.entry_id;
+      const result=await requestOverview(connection,args);
+      if(request!==this.request||connection.user?.id!==this.connection?.user?.id||connection.connection!==this.connection?.connection||!this.canRefreshVisibleHistory())return;
+      if(JSON.stringify(result)===JSON.stringify(this.latestData))return;
+      this.cardResults.clear();this.show(result);this.loadExtendedData(query,result,request);
+    }catch{/* Keep the last valid report on transient connection errors. */}
+    finally{this.refreshInFlight=false;}
   }
 
   displayLabel(key,value) {
