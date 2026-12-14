@@ -39,7 +39,7 @@ public final class HistoryDashboardActivity extends Activity {
     private boolean household;
     private volatile int generation;
     private volatile boolean active;
-    private ThreadPoolExecutor executor;
+    private ThreadPoolExecutor executor,displayExecutor;
     private static final String ORIGIN="https://avocardo.invalid/history/";
     private static final Set<String> PERIODS=new java.util.HashSet<>(java.util.Arrays.asList("today","yesterday","week","month","year","all","custom"));
     private static final Set<String> KEYS=new java.util.HashSet<>(java.util.Arrays.asList("period","start","end","provider","device","type","genre"));
@@ -88,6 +88,7 @@ public final class HistoryDashboardActivity extends Activity {
     private void closePage(){
         generation++;
         if(executor!=null){executor.shutdownNow();executor=null;}
+        if(displayExecutor!=null){displayExecutor.shutdownNow();displayExecutor=null;}
         if(web!=null){web.removeJavascriptInterface("BuddyHistory");web.stopLoading();
             ((ViewGroup)web.getParent()).removeView(web);web.destroy();web=null;}
     }
@@ -105,6 +106,8 @@ public final class HistoryDashboardActivity extends Activity {
         final int owner=generation;
         final boolean shared=household;
         final ThreadPoolExecutor jobs=executor;
+        displayExecutor=new ThreadPoolExecutor(1,1,30,TimeUnit.SECONDS,new ArrayBlockingQueue<>(2),new ThreadPoolExecutor.DiscardOldestPolicy());
+        final ThreadPoolExecutor displayJobs=displayExecutor;
         web=new WebView(this);
         web.setBackgroundColor(0xff17201b);
         WebSettings settings=web.getSettings();
@@ -145,7 +148,7 @@ public final class HistoryDashboardActivity extends Activity {
                             String result=data.toString();
                             if(result.length()>2000000)throw new IllegalArgumentException("History response too large");
                             reply(owner,requestId,true,result);
-                            if(!data.has("cached_ms"))enrichDisplay(owner,requestId,data);
+                            if(!data.has("cached_ms"))displayJobs.execute(()->enrichDisplay(owner,requestId,data));
                         }catch(Exception failure){reply(owner,requestId,false,"");}
                     });
                 }catch(Exception failure){if(id.matches("[0-9]{1,12}"))reply(owner,id,false,"");}
@@ -169,7 +172,7 @@ public final class HistoryDashboardActivity extends Activity {
             if(recent==null)return;
             String binding=HistoryCache.route(this);
             java.util.LinkedHashSet<String> ids=new java.util.LinkedHashSet<>();
-            for(int n=0;n<recent.length()&&ids.size()<20;n++){
+            for(int n=0;n<recent.length()&&ids.size()<10;n++){
                 String id=SmartTubeDisplay.historyId(recent.optJSONObject(n));if(!id.isEmpty())ids.add(id);
             }
             if(ids.isEmpty())return;
