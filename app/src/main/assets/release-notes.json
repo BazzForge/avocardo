@@ -1,4 +1,12 @@
 {
+  "0.5.0": [
+    "Viewing and listening history now distinguishes media categories, and groups resumed playback within a one-hour window.",
+    "Optional AntennaPod and Smart AudioBook Player monitoring, with separate listening-history permissions.",
+    "Discover compatible additional Android media-session apps and explicitly choose which to monitor or record.",
+    "Now Playing shows clearer media categories, friendly names for additional apps and improved audio metadata.",
+    "Home Assistant Now Playing supports the additional audio and video types, adapts artwork proportions, and offers more representative editor previews.",
+    "Home Assistant card rendering avoids redundant updates; appearance import, export and reset preserve local device connections and dashboard settings."
+  ],
   "0.4.5": [
     "Android History cards now automatically fill the available screen width.",
     "Removed card-size and row-break controls from the app. Add, reorder, remove, theme and save cards as before.",
