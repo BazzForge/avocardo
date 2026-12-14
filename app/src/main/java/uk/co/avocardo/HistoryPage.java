@@ -67,6 +67,10 @@ final class HistoryPage {
     private volatile int generation;
     private final java.util.concurrent.ThreadPoolExecutor artworkWorker=createWorker();
     private Future<?> pendingArtwork;
+    private static final class TitleRow{
+        final String id; final TextView text;
+        TitleRow(String id,TextView text){this.id=id;this.text=text;}
+    }
     private static final class ArtworkRow{
         final String url;
         final android.widget.ImageView image;
@@ -100,17 +104,29 @@ final class HistoryPage {
     private boolean posterAllowed(String url){
         SecureSettings prefs=SecureSettings.open(activity);
         if(!prefs.ready())return false;
+        if(SmartTubeDisplay.validThumbnail(url))return ProviderConsent.enabled(prefs,"smarttube_id_thumbnail",false);
         if(url.startsWith("https://image.tmdb.org/"))return ProviderConsent.enabled(prefs,"metadata_enabled",false);
         if(url.startsWith("https://static.tvmaze.com/"))return MetadataEnricher.mazeEnabled(prefs);
         return false;
     }
     private boolean artworkAllowed(){
         SecureSettings prefs=SecureSettings.open(activity);
-        return visible&&!activity.isDestroyed()&&prefs.ready()&&(ProviderConsent.enabled(prefs,"metadata_enabled",false)||MetadataEnricher.mazeEnabled(prefs));
+        return visible&&!activity.isDestroyed()&&prefs.ready()&&(ProviderConsent.enabled(prefs,"metadata_enabled",false)||MetadataEnricher.mazeEnabled(prefs)||ProviderConsent.enabled(prefs,"smarttube_id_thumbnail",false));
     }
-    private void loadArtwork(java.util.List<ArtworkRow> rows,int request){
-        if(rows.isEmpty()||!artworkAllowed())return;
+    private void loadArtwork(java.util.List<ArtworkRow> rows,java.util.List<TitleRow> titles,int request){
+        if(rows.isEmpty()&&titles.isEmpty())return;
         pendingArtwork=artworkWorker.submit(()->{
+            if(!titles.isEmpty())try{
+                String route=HistoryCache.route(activity);
+                java.util.ArrayList<String> ids=new java.util.ArrayList<>();for(TitleRow row:titles)ids.add(row.id);
+                JSONObject names=SmartTubeDisplay.resolve(ids);
+                if(!route.equals(HistoryCache.route(activity)))return;
+                activity.runOnUiThread(()->{
+                    if(request!=generation||!visible||activity.isDestroyed())return;
+                    try{if(!route.equals(HistoryCache.route(activity)))return;}catch(Exception e){return;}
+                    for(TitleRow row:titles){String name=names.optString(row.id,"");if(!name.isEmpty()&&row.text.isAttachedToWindow())row.text.setText(name);}
+                });
+            }catch(Exception ignored){}
             java.util.Map<String,android.graphics.Bitmap> loaded=new java.util.HashMap<>();
             for(ArtworkRow row:rows){
                 if(Thread.currentThread().isInterrupted()||request!=generation||!artworkAllowed())return;
@@ -432,26 +448,30 @@ final class HistoryPage {
         // Cached/offline history never causes provider requests. Respect the existing
         // external metadata switch and fetch only the bounded visible report's artwork.
         java.util.List<ArtworkRow> artwork=new ArrayList<>();
-        boolean allowArtwork=shared&&!report.has("cached_ms")&&artworkAllowed();
+        java.util.List<TitleRow> titles=new ArrayList<>();
+        boolean fresh=!report.has("cached_ms");
+        boolean allowArtwork=fresh&&artworkAllowed();
         int shown=0;
         for(int k=0;k<recent.length()&&shown<RECENT_LIMIT;k++){
             JSONObject row=recent.optJSONObject(k);if(row==null)continue;
             boolean match=true;for(Map.Entry<String,String> filter:recentFilters.entrySet())if(!filter.getValue().equals(row.optString(filter.getKey())))match=false;
             if(!match)continue;shown++;
             String title=row.isNull("title")?"":row.optString("title");
+            String videoId=SmartTubeDisplay.historyId(row);
             if(title.isEmpty())title=label("type",row.optString("type","Media activity"));
             long seen=(long)row.optDouble("last_seen",0);
             String time=seen>0&&seen<=Instant.now().getEpochSecond()+86400
                 ?DateTimeFormatter.ofPattern("dd MMM HH:mm").withZone(ZoneId.systemDefault()).format(Instant.ofEpochSecond(seen)):"Time unavailable";
-            final String selectedTitle=title;
             LinearLayout event=new LinearLayout(activity);event.setOrientation(LinearLayout.HORIZONTAL);event.setGravity(Gravity.CENTER_VERTICAL);event.setPadding(dp(7),dp(7),dp(7),dp(7));event.setBackground(rounded(Appearance.surface(activity),10));event.setFocusable(true);event.setClickable(true);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(4),0,dp(4));log.addView(event,lp);
             JSONObject retained=row.optJSONObject("details");
             String poster=retained==null?"":retained.optString("poster_url","");
-            android.graphics.Bitmap local=shared?localHistoryThumbnail(row):null;
+            android.graphics.Bitmap local=localHistoryThumbnail(row);
+            if(!videoId.isEmpty()&&posterAllowed(SmartTubeDisplay.thumbnail(videoId)))poster=SmartTubeDisplay.thumbnail(videoId);
+            final android.widget.ImageView externalImage=new android.widget.ImageView(activity);
             if(local!=null)showLocalHistoryThumbnail(event,local,104);
-            else if(allowArtwork&&!row.isNull("title")&&MetadataEnricher.validHistoryPoster(poster)&&posterAllowed(poster)){
-                android.widget.ImageView image=new android.widget.ImageView(activity);
+            else if(allowArtwork&&!row.isNull("title")&&(SmartTubeDisplay.validThumbnail(poster)||(shared&&MetadataEnricher.validHistoryPoster(poster)))&&posterAllowed(poster)){
+                android.widget.ImageView image=externalImage;
                 image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
                 image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 image.setVisibility(View.GONE);event.addView(image,new LinearLayout.LayoutParams(0,0));
@@ -459,7 +479,9 @@ final class HistoryPage {
             }
             LinearLayout copy=new LinearLayout(activity);copy.setOrientation(LinearLayout.VERTICAL);
             event.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
-            text(copy,title,true);text(copy,row.optString("provider")+" · "+label("device",row.optString("device"))+" · "+time+" · "+duration(row.optDouble("seconds",0))+(row.optBoolean("pending")?" · Unsynced":"")+"  ›",false).setTextColor(Appearance.muted(activity));
+            TextView titleText=text(copy,title,true);
+            if(fresh&&!videoId.isEmpty()&&SmartTubeDisplay.needsTitle(title))titles.add(new TitleRow(videoId,titleText));
+            text(copy,row.optString("provider")+" · "+label("device",row.optString("device"))+" · "+time+" · "+duration(row.optDouble("seconds",0))+(row.optBoolean("pending")?" · Unsynced":"")+"  ›",false).setTextColor(Appearance.muted(activity));
             event.setOnClickListener(v->{JSONObject details=row.optJSONObject("details");StringBuilder message=new StringBuilder(row.optString("provider")+" · "+time+" · "+duration(row.optDouble("seconds",0)));
                 if(details!=null){
                     if(!details.optString("release_date","").isEmpty())message.append("\nReleased: ").append(details.optString("release_date"));
@@ -475,16 +497,20 @@ final class HistoryPage {
                     else if("TVmaze".equals(source))message.append("\n\nMetadata: TVmaze · CC BY-SA");
                     else if(!source.isEmpty())message.append("\n\nMetadata: ").append(source);
                 }else message.append("\n\nSynopsis was not retained for this activity.");
-                AlertDialog.Builder dialog=new AlertDialog.Builder(activity).setTitle(selectedTitle).setPositiveButton("Close",null);
-                if(local!=null){
+                if(!videoId.isEmpty()&&!titleText.getText().toString().equals(row.optString("title")))message.append("\n\nTitle: YouTube Data API (live lookup)");
+                android.graphics.Bitmap displayed=local;
+                if(displayed==null&&externalImage.getDrawable() instanceof android.graphics.drawable.BitmapDrawable)displayed=((android.graphics.drawable.BitmapDrawable)externalImage.getDrawable()).getBitmap();
+                AlertDialog.Builder dialog=new AlertDialog.Builder(activity).setTitle(titleText.getText()).setPositiveButton("Close",null);
+                if(displayed!=null){
                     LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(8),dp(16),dp(8));
-                    showLocalHistoryThumbnail(body,local,192);text(body,message.toString(),false);
+                    showLocalHistoryThumbnail(body,displayed,192);
+                    if(local==null&&!videoId.isEmpty())message.append("\n\nThumbnail: YouTube (live display)");text(body,message.toString(),false);
                     android.widget.ScrollView scroll=new android.widget.ScrollView(activity);scroll.addView(body);dialog.setView(scroll);
                 }else dialog.setMessage(message.toString());
                 dialog.show();});
         }
         if(shown==0)text(log,"No matching activity",false);
-        loadArtwork(artwork,generation);
+        loadArtwork(artwork,titles,generation);
     }
     private ArrayList<String> labels(JSONObject values,boolean chronological,boolean genres){
         ArrayList<String> labels=new ArrayList<>();
