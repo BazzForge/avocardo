@@ -1,4 +1,9 @@
 {
+  "0.4.5": [
+    "Android History cards now automatically fill the available screen width.",
+    "Removed card-size and row-break controls from the app. Add, reorder, remove, theme and save cards as before.",
+    "Existing card selection and order are retained; Home Assistant dashboard sizing is unchanged."
+  ],
   "0.4.4": [
     "History now stays below the Android status bar and above the navigation bar, including display cutouts.",
     "Viewing statistics replaces Most watched, showing distinct recorded films, episodes, online videos, series and viewing-session information.",
