@@ -25,7 +25,7 @@ public class MainActivity extends Activity {
     private ScrollView pageScroll;
     private LinearLayout pageRoot;
     private TextView pageHeading,sourceHealth,connectionHealth,offlineHealth;
-    private Button menuButton;
+    private Button menuButton,welcomeRefresh;
     private FrameLayout navigationBody;
     private LinearLayout drawerOverlay,drawerPanel,drawerRows;
     private boolean drawerOpen;
@@ -146,6 +146,7 @@ public class MainActivity extends Activity {
         for(LinearLayout page:pages.values())page.setVisibility(page==selected?View.VISIBLE:View.GONE);
         updateNowPlayingVisibility();
         pageHeading.setText(name.equals("Welcome")?"AvoCARDo":name);
+        if(welcomeRefresh!=null)welcomeRefresh.setVisibility("Welcome".equals(name)?View.VISIBLE:View.GONE);
         menuButton.requestFocus();
         pageScroll.scrollTo(0,0);
         if(uiResumed){restartUiRefresh();if(historyPage!=null&&"History".equals(name))historyPage.show();if("Welcome".equals(name))checkGitHubUpdate(false);}
@@ -232,7 +233,7 @@ public class MainActivity extends Activity {
     private Button epgRefreshButton;
     private TextView details;
     private Switch monitorSwitch;
-    private static final int SETUP_GUIDE=78, EXPORT_SETTINGS=71, IMPORT_SETTINGS=72, VERIFY_SETTINGS=73, IMPORT_GUIDE=74, TRANSFER_SETTINGS=75, SCAN_PAIRING=76, QR_CAMERA_PERMISSION=77, REVIEW_APK=79, HISTORY_DASHBOARD=80;
+    private static final int SETUP_GUIDE=78, EXPORT_SETTINGS=71, IMPORT_SETTINGS=72, VERIFY_SETTINGS=73, IMPORT_GUIDE=74, TRANSFER_SETTINGS=75, SCAN_PAIRING=76, QR_CAMERA_PERMISSION=77, HISTORY_DASHBOARD=80;
     private final java.util.concurrent.ExecutorService backupWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
     private boolean backupBusy=false;
     private PendingBackup pendingBackup;
@@ -243,9 +244,6 @@ public class MainActivity extends Activity {
     private long lanGeneration=0;
     private final java.util.concurrent.ExecutorService connectionWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
     private final java.util.concurrent.ExecutorService apkWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
-    private boolean apkBusy;
-    private android.os.CancellationSignal apkCancellation;
-    private TextView apkReviewResult;
     private TextView permissionHealth,offlineDetail;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private boolean showRaw=false;
@@ -412,6 +410,11 @@ public class MainActivity extends Activity {
         menuButton=new Button(this);menuButton.setId(View.generateViewId());menuButton.setText("☰");menuButton.setTextSize(23);menuButton.setTextColor(GREEN);menuButton.setAllCaps(false);menuButton.setBackgroundTintList(null);menuButton.setBackground(menuShape(Appearance.background(this),0));menuButton.setContentDescription("Open navigation menu");menuButton.setMinHeight(dp(48));menuButton.setOnClickListener(v->showMenu());
         header.addView(menuButton,new LinearLayout.LayoutParams(dp(56),-2));
         pageHeading=label("AvoCARDo",24,GREEN);header.addView(pageHeading,new LinearLayout.LayoutParams(0,-2,1));
+        welcomeRefresh=new Button(this);welcomeRefresh.setText("⟳");welcomeRefresh.setTextSize(23);welcomeRefresh.setTextColor(Appearance.accent(this));welcomeRefresh.setAllCaps(false);welcomeRefresh.setContentDescription("Refresh Welcome and check for updates");welcomeRefresh.setPadding(0,0,0,0);welcomeRefresh.setMinWidth(0);welcomeRefresh.setMinimumWidth(0);welcomeRefresh.setMinHeight(0);welcomeRefresh.setMinimumHeight(0);
+        android.graphics.drawable.StateListDrawable refreshBg=new android.graphics.drawable.StateListDrawable();
+        refreshBg.addState(new int[]{android.R.attr.state_focused},menuShape(Appearance.surface(this),GREEN));refreshBg.addState(new int[]{android.R.attr.state_pressed},menuShape(Appearance.surface(this),GREEN));refreshBg.addState(new int[]{},menuShape(Appearance.background(this),0));welcomeRefresh.setBackgroundTintList(null);welcomeRefresh.setBackground(refreshBg);
+        header.addView(welcomeRefresh,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        welcomeRefresh.setOnClickListener(v->{refresh();if(!updateDisabledInProcess)checkGitHubUpdate(true);Toast.makeText(this,"Welcome refreshed",Toast.LENGTH_SHORT).show();});
         ImageView brandLogo=new ImageView(this);brandLogo.setImageResource(R.drawable.bridge_icon);brandLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         brandLogo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);brandLogo.setFocusable(false);
         android.graphics.drawable.GradientDrawable logoFrame=menuShape(0xff08271c,0);brandLogo.setBackground(logoFrame);brandLogo.setClipToOutline(true);
@@ -421,13 +424,17 @@ public class MainActivity extends Activity {
         navigationBody=new FrameLayout(this);navigationBody.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
         shell.addView(navigationBody,new LinearLayout.LayoutParams(-1,0,1));setContentView(shell);
         if(Build.VERSION.SDK_INT>=35)shell.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());v.setPadding(bars.left,bars.top,bars.right,bars.bottom);return WindowInsets.CONSUMED;});
-        root.addView(label("Welcome",25,WHITE));root.addView(label("v"+BuildConfig.VERSION_NAME+"  /  "+Build.MODEL,14,MUTED));
+        root.addView(label("Welcome",25,WHITE));
+        LinearLayout welcomeVersionRow=new LinearLayout(this);welcomeVersionRow.setGravity(Gravity.CENTER_VERTICAL);
+        welcomeVersionRow.addView(label("v"+BuildConfig.VERSION_NAME+"  /  "+Build.MODEL,14,MUTED),new LinearLayout.LayoutParams(0,-2,1));
+        welcomeVersionRow.addView(updateButton("What’s new",false,()->showReleaseNotes(null)),new LinearLayout.LayoutParams(-2,dp(44)));
+        root.addView(welcomeVersionRow);
+        welcomeUpdateStatus=label("",12,MUTED);welcomeUpdateStatus.setVisibility(View.GONE);root.addView(welcomeUpdateStatus);
         updateBanner=overviewCard(root,"Update available");
         updateVersions=label("",15,WHITE);updateBanner.addView(updateVersions);
-        updateNotes=label("",13,MUTED);updateNotes.setVisibility(View.GONE);updateBanner.addView(updateNotes);
+        welcomeNotesButton=updateButton("What’s new in this update",false,()->showReleaseNotes(availableUpdate));updateBanner.addView(welcomeNotesButton);
         updateDownloadStatus=label("",13,MUTED);updateDownloadStatus.setVisibility(View.GONE);updateBanner.addView(updateDownloadStatus);
-        updateAction=new Button(this);updateAction.setText("Download & install");updateAction.setAllCaps(false);
-        updateAction.setMinHeight(dp(48));updateAction.setOnClickListener(v->downloadAndInstallUpdate());updateBanner.addView(updateAction);
+        updateAction=updateButton("Download & install",true,this::downloadAndInstallUpdate);updateBanner.addView(updateAction);
         updateBanner.setVisibility(View.GONE);
         LinearLayout connectionCard=overviewCard(root,"Connection");connectionHealth=label("",14,WHITE);connectionCard.addView(connectionHealth);
         LinearLayout sourcesCard=overviewCard(root,"Media sources");sourceHealth=label("",14,WHITE);sourcesCard.addView(sourceHealth);
@@ -755,16 +762,21 @@ public class MainActivity extends Activity {
         LinearLayout about=visibleSection(root,null);
         about.addView(label("AvoCARDo v"+BuildConfig.VERSION_NAME+" • Android and Android TV",14,WHITE));
         LinearLayout updates=visibleSection(about,"Software updates");
-        updates.addView(label("Installed v"+BuildConfig.VERSION_NAME+" (code "+BuildConfig.VERSION_CODE+"). Updates are downloaded only on request and installed with Android confirmation.",13,MUTED));
-        updates.addView(label("Checks signed public GitHub releases when Welcome is opened, at most every six hours while the app is running. Download only on request; Android confirms installation. No GitHub account or token required.",13,MUTED));
-        updateStatus=label("Public update checks enabled",13,MUTED);updates.addView(updateStatus);
-        button(updates,"Check for updates",()->{updateDisabledInProcess=false;checkGitHubUpdate(true);});
-        button(updates,"Pause update checks for this session",()->{
-            invalidateUpdateCheck();updateDisabledInProcess=true;updateStatus.setText("Update checks paused for this session");
-        });
-        button(updates,"Check a downloaded APK",this::chooseApkReview);
-        apkReviewResult=label("Select a trusted APK to compare its package, signing identity and version. Android performs the final installation checks.",13,MUTED);
-        apkReviewResult.setTextIsSelectable(true);updates.addView(apkReviewResult);
+        updates.addView(label("Installed version: v"+BuildConfig.VERSION_NAME,16,WHITE));
+        updates.addView(label("We check for new versions automatically. You decide when to download and install them.",13,MUTED));
+        updateStatus=label("Ready to check for updates",13,MUTED);updates.addView(updateStatus);
+        updates.addView(updateButton("Check for updates",true,()->{updateDisabledInProcess=false;checkGitHubUpdate(true);}));
+        updates.addView(updateButton("What’s new in v"+BuildConfig.VERSION_NAME,false,()->showReleaseNotes(null)));
+        aboutAvailableNotes=updateButton("What’s new in this update",false,()->showReleaseNotes(availableUpdate));aboutAvailableNotes.setVisibility(View.GONE);updates.addView(aboutAvailableNotes);
+        aboutUpdateAction=updateButton("Download & install",true,this::downloadAndInstallUpdate);aboutUpdateAction.setVisibility(View.GONE);updates.addView(aboutUpdateAction);
+        aboutDownloadStatus=label("",13,MUTED);aboutDownloadStatus.setVisibility(View.GONE);updates.addView(aboutDownloadStatus);
+        pauseUpdatesButton=updateButton("Pause automatic checks",false,()->{
+            if(updateDownloading){Toast.makeText(this,"An update is downloading",Toast.LENGTH_SHORT).show();return;}
+            updateDisabledInProcess=!updateDisabledInProcess;
+            if(updateDisabledInProcess){invalidateUpdateCheck();setUpdateMessage("Automatic checks paused for this session");}
+            else{setUpdateMessage("Automatic checks resumed");checkGitHubUpdate(true);}
+            updatePauseLabel();
+        });updates.addView(pauseUpdatesButton);
         about.addView(label("Original software: Apache 2.0. Third-party rights remain separate.",13,MUTED));
         about.addView(label("This product uses the TMDB API but is not endorsed or certified by TMDB.",14,WHITE));
         addTmdbLogo(about);
@@ -822,8 +834,36 @@ public class MainActivity extends Activity {
             }).show();
     }
     private LinearLayout updateBanner;
-    private TextView updateVersions,updateStatus,updateNotes,updateDownloadStatus;
-    private Button updateAction;
+    private TextView updateVersions,updateStatus,updateDownloadStatus,welcomeUpdateStatus,aboutDownloadStatus;
+    private Button updateAction,aboutUpdateAction,welcomeNotesButton,aboutAvailableNotes,pauseUpdatesButton;
+    private Button updateButton(String text,boolean primary,Runnable action){
+        Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setTextSize(14);b.setMinHeight(dp(44));b.setPadding(dp(12),dp(7),dp(12),dp(7));b.setTextColor(primary?0xff173322:Appearance.foreground(this));
+        int fill=primary?0xffb5df83:Appearance.surface(this);
+        android.graphics.drawable.StateListDrawable bg=new android.graphics.drawable.StateListDrawable();
+        bg.addState(new int[]{android.R.attr.state_focused},menuShape(fill,Appearance.accent(this)));
+        bg.addState(new int[]{android.R.attr.state_pressed},menuShape(fill,Appearance.accent(this)));
+        bg.addState(new int[]{},menuShape(fill,primary?0:Appearance.border(this)));
+        b.setBackgroundTintList(null);b.setBackground(bg);b.setOnClickListener(v->action.run());
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(7);b.setLayoutParams(lp);return b;
+    }
+    private void updatePauseLabel(){if(pauseUpdatesButton!=null)pauseUpdatesButton.setText(updateDisabledInProcess?"Resume automatic checks":"Pause automatic checks");}
+    private void setUpdateMessage(String message){
+        if(updateStatus!=null)updateStatus.setText(message);
+        if(welcomeUpdateStatus!=null){welcomeUpdateStatus.setText(message);welcomeUpdateStatus.setVisibility(View.VISIBLE);}
+        updatePauseLabel();
+    }
+    private void setDownloadMessage(String message){
+        for(TextView view:new TextView[]{updateDownloadStatus,aboutDownloadStatus})if(view!=null){view.setText(message);view.setVisibility(message.isEmpty()?View.GONE:View.VISIBLE);}
+    }
+    private void setInstallEnabled(boolean enabled){if(updateAction!=null)updateAction.setEnabled(enabled);if(aboutUpdateAction!=null)aboutUpdateAction.setEnabled(enabled);}
+    private void showReleaseNotes(GitHubUpdates.Candidate candidate){
+        String version=candidate==null?BuildConfig.VERSION_NAME:candidate.version;
+        String notes=candidate==null?GitHubUpdates.installedNotes(this,version):candidate.notes;
+        if(notes==null||notes.trim().isEmpty())notes="No detailed changes have been supplied for this version.";
+        TextView text=label(notes,14,WHITE);text.setPadding(dp(22),dp(12),dp(22),dp(18));text.setTextIsSelectable(true);
+        ScrollView scroll=new ScrollView(this);scroll.addView(text);
+        new android.app.AlertDialog.Builder(this).setTitle("What’s new · v"+version).setView(scroll).setPositiveButton("Close",null).show();
+    }
     private boolean updateDownloading;
     private java.util.concurrent.Future<?> updateDownloadRequest;
     private GitHubUpdates.Candidate availableUpdate;
@@ -836,10 +876,12 @@ public class MainActivity extends Activity {
         if(updateBanner==null)return;
         updateBanner.setVisibility(candidate==null?View.GONE:View.VISIBLE);
         updateVersions.setText(candidate==null?"":"Current: v"+BuildConfig.VERSION_NAME+"\nAvailable: v"+candidate.version);
-        updateNotes.setText(candidate==null?"":candidate.notes);
-        updateNotes.setVisibility(candidate==null||candidate.notes.isEmpty()?View.GONE:View.VISIBLE);
-        updateAction.setEnabled(candidate!=null&&!updateDownloading);
-        if(!updateDownloading){updateDownloadStatus.setText("");updateDownloadStatus.setVisibility(View.GONE);}
+        boolean available=candidate!=null;
+        welcomeNotesButton.setVisibility(available?View.VISIBLE:View.GONE);
+        if(aboutAvailableNotes!=null){aboutAvailableNotes.setVisibility(available?View.VISIBLE:View.GONE);aboutAvailableNotes.setText(available?"What’s new in v"+candidate.version:"What’s new");}
+        if(aboutUpdateAction!=null)aboutUpdateAction.setVisibility(available?View.VISIBLE:View.GONE);
+        setInstallEnabled(available&&!updateDownloading&&!updateChecking);
+        if(!updateDownloading)setDownloadMessage("");
     }
     private void invalidateUpdateCheck(){
         updateGeneration++;updateChecking=false;lastGitHubCheck=-1;updateDownloading=false;
@@ -853,18 +895,18 @@ public class MainActivity extends Activity {
         long now=android.os.SystemClock.elapsedRealtime();
         if(!manual&&!GitHubUpdates.due(now,lastGitHubCheck))return;
         updateChecking=true;lastGitHubCheck=now;
-        updateStatus.setText("Checking signed releases…");
+        setUpdateMessage("Checking for updates…");setInstallEnabled(false);
         final int generation=updateGeneration;
         java.lang.ref.WeakReference<MainActivity> owner=new java.lang.ref.WeakReference<>(this);
         updateRequest=connectionWorker.submit(()->{
             GitHubUpdates.Candidate result=null;String status;
-            try{result=GitHubUpdates.check(BuildConfig.VERSION_NAME,BuildConfig.VERSION_CODE);status=result==null?"No newer verified release found":"Verified release available: v"+result.version;}
-            catch(Exception failure){status="Update check unavailable — check network connection";}
+            try{result=GitHubUpdates.check(BuildConfig.VERSION_NAME,BuildConfig.VERSION_CODE);status=result==null?"You’re up to date":"Update available: v"+result.version;}
+            catch(Exception failure){status="Couldn’t check for updates. Check your internet connection and try again.";}
             final GitHubUpdates.Candidate candidate=result;final String message=status;
             new Handler(Looper.getMainLooper()).post(()->{
                 MainActivity a=owner.get();
                 if(a==null||a.isDestroyed()||a.updateGeneration!=generation)return;
-                a.updateChecking=false;a.updateRequest=null;a.updateStatus.setText(message);
+                a.updateChecking=false;a.updateRequest=null;a.setUpdateMessage(message);
                 a.renderUpdateCandidate(candidate);
             });
         });
@@ -873,14 +915,13 @@ public class MainActivity extends Activity {
         GitHubUpdates.Candidate candidate=availableUpdate;
         if(candidate==null||updateDownloading||updateChecking||isDestroyed())return;
         if(!getPackageManager().canRequestPackageInstalls()){
-            updateDownloadStatus.setText("Allow installs from AvoCARDo in Android settings, then return and tap Download & install again.");
-            updateDownloadStatus.setVisibility(View.VISIBLE);
+            setDownloadMessage("Allow installs from AvoCARDo in Android settings, then tap Download & install again.");
             try{startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,android.net.Uri.parse("package:"+getPackageName())));}
-            catch(Exception e){updateDownloadStatus.setText("Installation permission is unavailable on this device.");}
+            catch(Exception e){setDownloadMessage("Installation permission is unavailable on this device.");}
             return;
         }
-        updateDownloading=true;updateAction.setEnabled(false);
-        updateDownloadStatus.setText("Downloading and verifying APK…");updateDownloadStatus.setVisibility(View.VISIBLE);
+        updateDownloading=true;setInstallEnabled(false);
+        setDownloadMessage("Downloading and checking the update…");
         final int generation=updateGeneration;
         Context app=getApplicationContext();
         java.lang.ref.WeakReference<MainActivity> owner=new java.lang.ref.WeakReference<>(this);
@@ -893,48 +934,17 @@ public class MainActivity extends Activity {
                 if(a==null||a.isDestroyed()||a.updateGeneration!=generation){
                     if(verified!=null)verified.delete();return;
                 }
-                a.updateDownloading=false;a.updateDownloadRequest=null;a.updateAction.setEnabled(true);
-                if(verified==null){a.updateDownloadStatus.setText("Download or verification failed. No APK was installed.");return;}
-                if(!a.uiResumed){verified.delete();a.updateDownloadStatus.setText("Return to Welcome and tap Download & install again.");return;}
+                a.updateDownloading=false;a.updateDownloadRequest=null;a.setInstallEnabled(true);
+                if(verified==null){a.setDownloadMessage("Download or verification failed. No APK was installed.");return;}
+                if(!a.uiResumed){verified.delete();a.setDownloadMessage("Return to the app and tap Download & install again.");return;}
                 try{
                     android.net.Uri uri=androidx.core.content.FileProvider.getUriForFile(a,a.getPackageName()+".updates",verified);
                     Intent install=new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive")
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     a.startActivity(install);
-                    a.updateDownloadStatus.setText("Verified APK — confirm the update in Android.");
+                    a.setDownloadMessage("Verified APK — confirm the update in Android.");
                     // Installer retains the URI grant; stale cached APKs are removed on a later download.
-                }catch(Exception failure){verified.delete();a.updateDownloadStatus.setText("Android installer unavailable. No APK was installed.");}
-            });
-        });
-    }
-    private void chooseApkReview(){
-        if(apkBusy){Toast.makeText(this,"An APK check is already running",Toast.LENGTH_SHORT).show();return;}
-        Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-            .putExtra(Intent.EXTRA_LOCAL_ONLY,true).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try{startActivityForResult(picker,REVIEW_APK);}
-        catch(ActivityNotFoundException absent){Toast.makeText(this,"No file picker available on this device",Toast.LENGTH_LONG).show();}
-    }
-    private void reviewApk(android.net.Uri uri){
-        if(!"content".equals(uri.getScheme())||apkBusy||apkReviewResult==null)return;
-        apkBusy=true;apkReviewResult.setText("Checking selected APK locally…");
-        Context app=getApplicationContext();android.os.CancellationSignal signal=new android.os.CancellationSignal();apkCancellation=signal;
-        java.lang.ref.WeakReference<MainActivity> owner=new java.lang.ref.WeakReference<>(this);
-        apkWorker.execute(()->{
-            String message;
-            try{
-                android.os.ParcelFileDescriptor descriptor=app.getContentResolver().openFileDescriptor(uri,"r",signal);
-                if(descriptor==null)throw new IllegalArgumentException("No file");
-                try(java.io.InputStream input=new android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor)){
-                    ApkReview.validateDescriptor(descriptor);
-                    ApkReview.Result result=ApkReview.inspect(app,input);
-                    message=result.status+"\nAPK version: "+result.version+"\nSHA-256: "+result.sha256+
-                        "\nCompare with the trusted download checksum. This is not release approval or an installation guarantee.";
-                }
-            }catch(Exception failure){message="APK check could not be completed. Select a readable APK under 32 MiB from a trusted source.";}
-            final String display=message;
-            new Handler(Looper.getMainLooper()).post(()->{
-                MainActivity activity=owner.get();
-                if(activity!=null&&!activity.isDestroyed()){activity.apkBusy=false;activity.apkCancellation=null;activity.apkReviewResult.setText(display);}
+                }catch(Exception failure){verified.delete();a.setDownloadMessage("Android installer unavailable. No APK was installed.");}
             });
         });
     }
@@ -1178,7 +1188,6 @@ public class MainActivity extends Activity {
             if(result==HistoryDashboardActivity.RESULT_HISTORY_SETTINGS)showNativePage("History");
             return;
         }
-        if(request==REVIEW_APK){if(result==RESULT_OK&&data!=null&&data.getData()!=null)reviewApk(data.getData());return;}
         if(request==SETUP_GUIDE){if(result==RESULT_OK)recreate();return;}
         if(request==SCAN_PAIRING){
             if(result==RESULT_OK&&data!=null){try{String[] parsed=LanTransfer.parseQr(data.getStringExtra("SCAN_RESULT"));showLanSender(parsed[0],parsed[1]);}catch(Exception e){lanMessage("Invalid pairing QR","Scan a fresh AvoCARDo Receive settings QR, or enter the details manually.");}}
@@ -1353,7 +1362,7 @@ public class MainActivity extends Activity {
     private JSONObject readBackup(android.net.Uri uri,char[] secret)throws Exception{
         try(java.io.InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new java.io.IOException("Cannot open backup");return SettingsBackup.decrypt(in,secret);}
     }
-    @Override protected void onDestroy(){invalidateUpdateCheck();if(historyPage!=null)historyPage.close();uiResumed=false;handler.removeCallbacksAndMessages(null);if(pendingBackup!=null){pendingBackup.close();pendingBackup=null;}stopLan();lanWorker.shutdownNow();backupWorker.shutdown();connectionWorker.shutdownNow();if(apkCancellation!=null)apkCancellation.cancel();apkWorker.shutdownNow();if(tmdbLogo!=null){android.view.ViewParent p=tmdbLogo.getParent();if(p instanceof android.view.ViewGroup)((android.view.ViewGroup)p).removeView(tmdbLogo);tmdbLogo.destroy();tmdbLogo=null;}super.onDestroy();}
+    @Override protected void onDestroy(){invalidateUpdateCheck();if(historyPage!=null)historyPage.close();uiResumed=false;handler.removeCallbacksAndMessages(null);if(pendingBackup!=null){pendingBackup.close();pendingBackup=null;}stopLan();lanWorker.shutdownNow();backupWorker.shutdown();connectionWorker.shutdownNow();apkWorker.shutdownNow();if(tmdbLogo!=null){android.view.ViewParent p=tmdbLogo.getParent();if(p instanceof android.view.ViewGroup)((android.view.ViewGroup)p).removeView(tmdbLogo);tmdbLogo.destroy();tmdbLogo=null;}super.onDestroy();}
     private static String get(JSONObject s,String key){return s.isNull(key)?"—":s.optString(key,"—");}
     private static String time(JSONObject s,String key){if(s.isNull(key)||!s.has(key))return "—";long sec=s.optLong(key)/1000;return String.format(java.util.Locale.ROOT,"%02d:%02d:%02d",sec/3600,(sec/60)%60,sec%60);}
     private Button logoRefreshButton;

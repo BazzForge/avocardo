@@ -52,7 +52,20 @@ final class GitHubUpdates {
     static Candidate check(String installed,long installedCode)throws Exception{
         // Only the fixed public distribution repository is eligible.
         if(!Boolean.FALSE.equals(new JSONObject(json("")).opt("private")))throw new IllegalArgumentException("Public repository required");
-        return discover(installed,installedCode,new JSONArray(json(RELEASES)));
+        Candidate candidate=discover(installed,installedCode,new JSONArray(json(RELEASES)));
+        if(candidate==null)return null;
+        // Notes are optional plain text from the exact verified release revision.
+        try{
+            JSONObject content=new JSONObject(json(notesPath(candidate.source)));
+            if(!"file".equals(content.optString("type"))||!"base64".equals(content.optString("encoding"))||content.optLong("size",-1)<0||content.optLong("size")>32768)return candidate;
+            String encoded=content.optString("content").replace("\n","").replace("\r","");
+            if(encoded.length()>45000)return candidate;
+            byte[] decoded=java.util.Base64.getDecoder().decode(encoded);
+            if(decoded.length>32768||decoded.length!=content.optLong("size"))return candidate;
+            String notes=releaseNotes(new String(decoded,StandardCharsets.UTF_8),candidate.version);
+            if(!notes.isEmpty())return new Candidate(candidate.version,candidate.code,candidate.asset,candidate.size,candidate.sha256,candidate.source,notes);
+        }catch(Exception unavailable){/* Notes never change APK eligibility. */}
+        return candidate;
     }
     static Candidate discover(String installed,long installedCode,JSONArray releases){
         Candidate best=null;Set<String> ambiguous=new HashSet<>();
@@ -120,8 +133,34 @@ final class GitHubUpdates {
         c.setRequestProperty("X-GitHub-Api-Version","2022-11-28");
         return c;
     }
+    static final String NOTES_FILE="release-notes.json";
+    private static final String NOTES_PREFIX="/contents/app/src/main/assets/"+NOTES_FILE+"?ref=";
+    static String notesPath(String source){
+        if(source==null||!source.matches("[a-f0-9]{40}"))throw new IllegalArgumentException("Invalid release revision");
+        return NOTES_PREFIX+source;
+    }
+    static String releaseNotes(String json,String version){
+        if(json==null||json.length()>32768||version==null||!VERSION.matcher(version).matches())return "";
+        try{
+            JSONArray entries=new JSONObject(json).optJSONArray(version);
+            if(entries==null||entries.length()==0||entries.length()>20)return "";
+            StringBuilder text=new StringBuilder();
+            for(int i=0;i<entries.length();i++){
+                Object raw=entries.get(i);if(!(raw instanceof String))return "";
+                String line=((String)raw).trim();if(line.isEmpty()||line.length()>300||line.chars().anyMatch(c->c<32||c==127||c==0x202e||c==0x202d))return "";
+                if(text.length()>0)text.append("\n\n");text.append("• ").append(line);
+            }
+            return text.length()<=3000?text.toString():"";
+        }catch(Exception malformed){return "";}
+    }
+    static String installedNotes(Context context,String version){
+        try(InputStream in=context.getAssets().open(NOTES_FILE);ByteArrayOutputStream out=new ByteArrayOutputStream()){
+            byte[] bytes=new byte[4096];for(int n;(n=in.read(bytes))!=-1;){if(out.size()+n>32768)return "";out.write(bytes,0,n);}
+            return releaseNotes(new String(out.toByteArray(),StandardCharsets.UTF_8),version);
+        }catch(Exception unavailable){return "";}
+    }
     private static String json(String path)throws Exception{
-        if(!path.isEmpty()&&!RELEASES.equals(path))throw new IllegalArgumentException("Unexpected update endpoint");
+        if(!path.isEmpty()&&!RELEASES.equals(path)&&!(path.startsWith(NOTES_PREFIX)&&path.substring(NOTES_PREFIX.length()).matches("[a-f0-9]{40}")))throw new IllegalArgumentException("Unexpected update endpoint");
         HttpsURLConnection c=connect(new URL(API+path),"application/vnd.github+json");
         long deadline=SystemClock.elapsedRealtime()+30000;
         try{

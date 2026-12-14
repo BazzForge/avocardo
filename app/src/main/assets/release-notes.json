@@ -1,0 +1,16 @@
+{
+  "0.4.3": [
+    "Refresh Welcome using the new circular refresh button. It also checks for updates unless automatic checks are paused.",
+    "Software updates are simpler, with clearer messages and fewer buttons.",
+    "See what has changed in the installed or available version using What’s new on Welcome and About.",
+    "Install an available update directly from either screen. The manual APK picker has been removed; signature verification remains in place."
+  ],
+  "0.4.2": [
+    "The new History dashboard is now the default.",
+    "Recent Activity rows grow to fit long titles.",
+    "Editing controls and device names are easier to read."
+  ],
+  "0.4.1": [
+    "Introduced the Home Assistant-style History dashboard preview, including custom cards, layouts, themes and playback statistics."
+  ]
+}

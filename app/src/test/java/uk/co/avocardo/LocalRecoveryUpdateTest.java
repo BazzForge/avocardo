@@ -56,6 +56,23 @@ public class LocalRecoveryUpdateTest {
         assertFalse(GitHubUpdates.validDownload(199,SHA,c));
         assertFalse(GitHubUpdates.validDownload(200,"bad",c));
     }
+    @Test public void friendlyReleaseNotesAreVersionSpecific() throws Exception{
+        JSONObject notes=new JSONObject().put("0.4.3",new JSONArray().put("Refresh Welcome").put("Simpler updates")).put("0.4.2",new JSONArray().put("History layout"));
+        assertEquals("• Refresh Welcome\n\n• Simpler updates",GitHubUpdates.releaseNotes(notes.toString(),"0.4.3"));
+        assertEquals("• History layout",GitHubUpdates.releaseNotes(notes.toString(),"0.4.2"));
+        assertEquals("",GitHubUpdates.releaseNotes(notes.toString(),"0.4.4"));
+    }
+    @Test public void malformedReleaseNotesDoNotBecomeTrustedContent() throws Exception{
+        assertEquals("",GitHubUpdates.releaseNotes("not json","0.4.3"));
+        assertEquals("",GitHubUpdates.releaseNotes(new JSONObject().put("0.4.3",new JSONArray().put(42)).toString(),"0.4.3"));
+        assertEquals("",GitHubUpdates.releaseNotes(new JSONObject().put("0.4.3",new JSONArray().put("bad\ncontrol")).toString(),"0.4.3"));
+        assertEquals("",GitHubUpdates.releaseNotes(new JSONObject().put("0.4.3",new JSONArray().put(new String(new char[301]).replace('\0','x'))).toString(),"0.4.3"));
+    }
+    @Test public void notesEndpointPinsExactReleaseRevision(){
+        assertEquals("/contents/app/src/main/assets/release-notes.json?ref="+SOURCE,GitHubUpdates.notesPath(SOURCE));
+        try{GitHubUpdates.notesPath("main");fail("Mutable ref accepted");}catch(IllegalArgumentException expected){}
+        try{GitHubUpdates.notesPath(SOURCE+"&ref=main");fail("Query injection accepted");}catch(IllegalArgumentException expected){}
+    }
     @Test public void redirectsRestricted(){
         assertTrue(GitHubUpdates.allowedRedirect("https://release-assets.githubusercontent.com/path?sig=fixture"));
         assertTrue(GitHubUpdates.allowedRedirect("https://objects.githubusercontent.com/path"));
