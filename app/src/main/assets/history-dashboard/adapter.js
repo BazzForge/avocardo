@@ -66,15 +66,17 @@
     if(!artworkToken||token!==artworkToken)return;
     try{applyImages(JSON.parse(payload));card.refreshAndroidDisplay();}catch(e){}
   };
-  window.buddyHistoryDisplay=function(id,namesPayload,imagesPayload){
+  window.buddyHistoryDisplay=function(id,namesPayload,descriptionsPayload){
     const report=reports.get(id);if(!report||!Array.isArray(report.recent))return;
     try{
-      const names=JSON.parse(namesPayload);
+      const names=JSON.parse(namesPayload),descriptions=JSON.parse(descriptionsPayload);
       for(const activity of report.recent){
         const video=activity?.details?.history_video_id;
         if(activity?.provider!=="SmartTube"||!activity.title||typeof video!=="string"||!/^[A-Za-z0-9_-]{11}$/.test(video))continue;
         const title=names[video];
-        if(typeof title==="string"&&title.trim()&&title.length<=300){activity.display_title=title;activity.display_title_source="YouTube Data API";}
+        if(typeof title==="string"&&title.trim()&&title.length<=300&&/^(?:ok(?: — .*)?|unknown|unavailable|none|\.\.\.|)$/i.test(String(activity.display_title||activity.title).trim())){activity.display_title=title;activity.display_title_source="YouTube Data API";}
+        const description=descriptions[video];
+        if(typeof description==="string"&&description.trim()&&description.length<=4800&&!activity.details?.synopsis){activity.display_synopsis=description;activity.display_synopsis_source="YouTube Data API";}
       }
       card.refreshAndroidDisplay();
     }catch(e){}

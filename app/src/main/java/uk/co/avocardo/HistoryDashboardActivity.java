@@ -163,7 +163,7 @@ public final class HistoryDashboardActivity extends Activity {
                                 while(allowedReports.size()>8)allowedReports.remove(allowedReports.keySet().iterator().next());
                             }
                             reply(owner,requestId,true,result);
-                            if(!data.has("cached_ms")&&needsTitles(data))displayJobs.execute(()->enrichTitles(owner,requestId,data));
+                            if(!data.has("cached_ms")&&needsDisplayMetadata(data))displayJobs.execute(()->enrichTitles(owner,requestId,data));
                         }catch(Exception failure){reply(owner,requestId,false,"");}
                     });
                 }catch(Exception failure){if(id.matches("[0-9]{1,12}"))reply(owner,id,false,"");}
@@ -224,13 +224,19 @@ public final class HistoryDashboardActivity extends Activity {
         }
         return ids;
     }
-    private static boolean needsTitles(JSONObject data){
+    private static boolean needsDisplayMetadata(JSONObject data){
         org.json.JSONArray recent=data.optJSONArray("recent");
         if(recent!=null)for(int n=0;n<recent.length()&&n<10;n++){
             JSONObject row=recent.optJSONObject(n);
-            if(!SmartTubeDisplay.historyId(row).isEmpty()&&SmartTubeDisplay.needsTitle(row.optString("display_title",row.optString("title"))))return true;
+            if(needsDisplayMetadata(row,SmartTubeDisplay.historyId(row)))return true;
         }
         return false;
+    }
+    private static boolean needsDisplayMetadata(JSONObject row,String id){
+        if(id.isEmpty())return false;
+        JSONObject details=row.optJSONObject("details");
+        return SmartTubeDisplay.needsTitle(row.optString("display_title",row.optString("title")))
+                ||details==null||details.optString("synopsis","").trim().isEmpty();
     }
     private String artworkBinding(boolean shared)throws Exception{
         SecureSettings prefs=SecureSettings.open(this);
@@ -245,11 +251,11 @@ public final class HistoryDashboardActivity extends Activity {
             for(int n=0;n<recent.length()&&n<10;n++){
                 JSONObject row=recent.optJSONObject(n);
                 String id=SmartTubeDisplay.historyId(row);
-                if(!id.isEmpty()&&SmartTubeDisplay.needsTitle(row.optString("display_title",row.optString("title"))))ids.add(id);
+                if(needsDisplayMetadata(row,id))ids.add(id);
             }
             if(ids.isEmpty()||!active||owner!=generation)return;
-            JSONObject names=SmartTubeDisplay.resolve(ids);
-            if(!Thread.currentThread().isInterrupted()&&binding.equals(HistoryCache.route(this)))displayReply(owner,requestId,names,new JSONObject());
+            JSONObject metadata=SmartTubeDisplay.resolveHistory(ids);
+            if(!Thread.currentThread().isInterrupted()&&binding.equals(HistoryCache.route(this)))displayReply(owner,requestId,metadata.getJSONObject("titles"),metadata.getJSONObject("descriptions"));
         }catch(Exception ignored){}
     }
     private boolean artworkAllowed(int owner,long token,boolean shared,String binding,String id)throws Exception{
@@ -278,11 +284,10 @@ public final class HistoryDashboardActivity extends Activity {
             }finally{bitmap.recycle();}
         }catch(Exception ignored){}
     }
-    private void displayReply(int owner,String id,JSONObject names,JSONObject images){
+    private void displayReply(int owner,String id,JSONObject names,JSONObject descriptions){
         runOnUiThread(()->{
             if(!active||owner!=generation||web==null||isFinishing())return;
-            if(images.length()>0&&!ProviderConsent.enabled(SecureSettings.open(this),"smarttube_id_thumbnail",false))return;
-            web.evaluateJavascript("window.buddyHistoryDisplay("+JSONObject.quote(id)+","+JSONObject.quote(names.toString())+","+JSONObject.quote(images.toString())+")",null);
+            web.evaluateJavascript("window.buddyHistoryDisplay("+JSONObject.quote(id)+","+JSONObject.quote(names.toString())+","+JSONObject.quote(descriptions.toString())+")",null);
         });
     }
     static Map<String,String> validateQuery(JSONObject json)throws Exception{

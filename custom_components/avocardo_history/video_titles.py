@@ -26,11 +26,11 @@ class NoRedirect(HTTPRedirectHandler):
 def fetch_titles(key, ids):
     if not isinstance(key,str) or not API_KEY.fullmatch(key) or not ids or len(ids)>20 or not all(valid_id(i) for i in ids):
         return {}
-    query=urlencode({"part":"snippet","id":",".join(ids),"fields":"items(id,snippet(title))"})
+    query=urlencode({"part":"snippet","id":",".join(ids),"fields":"items(id,snippet(title,description))"})
     request=Request(API_URL+"?"+query, headers={"X-Goog-Api-Key":key,"Accept":"application/json"})
     with build_opener(NoRedirect()).open(request,timeout=8) as response:
-        raw=response.read(128001)
-    if len(raw)>128000:
+        raw=response.read(524289)
+    if len(raw)>524288:
         return {}
     result={}
     for item in json.loads(raw).get("items",[]):
@@ -38,8 +38,14 @@ def fetch_titles(key, ids):
             continue
         snippet=item.get("snippet")
         title=snippet.get("title") if isinstance(snippet,dict) else None
+        description=snippet.get("description") if isinstance(snippet,dict) else None
+        entry={}
         if isinstance(title,str) and 0<len(title.strip())<=300 and not needs_title(title):
-            result[item["id"]]=title.strip()
+            entry["title"]=title.strip()
+        if isinstance(description,str) and description.strip():
+            entry["description"]=description.strip()[:2400]
+        if entry:
+            result[item["id"]]=entry
     return result
 
 class VideoTitles:
@@ -53,7 +59,7 @@ class VideoTitles:
         self.lock=threading.Lock()
         self.closed=False
         self.calls=[]
-    def resolve(self,ids):
+    def resolve_metadata(self,ids):
         ids=list(dict.fromkeys(i for i in ids if valid_id(i)))[:20]
         if not ids:
             return {}
@@ -74,11 +80,23 @@ class VideoTitles:
                     values={}
                 now=self.clock()
                 for i in missing:
-                    title=values.get(i)
-                    self.cache[i]=(title,now+(TTL if title else ERROR_TTL))
+                    value=values.get(i)
+                    if isinstance(value,str):
+                        value={"title":value}
+                    entry={}
+                    if isinstance(value,dict):
+                        title=value.get("title")
+                        description=value.get("description")
+                        if isinstance(title,str) and 0<len(title.strip())<=300 and not needs_title(title):
+                            entry["title"]=title.strip()
+                        if isinstance(description,str) and description.strip():
+                            entry["description"]=description.strip()[:2400]
+                    self.cache[i]=(entry,now+(TTL if entry else ERROR_TTL))
                 while len(self.cache)>128:
                     self.cache.popitem(last=False)
-            return {i:self.cache[i][0] for i in ids if i in self.cache and self.cache[i][0]}
+            return {i:dict(self.cache[i][0]) for i in ids if i in self.cache and self.cache[i][0]}
+    def resolve(self,ids):
+        return {i:value["title"] for i,value in self.resolve_metadata(ids).items() if value.get("title")}
     def close(self):
         with self.lock:
             self.closed=True

@@ -32,6 +32,21 @@ class VideoTitles(unittest.TestCase):
         self.assertEqual(resolver.cache,{})
         self.assertEqual(resolver.key,"")
 
+    def test_description_and_title_share_cache(self):
+        calls=[]
+        def fetch(key,ids):
+            calls.append(ids)
+            return {"AbCdEf123_-":{"title":"Video","description":"Line one\nLine two"},"ZyXwVu987_-":{"description":"x"*2500}}
+        resolver=module.VideoTitles("a"*30,True,fetch)
+        ids=["AbCdEf123_-","ZyXwVu987_-"]
+        self.assertEqual(resolver.resolve(ids),{"AbCdEf123_-":"Video"})
+        metadata=resolver.resolve_metadata(ids)
+        self.assertEqual(metadata["AbCdEf123_-"]["description"],"Line one\nLine two")
+        self.assertEqual(len(metadata["ZyXwVu987_-"]["description"]),2400)
+        metadata["AbCdEf123_-"]["description"]="changed"
+        self.assertEqual(resolver.resolve_metadata(ids)["AbCdEf123_-"]["description"],"Line one\nLine two")
+        self.assertEqual(len(calls),1)
+
     def test_rate_limit_and_negative_cache(self):
         calls=[]
         now=[0]

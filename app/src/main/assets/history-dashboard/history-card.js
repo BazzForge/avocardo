@@ -908,7 +908,8 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       const detail=event.nextElementSibling;
       if(detail?.classList.contains("event-detail")&&!detail.hidden){
         const heading=detail.querySelector("h3");if(heading&&activity.display_title)heading.textContent=activity.display_title;
-        if(activity.android_display_jpeg&&!detail.querySelector(".detail-art")){
+        const synopsis=detail.querySelector(".activity-synopsis");
+        if((activity.android_display_jpeg&&!detail.querySelector(".detail-art"))||(activity.display_synopsis&&synopsis&&synopsis.textContent!==activity.display_synopsis&&!activity.details?.synopsis)){
           const date=new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short",timeZone:this.latestData.zone}).format(new Date(activity.last_seen*1000));
           this.activityDetails(detail,activity,date);
         }
@@ -950,7 +951,9 @@ class AvocardoHistoryQueryCard extends HTMLElement {
     element("p",copy,[this.displayLabel("type",activity.type),detail.release_date,detail.rating?String(detail.rating)+"/10":""].filter(Boolean).join(" · ")).className="muted";
     element("p",copy,[activity.provider,this.deviceLabel(activity.device),date,this.duration(activity.seconds)].filter(Boolean).join(" · ")).className="muted";
     if(Array.isArray(detail.genres)&&detail.genres.length)element("p",copy,detail.genres.join(" · "));
-    element("p",copy,detail.synopsis||"Synopsis was not retained for this activity.");
+    const synopsis=element("p",copy,detail.synopsis||activity.display_synopsis||"Synopsis was not retained for this activity.");
+    synopsis.className="activity-synopsis";synopsis.style.whiteSpace="pre-wrap";synopsis.style.overflowWrap="anywhere";
+    if(activity.display_synopsis_source==="YouTube Data API")element("p",copy,"Description: YouTube Data API (live lookup)").className="muted";
     if(detail.director)element("p",copy,"Director: "+detail.director);
     if(detail.cast)element("p",copy,"Cast: "+detail.cast);
     if(activity.android_display_jpeg)element("p",copy,"Thumbnail: YouTube (live display)").className="muted";

@@ -18,16 +18,21 @@ final class SmartTubeDisplay {
     static String thumbnail(String id){return validId(id)?"https://i.ytimg.com/vi/"+id+"/mqdefault.jpg":"";}
     static boolean validThumbnail(String url){return url!=null&&url.matches("https://i\\.ytimg\\.com/vi/[A-Za-z0-9_-]{11}/mqdefault\\.jpg");}
     static JSONObject resolve(Iterable<String> ids)throws Exception{
+        return resolveHistory(ids).getJSONObject("titles");
+    }
+    static JSONObject resolveHistory(Iterable<String> ids)throws Exception{
         LinkedHashSet<String> exact=new LinkedHashSet<>();
         for(String id:ids){if(validId(id))exact.add(id);if(exact.size()>=10)break;}
-        if(exact.isEmpty())return new JSONObject();
+        if(exact.isEmpty())return new JSONObject().put("titles",new JSONObject()).put("descriptions",new JSONObject());
         JSONObject report=MqttBridge.readHousehold(Collections.singletonMap("display_ids",String.join(",",exact)));
-        JSONObject names=report.optJSONObject("titles"),out=new JSONObject();
-        if(names==null)return out;
+        JSONObject names=report.optJSONObject("titles"),descriptions=report.optJSONObject("descriptions");
+        JSONObject out=new JSONObject(),synopses=new JSONObject();
         for(String id:exact){
-            Object value=names.opt(id);
+            Object value=names==null?null:names.opt(id);
             if(value instanceof String){String title=((String)value).trim();if(title.length()<=300&&!needsTitle(title))out.put(id,title);}
+            Object description=descriptions==null?null:descriptions.opt(id);
+            if(description instanceof String){String synopsis=((String)description).trim();if(!synopsis.isEmpty()&&synopsis.length()<=4800)synopses.put(id,synopsis);}
         }
-        return out;
+        return new JSONObject().put("titles",out).put("descriptions",synopses);
     }
 }

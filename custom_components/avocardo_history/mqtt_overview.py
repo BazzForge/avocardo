@@ -104,22 +104,26 @@ class HistoryQueries:
         for item in result.get("recent", []):
             details = item.get("details") or {}
             video = details.get("history_video_id")
-            if item.get("provider") == "SmartTube" and needs_title(item.get("title")) and valid_id(video):
+            if item.get("provider") == "SmartTube" and valid_id(video):
                 candidates.append((item,video))
         if not candidates:
             return
-        names = await self.hass.async_add_executor_job(runtime.video_titles.resolve,[video for _,video in candidates])
+        metadata = await self.hass.async_add_executor_job(runtime.video_titles.resolve_metadata,[video for _,video in candidates])
         for item,video in candidates:
-            if names.get(video):
-                item["display_title"] = names[video]
+            value = metadata.get(video,{})
+            if value.get("title") and needs_title(item.get("title")):
+                item["display_title"] = value["title"]
                 item["display_title_source"] = "YouTube Data API"
+            if value.get("description") and not item["details"].get("synopsis"):
+                item["details"] = dict(item["details"],synopsis=value["description"])
+                item["display_synopsis_source"] = "YouTube Data API"
 
     async def display_titles(self, raw):
         # Same household read boundary as the existing broker endpoint.
         # Never offer a general-purpose Google proxy; only match IDs already
         # observed on configured active sessions or in retained recent history.
         ids = list(dict.fromkeys(raw.split(",")))
-        result = {"scope":"video_display","titles":{}}
+        result = {"scope":"video_display","titles":{},"descriptions":{}}
         runtime = self.runtime
         if not runtime or not runtime.video_titles.enabled or not ids or len(ids)>10 or not all(valid_id(i) for i in ids):
             return result
@@ -136,7 +140,11 @@ class HistoryQueries:
                 allowed.add(attrs["video_id"])
         if runtime.titles and any(i not in allowed for i in ids):
             allowed.update(await self.hass.async_add_executor_job(retained_video_ids,self.history,ids))
-        result["titles"] = await self.hass.async_add_executor_job(runtime.video_titles.resolve,[i for i in ids if i in allowed])
+        metadata = await self.hass.async_add_executor_job(runtime.video_titles.resolve_metadata,[i for i in ids if i in allowed])
+        result["titles"] = {i:value["title"] for i,value in metadata.items() if value.get("title")}
+        # Descriptions are history-only and follow the history title opt-in.
+        if runtime.titles:
+            result["descriptions"] = {i:value["description"] for i,value in metadata.items() if value.get("description")}
         return result
 
     def close(self):

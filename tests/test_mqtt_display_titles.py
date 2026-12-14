@@ -41,21 +41,24 @@ class MqttTitles(unittest.IsolatedAsyncioTestCase):
         overview.overview=report
         def resolve(ids):
             calls.append(ids)
-            return {video:"Correct video title"}
+            return {video:{"title":"Correct video title","description":"The video description"}}
         with patch.dict(sys.modules,{"mqtt_title_test":package,"homeassistant":ha,
                   "homeassistant.core":core,"homeassistant.components":components,
                   "mqtt_title_test.overview":overview}):
             mod=load("mqtt_title_test.mqtt_overview",ROOT/"mqtt_overview.py")
             obj=mod.HistoryQueries(SimpleNamespace(async_add_executor_job=execute,states={}),object())
-            obj.runtime=SimpleNamespace(titles=True,video_titles=SimpleNamespace(enabled=True,resolve=resolve))
+            obj.runtime=SimpleNamespace(titles=True,video_titles=SimpleNamespace(enabled=True,resolve_metadata=resolve))
             topic="avocardo/ac_0123456789abcdef/history/result/"+"a"*32
             await obj.respond(topic,{"period":"month"})
             self.assertEqual(sent[-1]["recent"][0]["display_title"],"Correct video title")
             self.assertEqual(sent[-1]["recent"][0]["title"],"OK — Creator")
+            self.assertEqual(sent[-1]["recent"][0]["details"]["synopsis"],"The video description")
+            self.assertEqual(sent[-1]["recent"][0]["display_synopsis_source"],"YouTube Data API")
             self.assertNotIn("display_title",sent[-1]["recent"][1])
             self.assertNotIn("display_title",sent[-1]["recent"][2])
             await obj.respond(topic,{"period":"week"})
             self.assertNotIn("display_title",sent[-1]["recent"][0])
+            self.assertNotIn("synopsis",sent[-1]["recent"][0]["details"])
             self.assertEqual(len(calls),1)
             await obj.respond(topic,{"period":"week","display_titles":"1"})
             self.assertEqual(sent[-1]["recent"][0]["display_title"],"Correct video title")

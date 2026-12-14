@@ -51,6 +51,10 @@ assert.match(fs.readFileSync(path+"history-card.js","utf8"),/this\.connection\?\
   assert.equal(report.recent[0].android_display_jpeg,undefined,"never attach images outside visible list");
   assert.equal(report.recent[1].android_display_jpeg,"/9j/AA==");
   assert.equal(redraws,1);
+  window.buddyHistoryDisplay(request.id,JSON.stringify({"AbCdEf123_-":"Recovered title"}),JSON.stringify({"AbCdEf123_-":"Video synopsis","ZyXwVu987_-":"Second synopsis"}));
+  assert.equal(report.recent[0].display_synopsis,"Video synopsis");
+  assert.equal(report.recent[1].display_synopsis,"Second synopsis");
+  assert.equal(report.recent[0].display_synopsis_source,"YouTube Data API");
   bridge.prepareRecent(report,[]);
   assert.equal(report.recent[1].android_display_jpeg,undefined);
   assert.deepEqual(visibleRequest.ids,[]);
