@@ -219,12 +219,24 @@ class MediaBridgeCard extends HTMLElement {
  static getConfigElement(){return document.createElement("media-bridge-card-editor")}
  static getStubConfig(hass){const match=Object.entries(hass?.states||{}).find(([id,e])=>id.startsWith("sensor.")&&Object.hasOwn(e.attributes||{},"captured_at_ms")&&Object.hasOwn(e.attributes||{},"app"));return {type:"custom:media-bridge-card",entity:match?.[0]||""}}
  setConfig(c){this._clearYoutubePreview();this._c=config(c);this._signature="";this.render()}
- set hass(h){this._h=h;const c=this._c;if(!c)return;if(this._ytPreview&&!previewIsCurrent(this._ytPreview,mediaData(h,c)))this._clearYoutubePreview();const entries=[c.entity,c.artwork_entity,c.player,c.volume_entity,c.remote_entity].map(id=>h?.states?.[id]);const signature=JSON.stringify(entries.map(e=>[e?.state,e?.attributes]));if(signature!==this._signature&&!this._dragging&&!this._hold){this._signature=signature;this.render()}}
+ set hass(h){this._h=h;this._refreshLive()}
+ _liveSignature(now=Date.now()){
+  const c=this._c,player=this._target(c.player),volume=this._target(c.volume_entity||c.player);
+  const capabilities=["previous","next","rewind","forward","seek","volume","mute","volume_up","volume_down","play","power","back","home","menu","up","down","left","right","ok","find"].map(key=>this._cap(key));
+  return JSON.stringify([mediaData(this._h,c,now),player?.state,volume?.attributes?.volume_level,volume?.attributes?.is_volume_muted,this._canEdit(),capabilities]);
+ }
+ _refreshLive(){
+  if(!this._c||this._preview)return;
+  if(this._ytPreview&&!previewIsCurrent(this._ytPreview,mediaData(this._h,this._c)))this._clearYoutubePreview();
+  if(this._dragging||this._hold)return;
+  const signature=this._liveSignature();if(signature===this._signature)return;
+  this.render();this._signature=signature;
+ }
  getCardSize(){return 5}
  getGridOptions(){return {columns:clamp(this._c?.columns,2,12,6),min_columns:2,rows:"auto",min_rows:2}}
- connectedCallback(){clearInterval(this._ageTimer);this._ageTimer=setInterval(()=>{if(!this._dragging&&!this._hold&&!this._editor)this.render()},30000)}
+ connectedCallback(){clearInterval(this._ageTimer);this._refreshLive();this._ageTimer=setInterval(()=>this._refreshLive(),30000)}
  disconnectedCallback(){this._clearYoutubePreview();this._cancelHold();clearInterval(this._ageTimer);clearTimeout(this._timer);clearTimeout(this._dragTimer)}
- set preview(v){this._preview=!!v;this.render()}
+ set preview(v){this._preview=!!v;this._signature="";this.render()}
  _clearYoutubePreview(){
   const p=this._ytPreview;if(!p)return;this._ytPreview=null;
   clearTimeout(p.expiry);clearTimeout(p.networkTimeout);p.controller?.abort();
@@ -351,7 +363,7 @@ class MediaBridgeCard extends HTMLElement {
   const headerHistory=c.history_position!=="footer"?historyButton:null;
   const deviceLabel=item("device",c.device_title||d.device,""),statusLabel=item("status",d.online?"● Connected":"● Offline","status");const header=deviceLabel||statusLabel||editButton||headerHistory?el("div",{class:"row header"},deviceLabel,el("span",{class:"spacer"}),statusLabel,headerHistory,editButton):null;
   const meta=styleItem(el("div",{class:"meta"},item("source",[d.source,categoryLabel(d.category)].filter(Boolean).join(" · ")),item("title",d.title,"title"),item("series",d.series),item("year",d.year),item("runtime",d.runtime),item("genre",d.genre),item("artist",d.artist),item("album",d.album),item("rating",d.rating?"★ "+d.rating:""),item("director",d.director?"Director: "+d.director:""),item("cast",d.cast?"Cast: "+d.cast:""),item("channel",d.channel),item("schedule",d.schedule),item("next_programme",d.next_programme?"Next: "+d.next_programme:"")),c,"metadata_group");
-  let poster=null;if(c.visible.poster&&c.poster!=="hidden"&&(d.image||this._preview)){poster=d.image?el("img",{src:d.image,alt:"Media artwork",referrerPolicy:"no-referrer",class:"poster"+(c.poster==="top"?" top":"")}):el("div",{class:"poster placeholder"+(c.poster==="top"?" top":""),"aria-label":"Example artwork"},icon("movie-open"));poster.style.width=clamp(c.poster_width,40,500)+"px";poster.style.setProperty("--mb-art-width",clamp(c.poster_width,40,500)+"px");if(c.poster_ratio==="auto"&&audioCategory(d.category))poster.classList.add("audio-art");poster.style.aspectRatio=posterRatio(c,d);poster.style.objectFit=posterFit(c,d);poster.style.height="auto";if(c.poster_height>0)poster.style.height=clamp(c.poster_height,40,700)+"px";poster.style.opacity=clamp(c.poster_opacity,0,100)/100;poster.style.filter="blur("+clamp(c.poster_blur,0,24)+"px)";styleItem(poster,c,"poster");if(c.poster!=="background")holdTargets.push(poster)}
+  let poster=null;if(c.visible.poster&&c.poster!=="hidden"&&(d.image||this._preview)){poster=d.image?el("img",{src:d.image,alt:"Media artwork",decoding:"async",referrerPolicy:"no-referrer",class:"poster"+(c.poster==="top"?" top":"")}):el("div",{class:"poster placeholder"+(c.poster==="top"?" top":""),"aria-label":"Example artwork"},icon("movie-open"));poster.style.width=clamp(c.poster_width,40,500)+"px";poster.style.setProperty("--mb-art-width",clamp(c.poster_width,40,500)+"px");if(c.poster_ratio==="auto"&&audioCategory(d.category))poster.classList.add("audio-art");poster.style.aspectRatio=posterRatio(c,d);poster.style.objectFit=posterFit(c,d);poster.style.height="auto";if(c.poster_height>0)poster.style.height=clamp(c.poster_height,40,700)+"px";poster.style.opacity=clamp(c.poster_opacity,0,100)/100;poster.style.filter="blur("+clamp(c.poster_blur,0,24)+"px)";styleItem(poster,c,"poster");if(c.poster!=="background")holdTargets.push(poster)}
   const media=styleItem(el("div",{class:"row",style:{flexDirection:c.poster==="top"?"column":"row"}},c.poster==="left"||c.poster==="top"?poster:null,meta,c.poster==="right"?poster:null),c,"media_group");if(header)styleItem(header,c,"header_group");
   if(c.poster==="background"&&d.image&&c.visible.poster&&!d.live)root.append(el("div",{class:"backdrop",style:{opacity:clamp(c.poster_opacity,0,100)/100}},el("img",{src:d.image,alt:"",referrerPolicy:"no-referrer",style:{filter:"blur("+clamp(c.poster_blur,0,24)+"px)"}})));
   let synopsis=null;if(c.visible.synopsis&&d.synopsis&&c.synopsis!=="hidden"){const body=styleItem(el("div",{class:"synopsis"+(c.synopsis_lines>0?" clamped":""),text:d.synopsis}),c,"synopsis");if(c.synopsis_lines>0)body.style.webkitLineClamp=clamp(c.synopsis_lines,1,30);if(c.synopsis==="dropdown"){synopsis=el("details",{open:this._syn??c.synopsis_expanded},styleItem(el("summary",{text:"Synopsis"}),c,"synopsis_heading"),body);synopsis.addEventListener("toggle",()=>{this._syn=synopsis.open})}else synopsis=body}
@@ -376,7 +388,7 @@ class MediaBridgeEditor extends HTMLElement {
  _set(key,val,rebuild=false){this._c={...this._c,[key]:val};this.dispatchEvent(new CustomEvent("config-changed",{detail:{config:this._c},bubbles:true,composed:true}));if(rebuild)this.build();else this.refresh()}
  _patch(key,k,v){this._set(key,{...this._c[key],[k]:v})}
  _style(k,v){const id=this._selected;this._set("styles",{...this._c.styles,[id]:{...this._c.styles[id],[k]:v}})}
- refresh(){if(!this._card)return;this._card._demoSource=this._sampleApp;this._card.preview=this._previewMode==="sample";this._card.setConfig(this._c);if(this._h)this._card.hass=this._h}
+ refresh(){if(!this._card)return;this._card._demoSource=this._sampleApp;this._card._preview=this._previewMode==="sample";this._card._h=this._h;this._card.setConfig(this._c)}
  build(){
   if(!this._c)return;const previous=this.shadowRoot.querySelector(".settings"),old=previous?.scrollTop||0,c=this._c;
   // Native details toggle events are asynchronous. Snapshot the actual open state
