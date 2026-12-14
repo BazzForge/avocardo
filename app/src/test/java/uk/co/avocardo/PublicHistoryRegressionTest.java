@@ -9,7 +9,8 @@ public class PublicHistoryRegressionTest {
   assertTrue(HistoryReport.resumeGap(0));
   assertTrue(HistoryReport.resumeGap(120000));
   assertTrue(HistoryReport.resumeGap(900000));
-  assertFalse(HistoryReport.resumeGap(900001));
+  assertTrue(HistoryReport.resumeGap(3600000));
+  assertFalse(HistoryReport.resumeGap(3600001));
   assertFalse(HistoryReport.resumeGap(-1));
  }
  @Test public void heatmapSplitsMidnightAndConservesTime() {

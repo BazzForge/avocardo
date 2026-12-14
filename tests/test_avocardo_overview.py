@@ -36,6 +36,29 @@ class Overview(unittest.TestCase):
                     ('2026-01-01','Plex','sensor.tv','film','a','expired',90,0,'s3');
             """)
 
+    def test_full_range_viewing_stats_and_consent(self):
+        self.history.titles = True
+        with sqlite3.connect(self.path) as db:
+            db.executemany("INSERT INTO daily VALUES (?,?,?,?,?,?,?,?,?)", [
+                ("2026-04-01","Plex","sensor.tv","film","a","private title",100,600,"s4"),
+                ("2026-04-01","Plex","sensor.tv","episode","e1","Show — One",60,700,"s5"),
+                ("2026-04-01","Plex","sensor.tv","episode","e2","Show — Two",60,800,"s6"),
+                ("2026-04-01","SmartTube","sensor.phone","video","v1","Video",30,900,"s7")])
+        result = module.overview(self.history, {"period":"week"}, self.now)
+        stats = result["insights"]["viewing_stats"]
+        self.assertEqual((stats["films"],stats["episodes"],stats["videos"]),(1,2,1))
+        self.assertEqual(stats["video_seconds"],430)
+        self.assertEqual(stats["video_sessions"],4)
+        self.assertTrue(stats["series_partial"])
+        self.assertFalse(stats["titles_partial"])
+        self.assertEqual(result["seconds"],460)
+        self.assertEqual(module.overview(self.history, {"period":"week","type":"film"}, self.now)["insights"]["viewing_stats"]["episodes"],0)
+        self.history.titles = False
+        hidden = module.overview(self.history, {"period":"week"}, self.now)["insights"]["viewing_stats"]
+        self.assertEqual(hidden["films"],0)
+        self.assertTrue(hidden["titles_partial"])
+        self.assertEqual(hidden["video_seconds"],430)
+
     def test_hourly_history_legacy_and_filters(self):
         result = module.overview(self.history, {"period":"week"}, self.now)
         self.assertEqual(result["video_hours"]["unknown_seconds"],180)

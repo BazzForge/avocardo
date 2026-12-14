@@ -31,7 +31,7 @@ final class HistoryReport {
     private final TreeSet<String> distinctSeries=new TreeSet<>();
     private long videoMillis,videoSessions;
     private boolean missingTitles,missingSeries;
-    static boolean resumeGap(long gap){return gap>=0&&gap<=900000L;}
+    static boolean resumeGap(long gap){return gap>=0&&gap<=3600000L;}
     static boolean videoKind(String kind){return "film".equals(kind)||"episode".equals(kind)||"video".equals(kind)||"live_tv".equals(kind);}
     static void addVideoHours(long[] buckets,long from,long until,ZoneId zone){
         addVideoHours(buckets,null,from,until,zone);
@@ -146,7 +146,7 @@ final class HistoryReport {
         JSONObject last=lastByDevice.get(device);
         long gap=last==null?-1:startMs-last.optLong("last_seen_ms");
         if(last!=null&&identity.equals(identityByDevice.get(device))&&type.equals(last.optString("type"))&&provider.equals(last.optString("provider"))
-            &&resumeGap(gap)){
+            &&resumeGap(gap)&& (gap==0 || java.time.Instant.ofEpochMilli(startMs).atZone(zone).toLocalDate().equals(java.time.Instant.ofEpochMilli(last.optLong("last_seen_ms")-1).atZone(zone).toLocalDate()))){
             last.put("seconds",last.getDouble("seconds")+duration/1000.0)
                 .put("last_seen",endMs/1000.0).put("last_seen_ms",endMs);
         }else{
