@@ -588,7 +588,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       element("span",event,activity.type==="music"?"♫":"▶").className="glyph";
       this.activityThumbnail(event,activity);
       const body=element("div",event);
-      element("p",body,activity.title||this.displayLabel("type",activity.type)||"Media activity").className="event-title";
+      element("p",body,activity.display_title||activity.title||this.displayLabel("type",activity.type)||"Media activity").className="event-title";
       const date=new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short",timeZone:data.zone}).format(new Date(activity.last_seen*1000));
       element("p",body,[activity.provider,this.deviceLabel(activity.device),date].filter(Boolean).join(" · ")).className="event-meta";
       element("span",event,this.duration(activity.seconds)+"  ›").className="duration";
@@ -1024,13 +1024,14 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       art.append(img);img.src=url;
     }
     const copy=element("div",panel);copy.className="detail-copy";
-    element("h3",copy,activity.title||this.displayLabel("type",activity.type)||"Media activity");
+    element("h3",copy,activity.display_title||activity.title||this.displayLabel("type",activity.type)||"Media activity");
     element("p",copy,[this.displayLabel("type",activity.type),detail.release_date,detail.rating?String(detail.rating)+"/10":""].filter(Boolean).join(" · ")).className="muted";
     element("p",copy,[activity.provider,this.deviceLabel(activity.device),date,this.duration(activity.seconds)].filter(Boolean).join(" · ")).className="muted";
     if(Array.isArray(detail.genres)&&detail.genres.length)element("p",copy,detail.genres.join(" · "));
     element("p",copy,detail.synopsis||"Synopsis was not retained for this activity.");
     if(detail.director)element("p",copy,"Director: "+detail.director);
     if(detail.cast)element("p",copy,"Cast: "+detail.cast);
+    if(activity.display_title_source==="YouTube Data API")element("p",copy,"Title: YouTube Data API (live lookup)").className="muted";
     if(detail.source==="TMDB")element("p",copy,"This product uses the TMDB API but is not endorsed or certified by TMDB.").className="muted";
     if(detail.source==="TVmaze")element("p",copy,"Metadata: TVmaze · CC BY-SA").className="muted";
     const link=typeof detail.metadata_url==="string"?detail.metadata_url:"";
