@@ -14,7 +14,7 @@ A guide to AvoCARDo Buddy, Now Playing and History, written for users with no co
 ## Contents
 
 1. [Choose your setup](#1-choose-your-setup)
-2. [Install and configure Buddy](#2-install-and-configure-buddy)
+2. [Install and configure Buddy](#2-install-and-configure-buddy) — [Recommended phone-to-TV QR setup](#recommended-setup-for-android-tv-and-nvidia-shield)
 3. [Monitoring and permissions](#3-monitoring-and-permissions)
 4. [Standalone history](#4-standalone-history)
 5. [MQTT and Home Assistant](#5-mqtt-and-home-assistant)
@@ -55,6 +55,19 @@ The existing documentation targets Android 8 or newer; the final signed release 
 5. Enable only the media apps you actually use. Optional provider lookups can be added later.
 6. If you want local history only, skip MQTT. Otherwise configure it as in section 5.
 7. Finish setup and play a track or video. Return to Buddy and verify that it reports the available title and playback information.
+
+### Recommended setup for Android TV and NVIDIA Shield
+
+If you are installing Buddy on both your phone and TV, configure the phone first. There is no need to enter long MQTT credentials or API keys twice.
+
+1. Install a compatible version of Buddy on both devices and connect them to the same trusted home network.
+2. Complete setup on your phone, save the MQTT and optional media-provider settings you want to transfer, and test the connection if using MQTT.
+3. Open Buddy on the TV. You can skip the initial setup guide. Navigate to **Backup and restore → Transfer over home network → Receive settings** to display a temporary pairing QR code.
+4. On your phone, navigate to **Backup and restore → Transfer over home network → Scan pairing QR**. Allow camera access if prompted and scan the code displayed on the TV.
+5. Select the settings you want to copy and tap **Send selected**. Review and choose **Restore selected** on the TV.
+6. Keep the TV's own device name and identity, grant Android media/accessibility permissions separately, review and test the copied settings, and enable MQTT when ready.
+
+The QR code pairs the devices; it does not contain your saved passwords. Selected settings travel directly over the local network using encryption. This is a one-time copy, not continuous settings synchronisation. See [section 10](#10-backup-restore-and-qr-pairing) or the [dedicated phone-to-TV guide](phone-to-tv.md) for supported categories, manual pairing and troubleshooting.
 
 **Welcome menu:** View current media/connection information and reopen **Setup guide** at any time. The guide does not require an AvoCARDo account. Save any draft settings before leaving a screen.
 

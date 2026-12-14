@@ -11,11 +11,12 @@
 
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-compatible-41BDF5) ![Android](https://img.shields.io/badge/Android-compatible-3DDC84) ![Android TV](https://img.shields.io/badge/Android%20TV-compatible-3DDC84) ![MQTT](https://img.shields.io/badge/MQTT-supported-660066) ![Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-green) ![Open Source](https://img.shields.io/badge/Open%20Source-yes-green) ![Personal Project](https://img.shields.io/badge/Personal%20Project-AvoCARDo-698b36) ![AI-Assisted Development](https://img.shields.io/badge/Development-AI%20assisted-698b36)
 
-[Getting started](#getting-started) · [User guide](docs/USER-GUIDE.md) · [Media sources](#supported-media-sources) · [Showcase](docs/SHOWCASE.md) · [FAQ](#frequently-asked-questions)
+[Getting started](#getting-started) · **[Phone-to-TV QR setup](#set-up-on-your-phone-scan-your-tv-and-youre-ready)** · [User guide](docs/USER-GUIDE.md) · [Media sources](#supported-media-sources) · [Showcase](docs/SHOWCASE.md) · [FAQ](#frequently-asked-questions)
 
 ## <img src="docs/assets/avocado/book.png" width="38" alt=""> Contents
 
 - [What is AvoCARDo?](#what-is-avocardo)
+- [Phone-to-TV QR setup](#set-up-on-your-phone-scan-your-tv-and-youre-ready)
 - [Key features](#key-features)
 - [Supported media sources](#supported-media-sources)
 - [Your data, your home](#your-data-your-home)
@@ -42,6 +43,20 @@ An interactive Home Assistant dashboard that brings together your viewing and li
 ### <img src="docs/assets/avocado/buddy.png" width="42" alt=""> AvoCARDo Buddy
 
 An Android and Android TV app that helps bridge the gap between media applications and Home Assistant. Some media apps provide limited playback information: Home Assistant may know something is playing without knowing exactly what. Buddy reads available media sessions and, for supported apps, uses additional local detection methods. Optional metadata enrichment can add more information and artwork. It communicates directly with your MQTT broker and can keep local playback history independently of Home Assistant or MQTT.
+
+### Set up on your phone, scan your TV and you're ready
+
+**No more typing long passwords, MQTT addresses or API keys using your TV remote.**
+
+Configure AvoCARDo Buddy on your Android phone first, then securely copy your chosen settings to your NVIDIA Shield, Android TV or another compatible device.
+
+| 1. Set up your phone | 2. Display the QR code on your TV | 3. Scan and transfer |
+|---|---|---|
+| Save your MQTT connection, media sources and optional provider credentials on your phone. | Open **Backup and restore → Transfer over home network → Receive settings** on your TV. | On your phone, choose **Scan pairing QR** in the same menu. Scan the TV code, choose the settings to send and approve the transfer on the TV. |
+
+Your chosen settings are transferred directly over your trusted home network using encryption. No cloud account is required, and your TV keeps its own unique device identity. Grant its Android permissions separately, review the settings and enable MQTT when ready.
+
+**[Follow the full phone-to-TV QR setup guide](docs/phone-to-tv.md)**
 
 You may think this whole project looks like it's been created by AI. That's because it has! I have no coding skills, but this is far from a one-prompt AI project. I've invested a considerable amount of my own time directing the development, designing the interface, testing, troubleshooting and repeatedly refining AvoCARDo to suit my own needs. It's a personal project that I've decided to share with the community. **— B**
 
@@ -75,7 +90,8 @@ The feature list below includes planned release functionality. In particular, un
 - Background monitoring and additional detection for supported applications.
 - MQTT connectivity, individual device identities and automatic reconnection.
 - Optional external metadata enrichment.
-- QR configuration transfer and encrypted settings backups.
+- Set up once on your phone and securely copy selected settings to your Shield or Android TV by scanning its QR code.
+- Encrypted settings backups and manual transfer alternatives.
 - Standalone local history and optional encrypted offline recording for household synchronisation.
 
 ## <img src="docs/assets/avocado/sources.png" width="38" alt=""> Supported media sources
@@ -137,6 +153,8 @@ Choose the components that suit your setup. You don't need to install everything
 Buddy is intended to be distributed as a signed Android APK through GitHub releases; existing development releases are not recommended for production use. Now Playing and History are intended to be independently installable through the Home Assistant Marketplace, with manual installation also supported.
 
 The **[AvoCARDo User Guide](docs/USER-GUIDE.md)** walks you through installation, MQTT, every Buddy menu, media source setup, API credentials, EPG and channel logos, both Home Assistant components, customisation, backups and troubleshooting.
+
+**Setting up a Shield or Android TV?** Configure Buddy on your phone first, then use [phone-to-TV QR pairing](docs/phone-to-tv.md) to avoid entering the same credentials with your remote.
 
 **Buddy updates:** When a compatible update is detected, the Welcome page displays an **Update available** panel with a **Download & install** option. You can also check manually under **About and licences → Software updates**.
 
