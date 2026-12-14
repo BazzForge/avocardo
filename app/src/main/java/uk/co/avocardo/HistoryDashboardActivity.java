@@ -39,7 +39,11 @@ public final class HistoryDashboardActivity extends Activity {
     private boolean household;
     private volatile int generation;
     private volatile boolean active;
-    private ThreadPoolExecutor executor;
+    private ThreadPoolExecutor executor,displayExecutor,artworkExecutor;
+    private final Map<String,Set<String>> allowedReports=new LinkedHashMap<>();
+    private volatile long artworkToken=-1;
+    private final Set<String> artworkInFlight=java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final HistoryThumbnailCache thumbnails=HistoryThumbnailCache.shared;
     private static final String ORIGIN="https://avocardo.invalid/history/";
     private static final Set<String> PERIODS=new java.util.HashSet<>(java.util.Arrays.asList("today","yesterday","week","month","year","all","custom"));
     private static final Set<String> KEYS=new java.util.HashSet<>(java.util.Arrays.asList("period","start","end","provider","device","type","genre"));
@@ -87,7 +91,11 @@ public final class HistoryDashboardActivity extends Activity {
     @Override protected void onDestroy(){active=false;closePage();super.onDestroy();}
     private void closePage(){
         generation++;
+        artworkToken=-1;thumbnails.invalidate();artworkInFlight.clear();
+        synchronized(allowedReports){allowedReports.clear();}
+        if(artworkExecutor!=null){artworkExecutor.shutdownNow();artworkExecutor=null;}
         if(executor!=null){executor.shutdownNow();executor=null;}
+        if(displayExecutor!=null){displayExecutor.shutdownNow();displayExecutor=null;}
         if(web!=null){web.removeJavascriptInterface("BuddyHistory");web.stopLoading();
             ((ViewGroup)web.getParent()).removeView(web);web.destroy();web=null;}
     }
@@ -105,6 +113,11 @@ public final class HistoryDashboardActivity extends Activity {
         final int owner=generation;
         final boolean shared=household;
         final ThreadPoolExecutor jobs=executor;
+        displayExecutor=new ThreadPoolExecutor(1,1,30,TimeUnit.SECONDS,new ArrayBlockingQueue<>(2),new ThreadPoolExecutor.DiscardOldestPolicy());
+        final ThreadPoolExecutor displayJobs=displayExecutor;
+        artworkExecutor=new ThreadPoolExecutor(3,3,30,TimeUnit.SECONDS,new ArrayBlockingQueue<>(10),new ThreadPoolExecutor.DiscardOldestPolicy());
+        artworkExecutor.allowCoreThreadTimeOut(true);
+        final ThreadPoolExecutor artworkJobs=artworkExecutor;
         web=new WebView(this);
         web.setBackgroundColor(0xff17201b);
         WebSettings settings=web.getSettings();
@@ -144,10 +157,51 @@ public final class HistoryDashboardActivity extends Activity {
                             if(Thread.currentThread().isInterrupted()||!active||owner!=generation)return;
                             String result=data.toString();
                             if(result.length()>2000000)throw new IllegalArgumentException("History response too large");
+                            synchronized(allowedReports){
+                                if(!active||owner!=generation)return;
+                                allowedReports.put(requestId,reportIds(data));
+                                while(allowedReports.size()>8)allowedReports.remove(allowedReports.keySet().iterator().next());
+                            }
                             reply(owner,requestId,true,result);
+                            if(!data.has("cached_ms")&&needsTitles(data))displayJobs.execute(()->enrichTitles(owner,requestId,data));
                         }catch(Exception failure){reply(owner,requestId,false,"");}
                     });
                 }catch(Exception failure){if(id.matches("[0-9]{1,12}"))reply(owner,id,false,"");}
+            }
+            @JavascriptInterface public String visible(String report,String rawIds){
+                if(!active||owner!=generation||rawIds==null||rawIds.length()>200)return "{}";
+                try{
+                    Set<String> allowed;
+                    synchronized(allowedReports){allowed=allowedReports.get(report);}
+                    if(allowed==null)return "{}";
+                    org.json.JSONArray input=new org.json.JSONArray(rawIds);
+                    if(input.length()>HistoryThumbnailCache.MAX_ITEMS)return "{}";
+                    java.util.LinkedHashSet<String> ids=new java.util.LinkedHashSet<>();
+                    for(int n=0;n<input.length();n++){
+                        String id=input.getString(n);
+                        if(!allowed.contains(id)||!SmartTubeDisplay.validId(id))return "{}";
+                        ids.add(id);
+                    }
+                    SecureSettings prefs=SecureSettings.open(HistoryDashboardActivity.this);
+                    if(!ProviderConsent.enabled(prefs,"smarttube_id_thumbnail",false)){
+                        thumbnails.clear();return "{}";
+                    }
+                    String binding=artworkBinding(shared);
+                    long token=thumbnails.select(binding,ids);
+                    if(token!=artworkToken){artworkJobs.getQueue().clear();artworkInFlight.clear();artworkToken=token;}
+                    JSONObject cached=new JSONObject();
+                    for(String id:ids){
+                        String jpeg=thumbnails.get(token,id);
+                        if(!jpeg.isEmpty())cached.put(id,jpeg);
+                        else {
+                            String job=token+":"+id;
+                            if(artworkInFlight.add(job))artworkJobs.execute(()->{
+                                try{loadArtwork(owner,token,shared,binding,id);}finally{artworkInFlight.remove(job);}
+                            });
+                        }
+                    }
+                    return new JSONObject().put("token",String.valueOf(token)).put("images",cached).toString();
+                }catch(Exception ignored){thumbnails.clear();return "{}";}
             }
         },"BuddyHistory");
         root.addView(web,new LinearLayout.LayoutParams(-1,0,1));
@@ -158,6 +212,78 @@ public final class HistoryDashboardActivity extends Activity {
         }catch(Exception e){
             closePage();scopeLabel.setText("Dashboard unavailable");new android.app.AlertDialog.Builder(this).setTitle("History dashboard unavailable").setMessage("Open History settings and recovery to continue using recorded history.").setPositiveButton("Open settings",(d,w)->{setResult(RESULT_HISTORY_SETTINGS);finish();}).setNegativeButton("Back",(d,w)->finish()).show();
         }
+    }
+    private static Set<String> reportIds(JSONObject data){
+        Set<String> ids=new java.util.LinkedHashSet<>();
+        if(data.has("cached_ms"))return ids;
+        org.json.JSONArray recent=data.optJSONArray("recent");
+        if(recent!=null)for(int n=0;n<recent.length()&&n<100;n++){
+            JSONObject row=recent.optJSONObject(n);
+            String id=SmartTubeDisplay.historyId(row);
+            if(!id.isEmpty())ids.add(id);
+        }
+        return ids;
+    }
+    private static boolean needsTitles(JSONObject data){
+        org.json.JSONArray recent=data.optJSONArray("recent");
+        if(recent!=null)for(int n=0;n<recent.length()&&n<10;n++){
+            JSONObject row=recent.optJSONObject(n);
+            if(!SmartTubeDisplay.historyId(row).isEmpty()&&SmartTubeDisplay.needsTitle(row.optString("display_title",row.optString("title"))))return true;
+        }
+        return false;
+    }
+    private String artworkBinding(boolean shared)throws Exception{
+        SecureSettings prefs=SecureSettings.open(this);
+        return shared?"household:"+HistoryCache.route(this):"local:"+MqttBridge.deviceId(prefs);
+    }
+    private void enrichTitles(int owner,String requestId,JSONObject data){
+        try{
+            org.json.JSONArray recent=data.optJSONArray("recent");
+            if(recent==null)return;
+            String binding=HistoryCache.route(this);
+            Set<String> ids=new java.util.LinkedHashSet<>();
+            for(int n=0;n<recent.length()&&n<10;n++){
+                JSONObject row=recent.optJSONObject(n);
+                String id=SmartTubeDisplay.historyId(row);
+                if(!id.isEmpty()&&SmartTubeDisplay.needsTitle(row.optString("display_title",row.optString("title"))))ids.add(id);
+            }
+            if(ids.isEmpty()||!active||owner!=generation)return;
+            JSONObject names=SmartTubeDisplay.resolve(ids);
+            if(!Thread.currentThread().isInterrupted()&&binding.equals(HistoryCache.route(this)))displayReply(owner,requestId,names,new JSONObject());
+        }catch(Exception ignored){}
+    }
+    private boolean artworkAllowed(int owner,long token,boolean shared,String binding,String id)throws Exception{
+        return active&&owner==generation&&token==artworkToken&&!Thread.currentThread().isInterrupted()&&thumbnails.accepts(token,id)
+                &&ProviderConsent.enabled(SecureSettings.open(this),"smarttube_id_thumbnail",false)&&binding.equals(artworkBinding(shared));
+    }
+    private void loadArtwork(int owner,long token,boolean shared,String binding,String id){
+        try{
+            if(!artworkAllowed(owner,token,shared,binding,id))return;
+            android.graphics.Bitmap bitmap=MetadataEnricher.historyPoster(SmartTubeDisplay.thumbnail(id));
+            if(bitmap==null)return;
+            try{
+                int[] fit=MetadataEnricher.fittedSize(bitmap.getWidth(),bitmap.getHeight(),192);
+                android.graphics.Bitmap small=android.graphics.Bitmap.createScaledBitmap(bitmap,fit[0],fit[1],true);
+                try(ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                    if(small.compress(android.graphics.Bitmap.CompressFormat.JPEG,60,out)&&out.size()<=32768&&artworkAllowed(owner,token,shared,binding,id)){
+                        String encoded=android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP);
+                        if(thumbnails.put(token,id,encoded))runOnUiThread(()->{
+                            try{
+                                if(web==null||isFinishing()||!artworkAllowed(owner,token,shared,binding,id))return;
+                                web.evaluateJavascript("window.buddyHistoryArtwork("+JSONObject.quote(String.valueOf(token))+","+JSONObject.quote(new JSONObject().put(id,encoded).toString())+")",null);
+                            }catch(Exception ignored){}
+                        });
+                    }
+                }finally{if(small!=bitmap)small.recycle();}
+            }finally{bitmap.recycle();}
+        }catch(Exception ignored){}
+    }
+    private void displayReply(int owner,String id,JSONObject names,JSONObject images){
+        runOnUiThread(()->{
+            if(!active||owner!=generation||web==null||isFinishing())return;
+            if(images.length()>0&&!ProviderConsent.enabled(SecureSettings.open(this),"smarttube_id_thumbnail",false))return;
+            web.evaluateJavascript("window.buddyHistoryDisplay("+JSONObject.quote(id)+","+JSONObject.quote(names.toString())+","+JSONObject.quote(images.toString())+")",null);
+        });
     }
     static Map<String,String> validateQuery(JSONObject json)throws Exception{
         if(json.length()<1||json.length()>KEYS.size())throw new IllegalArgumentException("Invalid query");

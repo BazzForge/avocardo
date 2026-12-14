@@ -1,7 +1,7 @@
 /* Optional, local Lovelace card for the History overview API. */
 // Modified 2026-12-14: private standalone History panels.
-const frontendVersion="0.4.5";
-const panelModes=[["overview","Full overview"],["totals","Total playback"],["trend","Viewing over time"],["habits","Viewing habits"],["provider","Apps used"],["device","Devices used"],["type","Content types"],["genre","All genres"],["recent","Recent activity"],["heatmap","Viewing heatmap"],["ranked","Viewing statistics"],["comparison","Period comparison"],["insights","Viewing insights"],["music","Music statistics"],["film_genres","Film genres"],["tv_genres","TV show genres"]];
+const frontendVersion="0.5.5";
+const panelModes=[["overview","Full overview"],["totals","Total playback"],["trend","Viewing over time"],["habits","Viewing habits"],["provider","Apps used"],["device","Devices used"],["type","Content types"],["genre","All genres"],["recent","Recent activity"],["heatmap","Viewing heatmap"],["ranked","Viewing statistics"],["comparison","Period comparison"],["insights","Viewing insights"],["music","Listening statistics"],["film_genres","Film genres"],["tv_genres","TV show genres"]];
 // Share only in-flight requests within the same authenticated HA connection.
 // Never retain household history after a request completes; Refresh stays fresh.
 const pendingOverview=new WeakMap();
@@ -45,9 +45,28 @@ const themeHex=v=>typeof v==="string"&&/^#[0-9a-fA-F]{6}$/.test(v);
 const themeValues=id=>Object.fromEntries(historyThemeFields.map(([key],i)=>[key,(historyThemes[id]||historyThemes.avocado)[i+1]]));
 const normalizeTheme=raw=>({id:raw?.id==="custom"?"custom":Object.hasOwn(historyThemes,raw?.id)?raw.id:"avocado",custom:Object.fromEntries(historyThemeFields.map(([key],i)=>[key,themeHex(raw?.custom?.[key])?raw.custom[key]:historyThemes.avocado[i+1]]))});
 function themeInk(hex){const rgb=hex.slice(1).match(/../g).map(v=>parseInt(v,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2]>.179?"#101418":"#ffffff";}
-const typeLabels={film:"Films",episode:"TV shows",video:"Online videos",music:"Music",live_tv:"Live TV",other:"Other"};
+const typeLabels={film:"Films",episode:"TV shows",video:"Online videos",music:"Music",podcast:"Podcasts",audiobook:"Audiobooks",live_tv:"Live TV",other:"Other"};
 const knownGenre=name=>typeof name==="string"&&name.trim()!==""&&!["unknown","unclassified"].includes(name.trim().toLowerCase());
 const validPoster=url=>false&&typeof url==="string"&&url.length<=300&&!url.includes("..")&&(/^https:\/\/image\.tmdb\.org\/t\/p\/(?:w\d+|original)\/[A-Za-z0-9._-]+$/.test(url)||/^https:\/\/static\.tvmaze\.com\/uploads\/images\/[A-Za-z0-9_./-]+\.(?:jpg|jpeg|png)$/.test(url));
+// Local, bounded JPEG payload; no third-party image fetch is needed.
+function localSmartTubeArtwork(activity){
+ const detail=activity?.details;
+ if(activity?.provider!=="SmartTube"||detail?.source!=="Local SmartTube artwork")return "";
+ const value=detail.thumbnail_jpeg;
+ if(typeof value!=="string"||value.length<4||value.length>10924||!value.startsWith("/9j/")||!(/^[A-Za-z0-9+/]+={0,2}$/).test(value))return "";
+ return "data:image/jpeg;base64,"+value;
+}
+function historyArtwork(activity){
+ const local=localSmartTubeArtwork(activity);
+ if(local)return local;
+ const id=activity?.details?.history_video_id;
+ const embedded=activity?.android_display_jpeg;
+ if(activity?.provider==="SmartTube"&&typeof id==="string"&&/^[A-Za-z0-9_-]{11}$/.test(id)&&typeof embedded==="string"&&embedded.length>=4&&embedded.length<=43692&&embedded.startsWith("/9j/")&&/^[A-Za-z0-9+/]+={0,2}$/.test(embedded))return "data:image/jpeg;base64,"+embedded;
+ if(activity?.provider==="SmartTube"&&typeof id==="string"&&/^[A-Za-z0-9_-]{11}$/.test(id)&&activity.display_thumbnail_source==="YouTube"&&activity.display_thumbnail==="https://i.ytimg.com/vi/"+id+"/mqdefault.jpg")return activity.display_thumbnail;
+ const url=activity?.details?.poster_url;
+ return validPoster(url)?url:"";
+}
+
 const minutes = value => new Intl.NumberFormat(undefined, {maximumFractionDigits: 1}).format(Math.max(0, Number(value) || 0) / 60) + " min";
 function element(tag, parent, text) {
   const node = document.createElement(tag);
@@ -554,14 +573,15 @@ class AvocardoHistoryQueryCard extends HTMLElement {
     const reset=element("button",panel,"Reset");reset.type="button";reset.addEventListener("click",()=>{for(const select of Object.values(controls))select.value="";draw();});
     const feed=element("div",log);feed.className="feed";
     const draw=()=>{feed.replaceChildren();const recent=allRecent.filter(r=>Object.entries(controls).every(([k,v])=>!v.value||r[k]===v.value)).slice(0,recentLimit);
+    this.connection?.prepareRecent?.(data,recent);
     toggle.textContent="Filters"+(Object.values(controls).some(v=>v.value)?" •":"")+" ▾";
     if(!recent.length)element("p",feed,"No matching activity").className="empty";
     for(const activity of recent){
-      const event=element("button",feed);event.className="event";event.type="button";event.setAttribute("aria-expanded","false");
+      const event=element("button",feed);event.className="event";event.type="button";event.setAttribute("aria-expanded","false");event._avocardoActivity=activity;
       element("span",event,activity.type==="music"?"♫":"▶").className="glyph";
       this.activityThumbnail(event,activity);
       const body=element("div",event);body.className="event-body";
-      element("p",body,activity.title||this.displayLabel("type",activity.type)||"Media activity").className="event-title";
+      element("p",body,activity.display_title||activity.title||this.displayLabel("type",activity.type)||"Media activity").className="event-title";
       const date=new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short",timeZone:data.zone}).format(new Date(activity.last_seen*1000));
       element("p",body,[activity.provider,this.deviceLabel(activity.device),date].filter(Boolean).join(" · ")).className="event-meta";
       element("span",event,this.duration(activity.seconds)+"  ›").className="duration";
@@ -626,10 +646,10 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       note("Distinct recorded titles, not finished programmes. Pause and resume does not count a title twice. Active days include all selected media.");
       if(!counts||incomplete||counts.titles_partial||counts.series_partial)note("≥ means at least this many identified titles. Missing values (—) require retained title or series metadata. Older household reports and pending sync can limit coverage; recent-session averages use the retained recent entries only.");
     }else if(key==="music"){
-      if(key==="music"){const seconds=Number(data.breakdowns?.type?.music)||0;stat("Listening time",this.duration(seconds));}
+      for(const [kind,label] of [["music","Music"],["podcast","Podcasts"],["audiobook","Audiobooks"]])stat(label,this.duration(Number(data.breakdowns?.type?.[kind])||0));
       const rows=data.insights?.ranked;
       if(!Array.isArray(rows)){empty("Full-period title rankings require the upgraded History integration.");return;}
-      const filtered=rows.filter(x=>key==="music"?x.type==="music":["film","episode","video","live_tv"].includes(x.type)).slice(0,10);
+      const filtered=rows.filter(x=>key==="music"?["music","podcast","audiobook"].includes(x.type):["film","episode","video","live_tv"].includes(x.type)).slice(0,10);
       if(!filtered.length){empty(data.insights?.title_history_enabled===false?"Title history is disabled.":"No recorded titles for this range.");return;}
       filtered.forEach((item,i)=>{const row=element("div",section);row.className="insight-ranked";element("span",row,String(i+1));element("span",row,item.title);element("strong",row,this.duration(item.seconds));});
       note("Ranked by retained playback duration, not completion count.");
@@ -776,7 +796,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       const info=layoutLibrary.find(([key])=>key===id);if(!info)return;
       preview.replaceChildren();element("h3",preview,info[1]);
       const descriptions={totals:"Total recorded playback time and summary statistics for the selected period.",trend:"Playback time across calendar days or grouped date ranges.",habits:"Average recorded video viewing by hour of day, with the busiest hour highlighted.",provider:"Playback duration grouped by app, with a share chart and ranked bars.",device:"Compare recorded playback across your connected devices.",type:"Compare films, TV shows, music, live TV and online videos.",genre:"Rank classified genres across recorded media. Genre labels can overlap.",recent:"Browse recent playback sessions and expand available media details.",film_genres:"Playback breakdown by classified film genre.",tv_genres:"Playback breakdown by classified TV show genre."};
-      Object.assign(descriptions,{heatmap:"Recorded video playback by weekday and hour.",ranked:"Distinct films, TV episodes and online videos played, identified series, average session and active days. Counts may be minimums on older household reports.",comparison:"Compare with the preceding equal-length date range.",insights:"Average playback, busiest recorded date and peak viewing hour.",music:"Listening time and retained music rankings."});element("p",preview,descriptions[id]).className="library-description";
+      Object.assign(descriptions,{heatmap:"Recorded video playback by weekday and hour.",ranked:"Distinct films, TV episodes and online videos played, identified series, average session and active days. Counts may be minimums on older household reports.",comparison:"Compare with the preceding equal-length date range.",insights:"Average playback, busiest recorded date and peak viewing hour.",music:"Recorded listening time by music, podcasts and audiobooks, with available title rankings."});element("p",preview,descriptions[id]).className="library-description";
       const sample=element("div",preview);sample.className="library-sample";sample.setAttribute("aria-label","Illustrative preview, not actual viewing data");
       const colors=["#a4d86b","#63b9a0","#83a9e3","#e3b477"];
       if(id==="totals"){
@@ -878,12 +898,29 @@ class AvocardoHistoryQueryCard extends HTMLElement {
     this.cardNote(card,"Films, TV shows, online video and live TV · Music excluded");
   }
 
+  refreshAndroidDisplay(){
+    // Update only visible activity rows; preserve focus, scroll and filters.
+    for(const event of this.result?.querySelectorAll(".event")||[]){
+      const activity=event._avocardoActivity;if(!activity)continue;
+      const title=event.querySelector(".event-title");
+      if(title&&activity.display_title)title.textContent=activity.display_title;
+      if(activity.android_display_jpeg&&!event.querySelector(".event-thumbnail"))this.activityThumbnail(event,activity);
+      const detail=event.nextElementSibling;
+      if(detail?.classList.contains("event-detail")&&!detail.hidden){
+        const heading=detail.querySelector("h3");if(heading&&activity.display_title)heading.textContent=activity.display_title;
+        if(activity.android_display_jpeg&&!detail.querySelector(".detail-art")){
+          const date=new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short",timeZone:this.latestData.zone}).format(new Date(activity.last_seen*1000));
+          this.activityDetails(detail,activity,date);
+        }
+      }
+    }
+  }
   activityThumbnail(event,activity) {
-    const url=activity.details?.poster_url;
-    if(!activity.title||!validPoster(url))return;
+    const url=historyArtwork(activity);
+    if(!activity.title||!url)return;
     const img=document.createElement("img");
     img.className="event-thumbnail";img.hidden=true;img.alt="";
-    img.loading="lazy";img.decoding="async";img.referrerPolicy="no-referrer";
+    img.loading=activity.android_display_jpeg?"eager":"lazy";img.decoding="async";img.referrerPolicy="no-referrer";
     img.addEventListener("load",()=>{
       if(img.parentNode===event&&img.naturalWidth>0&&img.naturalHeight>0){
         img.hidden=false;event.classList.add("has-thumbnail");
@@ -900,8 +937,8 @@ class AvocardoHistoryQueryCard extends HTMLElement {
     panel.replaceChildren();
     panel.classList.remove("has-art");
     const detail=activity.details||{};
-    const url=typeof detail.poster_url==="string"?detail.poster_url:"";
-    if(validPoster(url)){
+    const url=historyArtwork(activity);
+    if(url){
       const art=element("div",panel);art.className="detail-art";art.hidden=true;
       const img=document.createElement("img");img.alt="Recorded artwork";img.referrerPolicy="no-referrer";img.decoding="async";
       img.addEventListener("load",()=>{if(art.parentNode===panel&&img.naturalWidth>0&&img.naturalHeight>0){art.hidden=false;panel.classList.add("has-art");}},{once:true});
@@ -909,13 +946,15 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       art.append(img);img.src=url;
     }
     const copy=element("div",panel);copy.className="detail-copy";
-    element("h3",copy,activity.title||this.displayLabel("type",activity.type)||"Media activity");
+    element("h3",copy,activity.display_title||activity.title||this.displayLabel("type",activity.type)||"Media activity");
     element("p",copy,[this.displayLabel("type",activity.type),detail.release_date,detail.rating?String(detail.rating)+"/10":""].filter(Boolean).join(" · ")).className="muted";
     element("p",copy,[activity.provider,this.deviceLabel(activity.device),date,this.duration(activity.seconds)].filter(Boolean).join(" · ")).className="muted";
     if(Array.isArray(detail.genres)&&detail.genres.length)element("p",copy,detail.genres.join(" · "));
     element("p",copy,detail.synopsis||"Synopsis was not retained for this activity.");
     if(detail.director)element("p",copy,"Director: "+detail.director);
     if(detail.cast)element("p",copy,"Cast: "+detail.cast);
+    if(activity.android_display_jpeg)element("p",copy,"Thumbnail: YouTube (live display)").className="muted";
+    if(activity.display_title_source==="YouTube Data API")element("p",copy,"Title: YouTube Data API (live lookup)").className="muted";
     if(detail.source==="TMDB")element("p",copy,"This product uses the TMDB API but is not endorsed or certified by TMDB.").className="muted";
     if(detail.source==="TVmaze")element("p",copy,"Metadata: TVmaze · CC BY-SA").className="muted";
     const link="";

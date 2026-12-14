@@ -1,0 +1,57 @@
+const fs=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/strict");
+const path="app/src/main/assets/history-dashboard/";
+const context=vm.createContext({HTMLElement:class{},customElements:{get(){},define(){}},window:{customCards:[]}});
+vm.runInContext(fs.readFileSync(path+"history-card.js","utf8"),context);
+vm.runInContext(`
+const activity={provider:"SmartTube",title:"OK — Creator",details:{history_video_id:"AbCdEf123_-"},android_display_jpeg:"/9j/AA=="};
+check(historyArtwork(activity),"data:image/jpeg;base64,/9j/AA==");
+check(historyArtwork({...activity,android_display_jpeg:"https://example.com/image"}),"");
+check(historyArtwork({...activity,details:{history_video_id:"bad"}}),"");
+check(historyArtwork({...activity,provider:"Plex"}),"");
+const title={textContent:"OK"}, event={_avocardoActivity:activity,querySelector(q){return q===".event-title"?title:null;}};
+let thumbnails=0;
+const fake={result:{querySelectorAll(){return [event]}},activityThumbnail(){thumbnails++;}};
+activity.display_title="Recovered title";
+AvocardoHistoryQueryCard.prototype.refreshAndroidDisplay.call(fake);
+check(title.textContent,"Recovered title");check(thumbnails,1);
+`,Object.assign(context,{check:assert.equal}));
+assert.match(fs.readFileSync(path+"adapter.js","utf8"),/window\.buddyHistoryDisplay/);
+assert.match(fs.readFileSync(path+"index.html","utf8"),/img-src data:; connect-src 'none'/);
+
+assert.match(fs.readFileSync(path+"history-card.js","utf8"),/this\.connection\?\.prepareRecent\?\.\(data,recent\)/);
+(async()=>{
+  let bridge,request,visibleRequest,redraws=0,token=0;
+  const card={setConfig(){},set hass(value){bridge=value;},style:{getPropertyValue(){return "";}},
+    refreshAndroidDisplay(){redraws++;}};
+  const els={notice:{},dashboard:{append(){}}};
+  const window={};
+  const adapter=vm.createContext({
+    window,document:{createElement(){return card;},getElementById(key){return els[key];},body:{style:{}}},
+    MutationObserver:class{observe(){}},setTimeout(){return 1;},clearTimeout(){},
+    BuddyHistory:{
+      request(body){request=JSON.parse(body);},
+      visible(report,ids){visibleRequest={report,ids:JSON.parse(ids)};return JSON.stringify({token:String(++token),images:{"AbCdEf123_-":"/9j/AA=="}});}
+    }
+  });
+  vm.runInContext(fs.readFileSync(path+"adapter.js","utf8"),adapter);
+  const p=bridge.callWS({type:"avocardo_history/overview",query:{period:"month"}});
+  const rowA={title:"Recovered title",provider:"SmartTube",details:{history_video_id:"AbCdEf123_-"}};
+  const rowB={title:"Other",provider:"SmartTube",details:{history_video_id:"ZyXwVu987_-"}};
+  window.buddyHistoryReply(request.id,true,JSON.stringify({recent:[rowA,rowB]}));
+  const report=await p;
+  bridge.prepareRecent(report,report.recent);
+  assert.equal(report.recent[0].android_display_jpeg,"/9j/AA==","cached image available synchronously before render");
+  assert.deepEqual(visibleRequest.ids,["AbCdEf123_-","ZyXwVu987_-"]);
+  bridge.prepareRecent(report,[report.recent[1]]);
+  assert.equal(report.recent[0].android_display_jpeg,undefined,"evicted row drops embedded JPEG");
+  assert.deepEqual(visibleRequest.ids,["ZyXwVu987_-"]);
+  window.buddyHistoryArtwork("1",JSON.stringify({"AbCdEf123_-":"/9j/AA==","ZyXwVu987_-":"/9j/AA=="}));
+  assert.equal(report.recent[1].android_display_jpeg,undefined,"late obsolete callback ignored");
+  window.buddyHistoryArtwork("2",JSON.stringify({"AbCdEf123_-":"/9j/AA==","ZyXwVu987_-":"/9j/AA=="}));
+  assert.equal(report.recent[0].android_display_jpeg,undefined,"never attach images outside visible list");
+  assert.equal(report.recent[1].android_display_jpeg,"/9j/AA==");
+  assert.equal(redraws,1);
+  bridge.prepareRecent(report,[]);
+  assert.equal(report.recent[1].android_display_jpeg,undefined);
+  assert.deepEqual(visibleRequest.ids,[]);
+})().catch(error=>{console.error(error);process.exitCode=1;});

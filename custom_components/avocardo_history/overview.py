@@ -13,7 +13,7 @@ FIELDS = ("provider", "device", "type", "genre")
 PERIODS = ("today", "yesterday", "week", "month", "year", "all", "custom")
 MAX_ROWS = 250_000
 MAX_LABELS = 100
-RESUME_SECONDS = 900
+RESUME_SECONDS = 3600
 RECENT_LIMIT = 100
 TOKEN = re.compile(r"^[a-f0-9]{64}$")
 
@@ -74,6 +74,15 @@ def overview(history, params, now=None, journal_device=None):
     total = 0.0
     video_total = 0.0
     video_hours = [0.0] * 24
+    heatmap = [[0.0] * 24 for _ in range(7)]
+    ranked = defaultdict(float)
+    title_names = {}
+    distinct = {kind: set() for kind in ('film', 'episode', 'video')}
+    unidentified = False
+    series = set()
+    missing_series = False
+    video_sessions = 0
+    coverage_days = set()
     video_kinds = ("film","episode","video","live_tv")
     coverage = None
     journal = None
@@ -117,6 +126,20 @@ def overview(history, params, now=None, journal_device=None):
                 previous.pop(dev, None)
                 continue
             total += seconds
+            coverage_days.add(day)
+            if history.titles and title and kind in ('film','episode','video','music','podcast','audiobook','live_tv'):
+                key = (kind, media_key)
+                ranked[key] += seconds
+                title_names[key] = title
+            if kind in distinct and seconds > 0:
+                if history.titles and title and title.strip():
+                    distinct[kind].add(media_key)
+                else:
+                    unidentified = True
+                # The historical store contains only an opaque media key and display title.
+                # Do not guess a series from a display title or split on punctuation.
+                if kind == 'episode':
+                    missing_series = True
             if kind in video_kinds:
                 video_total += seconds
             by_day[day] += seconds
@@ -137,40 +160,45 @@ def overview(history, params, now=None, journal_device=None):
             start = seen - seconds
             identity = (app, kind, media_key)
             if (prior is not None and prior["_identity"] == identity
-                    and (prior["_session"] == session or 0 <= start - prior["last_seen"] <= RESUME_SECONDS)):
+                    and (prior["_session"] == session or
+                         (prior["_day"] == day and 0 <= start - prior["last_seen"] <= RESUME_SECONDS))):
                 prior["seconds"] += seconds
                 prior["last_seen"] = max(prior["last_seen"], seen)
                 prior["_session"] = session
+                prior["_day"] = day
                 if prior in recent:
                     recent.remove(prior)
                 recent.append(prior)
                 if len(recent) > RECENT_LIMIT:
                     recent.pop(0)
             else:
+                if kind in video_kinds and seconds > 0:
+                    video_sessions += 1
                 item = {"provider": app, "device": canonical, "type": kind, "title": title,
                         "seconds": seconds, "last_seen": seen, "_key": media_key,
-                        "_identity": identity, "_session": session}
+                        "_identity": identity, "_session": session, "_day": day}
                 previous[dev] = item
                 recent.append(item)
                 if len(recent) > RECENT_LIMIT:
                     recent.pop(0)
         # Never infer historical clock hours from daily totals or last_seen.
         if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='video_hourly'").fetchone():
-            hours = db.execute("""SELECT h.hour,h.app,h.device,h.kind,g.labels,SUM(h.seconds)
+            hours = db.execute("""SELECT h.day,h.hour,h.app,h.device,h.kind,g.labels,SUM(h.seconds)
                 FROM video_hourly h JOIN daily d
                   ON h.day=d.day AND h.device=d.device AND h.app=d.app
                   AND h.media_key=d.media_key AND h.session=d.session AND h.kind=d.kind
                 LEFT JOIN media_genres g ON h.media_key=g.media_key
                 WHERE h.day BETWEEN ? AND ? AND h.zone=?
-                GROUP BY h.hour,h.app,h.device,h.kind,g.labels LIMIT ?""",
+                GROUP BY h.day,h.hour,h.app,h.device,h.kind,g.labels LIMIT ?""",
                 (first.isoformat(),last.isoformat(),str(history.zone),MAX_ROWS+1))
-            for index,(hour,app,dev,kind,raw,seconds) in enumerate(hours):
+            for index,(day,hour,app,dev,kind,raw,seconds) in enumerate(hours):
                 if index == MAX_ROWS:
                     raise ValueError("Range contains too many hourly entries. Select a shorter range.")
                 labels = tuple(json.loads(raw)) if raw else ("Unknown",)
                 dimensions = {"provider": (app,), "device": (aliases.get(dev,dev),), "type": (kind,), "genre": labels}
                 if kind in video_kinds and 0 <= hour < 24 and not any(filters[key] and filters[key] not in dimensions[key] for key in FIELDS):
                     video_hours[hour] += seconds
+                    heatmap[date.fromisoformat(day).weekday()][hour] += seconds
         if history.titles and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='recent_details'").fetchone():
             for key, raw in db.execute("SELECT media_key,details FROM recent_details ORDER BY last_seen DESC LIMIT 20"):
                 try:
@@ -184,6 +212,7 @@ def overview(history, params, now=None, journal_device=None):
         key = item.pop("_key")
         item.pop("_identity", None)
         item.pop("_session", None)
+        item.pop("_day", None)
         if history.titles and item["title"] and key in details:
             item["details"] = details[key]
     daily = {}
@@ -196,6 +225,14 @@ def overview(history, params, now=None, journal_device=None):
             "video_hours": {"seconds": [round(value,3) for value in video_hours],
                             "unknown_seconds": round(max(0.0,video_total-sum(video_hours)),3),
                             "days": len(daily)},
+            "insights": {"viewing_stats": {"films": len(distinct["film"]), "episodes": len(distinct["episode"]),
+                              "videos": len(distinct["video"]), "series": len(series),
+                              "titles_partial": unidentified or not history.titles,
+                              "series_partial": missing_series or not history.titles,
+                              "video_sessions": video_sessions, "video_seconds": round(video_total, 3)},
+                         "heatmap": [[round(v,3) for v in row] for row in heatmap],
+                         "ranked": [{"type": k[0], "title": title_names[k], "seconds": round(v,3)} for k,v in sorted(ranked.items(),key=lambda pair:-pair[1])[:100]],
+                         "title_history_enabled": bool(history.titles), "active_days": len(coverage_days)},
             "breakdowns": {key: dict(sorted(value.items(), key=lambda pair: (-pair[1], pair[0]))[:MAX_LABELS])
                            for key, value in groups.items()},
             "unclassified": {key: round(value, 3) for key, value in unclassified.items()},

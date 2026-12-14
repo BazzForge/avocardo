@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, time, timezone
 from zoneinfo import ZoneInfo
 from contextlib import contextmanager
+import base64
+import binascii
 import hashlib
 import hmac
 import math
@@ -18,9 +20,9 @@ MAX_AGE = 45
 SESSION_RESUME_WINDOW = 900
 RECENT_LIMIT = 15
 APPS = {"plex": "Plex", "smarttube": "SmartTube", "tivimate": "TiviMate",
-        "spotify": "Spotify", "grayjay": "Grayjay", "youtube": "YouTube", "youtube (test)": "YouTube"}
+        "spotify": "Spotify", "grayjay": "Grayjay", "youtube": "YouTube", "youtube (test)": "YouTube", "antennapod": "AntennaPod", "smart audiobook player": "Smart AudioBook Player"}
 TYPES = {"film": "film", "movie": "film", "episode": "episode",
-         "music": "music", "video": "video", "live_tv": "live_tv"}
+         "music": "music", "podcast": "podcast", "audiobook": "audiobook", "video": "video", "live_tv": "live_tv"}
 
 def number(value):
     try:
@@ -58,10 +60,64 @@ DETAIL_LINKS = {
     "TVmaze": re.compile(r"https://www\.tvmaze\.com/(?:episodes|shows)/[0-9]+(?:/[A-Za-z0-9_-]+)?"),
 }
 
+def small_landscape_jpeg(data):
+    """Bound the JPEG frame header; actual decoding is delegated to the browser."""
+    if not isinstance(data, bytes) or not 4 <= len(data) <= 8192 or not data.startswith(b"\xff\xd8\xff") or not data.endswith(b"\xff\xd9"):
+        return False
+    i = 2
+    frame = None
+    while i < len(data)-2:
+        if data[i] != 255:
+            return False
+        while i < len(data) and data[i] == 255:
+            i += 1
+        if i >= len(data):
+            return False
+        marker = data[i]
+        i += 1
+        if marker in (0, 1, 216, 217) or 208 <= marker <= 215 or i+2 > len(data):
+            return False
+        length = int.from_bytes(data[i:i+2], "big")
+        if length < 2 or i+length > len(data)-2:
+            return False
+        if marker in (192, 193, 194):
+            if frame is not None or length < 8 or data[i+2] != 8:
+                return False
+            h = int.from_bytes(data[i+3:i+5], "big")
+            w = int.from_bytes(data[i+5:i+7], "big")
+            if not (1 <= w <= 192 and 1 <= h <= 153 and w >= 1.25*h):
+                return False
+            frame = (w, h)
+        elif marker in (195, 197, 198, 199, 201, 202, 203, 205, 206, 207):
+            return False
+        if marker == 218:
+            return frame is not None and length >= 6 and i+length < len(data)-2
+        i += length
+    return False
+
 def media_details(attrs, current):
     # The details belong to the same credited media identity; never guess from
     # another playback session. No private artwork URLs or credentials retained.
     source = clean(attrs.get("metadata_source"), 40)
+    if current.kind == "video" and current.app == "SmartTube":
+        video_id = smarttube_history_id(attrs)
+        result = {"history_video_id":video_id} if video_id and source == "Android media session" and attrs.get("history_recording_allowed") is True else {}
+        # Accept only a bounded local image explicitly attached to this sample.
+        if (source != "Android media session" or attrs.get("history_recording_allowed") is not True
+                or attrs.get("artwork_source") not in ("Android media session", "Android media notification")):
+            return result
+        value = attrs.get("history_thumbnail_jpeg")
+        if not isinstance(value, str) or not 4 <= len(value) <= 10924:
+            return result
+        try:
+            image = base64.b64decode(value, validate=True)
+        except (ValueError, binascii.Error):
+            return result
+        if not 4 <= len(image) <= 8192 or not image.startswith(b"\xff\xd8\xff") or not image.endswith(b"\xff\xd9"):
+            return result
+        if not small_landscape_jpeg(image):
+            return result
+        return {**result,"source": "Local SmartTube artwork", "thumbnail_jpeg": base64.b64encode(image).decode("ascii")}
     if current.kind not in ("film", "episode") or attrs.get("metadata_status") != "matched" or source not in ("TMDB", "TVmaze", "Plex server"):
         return {}
     result = {"source": source}
@@ -94,6 +150,11 @@ class Sample:
     speed: float
     genres: tuple[str, ...]
 
+def smarttube_history_id(attrs):
+    """Versioned, locally observed identity; older journal records remain valid."""
+    value = attrs.get("history_video_id")
+    return value if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{11}", value) else None
+
 def sample(device, state, attrs, received, secret):
     if state != "playing" or (number(attrs.get("session_count")) or 0) < 1:
         return None
@@ -101,6 +162,8 @@ def sample(device, state, attrs, received, secret):
         return None
     app = APPS.get(clean(attrs.get("app")).lower())
     # New clients explicitly declare their recording preference; legacy clients retain behaviour.
+    if app in ("AntennaPod", "Smart AudioBook Player") and attrs.get("history_recording_allowed") is not True:
+        return None
     if app == "Spotify" and "history_recording_allowed" in attrs and attrs["history_recording_allowed"] is not True:
         return None
     # Older versions could mix externally fetched data with local observations.
@@ -124,12 +187,16 @@ def sample(device, state, attrs, received, secret):
     season, episode = attrs.get("season_number"), attrs.get("episode_number")
     kind = TYPES.get(clean(attrs.get("content_type")).lower(), "other")
     if kind == "other" and app == "Spotify": kind = "music"
+    if kind == "other" and app == "AntennaPod": kind = "podcast"
+    if kind == "other" and app == "Smart AudioBook Player": kind = "audiobook"
     if kind == "other" and app in ("YouTube", "SmartTube", "Grayjay"): kind = "video"
     # An opaque identifier, not a plaintext title, when title retention is off.
-    identity = repr((app, title.casefold(), series.casefold(), artist.casefold(), season, episode))
+    video_id = smarttube_history_id(attrs) if app == "SmartTube" and kind == "video" else None
+    identity = repr((app, "video_id_v1", video_id)) if video_id else repr((app, title.casefold(), series.casefold(), artist.casefold(), season, episode))
     key = hmac.new(secret, identity.encode(), hashlib.sha256).hexdigest()
     display = f"{series} — {title}" if series and series != title else title
-    if artist and app == "Spotify": display = title + " — " + artist
+    if artist and app in ("Spotify", "AntennaPod", "Smart AudioBook Player"): display = title + " — " + artist
+    if video_id and artist and title.casefold() == "ok": display = title + " — " + artist
     labels = genres(attrs.get("genre")) if kind in ("film","episode") else ()
     return Sample(device, ts, app, kind, key, display[:300], pos / 1000, speed, labels)
 

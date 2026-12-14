@@ -21,6 +21,23 @@ import java.util.*;
 public class MediaListener extends NotificationListenerService {
     static volatile String status = "Waiting for notification access";
     static volatile String mqttStatus = "Disabled";
+    // Package names only; never publish or persist unapproved session metadata.
+    private static volatile List<String> genericCandidates=Collections.emptyList();
+    static List<String> discoveredGenericPackages(){return new ArrayList<>(genericCandidates);}
+    private static void discoverGenericSessions(List<MediaController> sessions){
+        Set<String> candidates=new TreeSet<>();
+        for(MediaController c:sessions)try{
+            String name=c.getPackageName();
+            if(!GenericMediaPolicy.validPackage(name)||app(name)!=null)continue;
+            PlaybackState p=c.getPlaybackState();
+            if(p==null)continue;
+            int state=p.getState();
+            MediaMetadata m=c.getMetadata();
+            String title=first(m,MediaMetadata.METADATA_KEY_TITLE,MediaMetadata.METADATA_KEY_DISPLAY_TITLE);
+            if(GenericMediaPolicy.discoverable(name,false,title!=null&&!title.trim().isEmpty(),state==PlaybackState.STATE_PLAYING,state==PlaybackState.STATE_PAUSED,state==PlaybackState.STATE_BUFFERING))candidates.add(name);
+        }catch(RuntimeException ignored){}
+        genericCandidates=Collections.unmodifiableList(new ArrayList<>(candidates));
+    }
     private final Runnable rebind=()->{try{requestRebind(new ComponentName(this,MediaListener.class));}catch(Exception ignored){}};
     static volatile Snapshot latest = new Snapshot(new JSONObject(), new JSONArray(), null);
     // Bound retained diagnostic text, independently of the encrypted viewing journal.
@@ -106,10 +123,13 @@ public class MediaListener extends NotificationListenerService {
     }
     @Override public void onListenerDisconnected() { stop(); status="Notification access disconnected"; super.onListenerDisconnected(); if(SecureSettings.open(this).getBoolean("monitor",true))handler.postDelayed(rebind,5000); }
     @Override public void onDestroy() { handler.removeCallbacksAndMessages(null); stop(); super.onDestroy(); }
-    private void stop() { connected=false; cancelRefresh(); handler.removeCallbacks(rebind); if(sessionEventsRegistered&&sessionManager!=null)try{sessionManager.removeOnActiveSessionsChangedListener(sessionEvents);}catch(Exception ignored){} sessionEventsRegistered=false;sessionManager=null; clearArtworkCache(); if(deviceHistory!=null){deviceHistory.breakCapture();deviceHistory=null;} if(activeListener==this){activeListener=null;listenerReady=false;lastCaptureElapsed=-1;} handler.removeCallbacks(tick); if(mqtt!=null){mqtt.close(); mqtt=null;} if(enricher!=null){enricher.close();enricher=null;} if(youtube!=null){youtube.close();youtube=null;} if(companion!=null){companion.close();companion=null;} plexMusicObserved=false;plexTransitionUntil=0;plexMissingSince=-1;plexThemeWarning=false; latest=new Snapshot(new JSONObject(),new JSONArray(),null); }
+    private void stop() { connected=false; genericCandidates=Collections.emptyList(); cancelRefresh(); handler.removeCallbacks(rebind); if(sessionEventsRegistered&&sessionManager!=null)try{sessionManager.removeOnActiveSessionsChangedListener(sessionEvents);}catch(Exception ignored){} sessionEventsRegistered=false;sessionManager=null; clearArtworkCache(); if(deviceHistory!=null){deviceHistory.breakCapture();deviceHistory=null;} if(activeListener==this){activeListener=null;listenerReady=false;lastCaptureElapsed=-1;} handler.removeCallbacks(tick); if(mqtt!=null){mqtt.close(); mqtt=null;} if(enricher!=null){enricher.close();enricher=null;} if(youtube!=null){youtube.close();youtube=null;} if(companion!=null){companion.close();companion=null;} plexMusicObserved=false;plexTransitionUntil=0;plexMissingSince=-1;plexThemeWarning=false; latest=new Snapshot(new JSONObject(),new JSONArray(),null); }
     static String app(String p) {
+        if(p==null)return null;
         if(p.equals("com.plexapp.android")) return "Plex";
         if("com.futo.platformplayer".equals(p)||"com.futo.platformplayer.d".equals(p)||"com.futo.platformplayer.playstore".equals(p))return "Grayjay";
+        if("de.danoeh.antennapod".equals(p))return "AntennaPod";
+        if("ak.alizandro.smartaudiobookplayer".equals(p))return "Smart AudioBook Player";
         if(p.equals("com.spotify.music")||p.equals("com.spotify.tv.android")) return "Spotify";
         if(p.equals("org.smarttube.stable") || p.equals("org.smarttube.beta") || p.equals("com.liskovsoft.smarttubetv") || p.equals("com.liskovsoft.smarttubetv.beta") || p.equals("com.liskovsoft.smartyoutubetv2")) return "SmartTube";
         if(p.equals("ar.tvplayer.tv") || p.equals("ar.tvplayer.mobile")) return "TiviMate";
@@ -118,14 +138,17 @@ public class MediaListener extends NotificationListenerService {
     }
     static boolean appEnabled(String a,SharedPreferences prefs){
         if("Plex".equals(a))return prefs.getBoolean("monitor_plex",true);
-        if("Spotify".equals(a))return prefs.getBoolean("monitor_spotify",false);
+        if("AntennaPod".equals(a))return ProviderConsent.enabled(prefs,"monitor_antennapod",false);
+        if("Smart AudioBook Player".equals(a))return ProviderConsent.enabled(prefs,"monitor_audiobook",false);
+        if("Spotify".equals(a))return ProviderConsent.enabled(prefs,"monitor_spotify",false);
         if("Grayjay".equals(a))return prefs.getBoolean("monitor_grayjay",false);
         if("SmartTube".equals(a))return prefs.getBoolean("monitor_smarttube",true);
         if("TiviMate".equals(a))return prefs.getBoolean("monitor_tivimate",true);
         if("YouTube (test)".equals(a))return prefs.getBoolean("youtube",false);
         return false;
     }
-    private boolean allowed(String p, SharedPreferences prefs){return appEnabled(app(p),prefs);}
+    private boolean allowed(String p, SharedPreferences prefs){String known=app(p);return known!=null?appEnabled(known,prefs):GenericMediaPolicy.enabled(prefs,p)&&genericCandidates.contains(p);}
+    private static String providerName(String p){String known=app(p);return known==null?p:known;}
     private static void put(JSONObject o,String k,Object v) { try { o.put(k,v==null?JSONObject.NULL:v); } catch(JSONException ignored){} }
     private static final java.util.regex.Pattern URI_OR_CREDENTIAL=java.util.regex.Pattern.compile("https?://|content://|file://|rtsp://|x-plex-token|bearer\\s",java.util.regex.Pattern.CASE_INSENSITIVE);
     private static final java.util.regex.Pattern SECRET_KEY=java.util.regex.Pattern.compile("token|password|secret|credential|cookie|authorization|api.?key|url|uri",java.util.regex.Pattern.CASE_INSENSITIVE|java.util.regex.Pattern.DOTALL);
@@ -188,6 +211,31 @@ public class MediaListener extends NotificationListenerService {
         return next;
     }
     private static Bitmap bitmap(MediaMetadata m){ if(m!=null)for(String k:new String[]{MediaMetadata.METADATA_KEY_DISPLAY_ICON,MediaMetadata.METADATA_KEY_ART,MediaMetadata.METADATA_KEY_ALBUM_ART})try{Bitmap b=m.getBitmap(k);if(b!=null)return b;}catch(Exception ignored){}return null; }
+    // Local SmartTube notification artwork only, tied to the same session and title.
+    // Do not fetch remote URLs, inspect unrelated notifications or substitute app icons.
+    private Bitmap smartTubeNotificationArt(MediaController controller,MediaMetadata metadata){
+        try{
+            String title=first(metadata,MediaMetadata.METADATA_KEY_TITLE,MediaMetadata.METADATA_KEY_DISPLAY_TITLE);
+            if(title==null||title.isEmpty())return null;
+            android.service.notification.StatusBarNotification[] notices=getActiveNotifications();
+            if(notices==null||notices.length>64)return null;
+            Bitmap found=null;
+            for(android.service.notification.StatusBarNotification notice:notices){
+                if(notice==null||!controller.getPackageName().equals(notice.getPackageName()))continue;
+                android.app.Notification n=notice.getNotification();
+                if(n==null||n.extras==null||!controller.getSessionToken().equals(n.extras.get(android.app.Notification.EXTRA_MEDIA_SESSION)))continue;
+                CharSequence text=n.extras.getCharSequence(android.app.Notification.EXTRA_TITLE);
+                if(text==null||!title.equals(text.toString().trim()))continue;
+                Object raw=n.extras.get(android.app.Notification.EXTRA_LARGE_ICON);
+                if(!(raw instanceof Bitmap))continue;
+                Bitmap b=(Bitmap)raw;
+                if(b.isRecycled()||b.getWidth()<96||b.getHeight()<54||b.getWidth()<1.25*b.getHeight())continue;
+                if(found!=null&&found!=b)return null;
+                found=b;
+            }
+            return found;
+        }catch(Exception ignored){return null;}
+    }
     // Inspect only current Plex notifications; never retain or export a session token.
     // An active native session always wins. A notification alone is not playback evidence.
     private MediaController notificationPlexController(PlexNoticeCheck check){
@@ -229,9 +277,10 @@ public class MediaListener extends NotificationListenerService {
         SharedPreferences prefs=SecureSettings.open(this);
         boolean enabled=prefs.getBoolean("monitor",true);
         if(mqtt==null||!mqtt.identity().equals(MqttBridge.deviceId(prefs))){if(mqtt!=null)mqtt.close();mqtt=new MqttBridge(this);}
-        if(!enabled){ if(companion!=null)companion.observe(false,SystemClock.elapsedRealtime());plexMusicObserved=false;plexTransitionUntil=0;plexMissingSince=-1;plexThemeWarning=false; nextCaptureDelay=MonitoringPolicy.captureDelay(true,false,0,false,sessionEventsRegistered); clearArtworkCache(); if(deviceHistory!=null)deviceHistory.breakCapture(); status="Monitoring paused"; latest=new Snapshot(new JSONObject(),new JSONArray(),null); if(mqtt!=null)mqtt.offer(latest,false);return; }
+        if(!enabled){ genericCandidates=Collections.emptyList(); if(companion!=null)companion.observe(false,SystemClock.elapsedRealtime());plexMusicObserved=false;plexTransitionUntil=0;plexMissingSince=-1;plexThemeWarning=false; nextCaptureDelay=MonitoringPolicy.captureDelay(true,false,0,false,sessionEventsRegistered); clearArtworkCache(); if(deviceHistory!=null)deviceHistory.breakCapture(); status="Monitoring paused"; latest=new Snapshot(new JSONObject(),new JSONArray(),null); if(mqtt!=null)mqtt.offer(latest,false);return; }
         MediaSessionManager manager=(MediaSessionManager)getSystemService(MEDIA_SESSION_SERVICE);
         List<MediaController> sessions=new ArrayList<>(manager.getActiveSessions(new ComponentName(this,MediaListener.class)));
+        discoverGenericSessions(sessions);
         int observedSessionCount=sessions.size();
         int observedPlexSessions=0;
         for(MediaController controller:sessions)if("Plex".equals(app(controller.getPackageName())))observedPlexSessions++;
@@ -244,14 +293,14 @@ public class MediaListener extends NotificationListenerService {
         }
         sessions.removeIf(c->!allowed(c.getPackageName(),prefs)); sessions.sort((a,b)->Integer.compare(priority(b),priority(a)));
         JSONArray raw=new JSONArray();
-        JSONObject current=new JSONObject(); byte[] art=null; String plexId=null;
+        JSONObject current=new JSONObject(); byte[] art=null; String plexId=null; String smartTubeArtUri="";
         put(current,"schema_version",2); put(current,"app_version",BuildConfig.VERSION_NAME); put(current,"app_version_code",BuildConfig.VERSION_CODE); put(current,"device_model",android.os.Build.MODEL); put(current,"state","idle"); put(current,"session_count",sessions.size()); put(current,"android_session_count",observedSessionCount); put(current,"android_plex_session_count",observedPlexSessions); put(current,"plex_monitor_enabled",prefs.getBoolean("monitor_plex",true));
         if(noticeCheck!=null)put(current,"plex_notification_check",noticeCheck.result());
         put(current,"plex_notification_recovery",recoveredPlex?"fresh_controller":"not_available");
         
         for(int i=0;i<sessions.size();i++){
             MediaController c=sessions.get(i); MediaMetadata m=c.getMetadata(); PlaybackState p=c.getPlaybackState();
-            JSONObject d=new JSONObject(); put(d,"package",c.getPackageName()); put(d,"app",app(c.getPackageName()));
+            JSONObject d=new JSONObject(); put(d,"package",c.getPackageName()); put(d,"app",providerName(c.getPackageName()));
             JSONObject metadata=new JSONObject(); if(m!=null)for(String k:m.keySet())try{
                 if(redactKey(k)){put(metadata,k,"[redacted]");continue;}
                 Bitmap b=null; try{b=m.getBitmap(k);}catch(Exception ignored){}
@@ -266,10 +315,13 @@ public class MediaListener extends NotificationListenerService {
             raw.put(d);
             if(i!=0)continue;
             if(recoveredPlex&&"Plex".equals(app(c.getPackageName())))put(current,"playback_evidence","plex_notification_session");
-            put(current,"app",app(c.getPackageName())); put(current,"package",c.getPackageName());
+            put(current,"app",providerName(c.getPackageName())); put(current,"package",c.getPackageName());
+            if(app(c.getPackageName())==null){put(current,"generic_media_provider",true);put(current,"content_type",GenericMediaPolicy.classify(prefs,c.getPackageName(),first(m,MediaMetadata.METADATA_KEY_GENRE)));put(current,"metadata_source","Android media session");}
             put(current,"title",first(m,MediaMetadata.METADATA_KEY_TITLE,MediaMetadata.METADATA_KEY_DISPLAY_TITLE));
             put(current,"subtitle",first(m,MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)); put(current,"description",first(m,MediaMetadata.METADATA_KEY_DISPLAY_DESCRIPTION));
             if("Spotify".equals(current.optString("app")))put(current,"content_type","music");
+            if("AntennaPod".equals(current.optString("app"))) {put(current,"content_type","podcast");put(current,"metadata_source","Android media session");}
+            if("Smart AudioBook Player".equals(current.optString("app"))) {put(current,"content_type","audiobook");put(current,"metadata_source","Android media session");}
             if("Grayjay".equals(current.optString("app"))){put(current,"content_type","video");put(current,"metadata_source","Android media session");put(current,"channel_name",first(m,MediaMetadata.METADATA_KEY_ARTIST));}
             put(current,"artist",first(m,MediaMetadata.METADATA_KEY_ARTIST));put(current,"album",first(m,MediaMetadata.METADATA_KEY_ALBUM));put(current,"genre",first(m,MediaMetadata.METADATA_KEY_GENRE));
             Long duration=m!=null&&m.containsKey(MediaMetadata.METADATA_KEY_DURATION)&&m.getLong(MediaMetadata.METADATA_KEY_DURATION)>0?m.getLong(MediaMetadata.METADATA_KEY_DURATION):null;
@@ -277,14 +329,20 @@ public class MediaListener extends NotificationListenerService {
             if("Plex".equals(current.optString("app"))){
                 plexId=MetadataEnricher.plexId(m==null?null:m.getString(MediaMetadata.METADATA_KEY_MEDIA_ID));
                 MetadataEnricher.normalizePlex(current,plexId);
-            }else if(YoutubeMetadata.supported(current.optString("app")))YoutubeMetadata.normalize(current,c,m,p);
+            }else if(YoutubeMetadata.supported(current.optString("app"))){YoutubeMetadata.normalize(current,c,m,p);smartTubeArtUri=YoutubeMetadata.sessionArtworkUri(current,m);}
             if(p!=null){long pos=p.getPosition();if(pos>=0&&p.getState()==PlaybackState.STATE_PLAYING&&p.getLastPositionUpdateTime()>0)pos+=(long)(Math.max(0,SystemClock.elapsedRealtime()-p.getLastPositionUpdateTime())*(double)p.getPlaybackSpeed());
                 if(pos>=0&&duration!=null)pos=Math.min(pos,duration);put(current,"position_ms",pos<0?null:pos);put(current,"remaining_ms",pos>=0&&duration!=null?Math.max(0,duration-pos):null);put(current,"buffered_position_ms",p.getBufferedPosition()>=0?p.getBufferedPosition():null);put(current,"state",state(p.getState()));put(current,"speed",p.getPlaybackSpeed());put(current,"supported_actions",p.getActions());put(current,"progress_pct",pos>=0&&duration!=null?Math.round(1000.0*pos/duration)/10.0:null);}
-            art=sessionArtwork(bitmap(m));put(current,"artwork_available",art!=null);if(art!=null)put(current,"artwork_source","Android media session");
+            Bitmap sessionBitmap=bitmap(m);
+            boolean notificationArt=false;
+            if(sessionBitmap==null&&"SmartTube".equals(current.optString("app"))){
+                sessionBitmap=smartTubeNotificationArt(c,m);notificationArt=sessionBitmap!=null;
+            }
+            art=sessionArtwork(sessionBitmap);put(current,"artwork_available",art!=null);
+            if(art!=null)put(current,"artwork_source",notificationArt?"Android media notification":"Android media session");
         }
         if(sessions.isEmpty()){clearArtworkCache();put(current,"artwork_available",false);}
         if(enricher!=null&&"Plex".equals(current.optString("app"))) art=enricher.enrich(current,art,plexId);
-        if(youtube!=null&&YoutubeMetadata.supported(current.optString("app")))art=youtube.artwork(current,art,prefs);
+        if(youtube!=null){if(YoutubeMetadata.supported(current.optString("app")))art=youtube.artwork(current,art,prefs,smartTubeArtUri);else youtube.resetSessionArtwork();}
         put(current,"artwork_available",art!=null);
         TivimateReader.appendObservation(current,this,prefs);
         if("TiviMate".equals(current.optString("app"))&&"vod".equals(current.optString("tivimate_mode"))&&current.has("tivimate_vod_progress_status")){

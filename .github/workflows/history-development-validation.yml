@@ -1,0 +1,58 @@
+name: AvoCARDo development validation
+on:
+  push:
+    branches:
+      - dev/v0.5.0-history-parity
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: History regression tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Check both History renderers
+        run: |
+          node --check custom_components/avocardo_history/history-card.js
+          node --check app/src/main/assets/history-dashboard/history-card.js
+          node tests/history-row-layout.test.cjs
+      - name: Check Now Playing renderer and media parity
+        run: |
+          node --check home-assistant-card/viewmetry-card.js
+          node tests/now-playing-media.test.cjs
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Pin supported Android toolchain
+        run: |
+          test -x "$JAVA_HOME_17_X64/bin/java"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          curl --fail --location --retry 3 --proto '=https' https://services.gradle.org/distributions/gradle-8.9-bin.zip -o "$RUNNER_TEMP/gradle-8.9-bin.zip"
+          echo "d725d707bfabd4dfdc958c624003b3c80accc03f7037b5122c4b1d0ef15cecab  $RUNNER_TEMP/gradle-8.9-bin.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/gradle-8.9-bin.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.9/bin" >> "$GITHUB_PATH"
+      - name: Verify build environment
+        run: |
+          java -version
+          gradle --version
+          test -d "$ANDROID_HOME/platforms/android-35"
+      - name: Android tests and unsigned release build
+        run: gradle --no-daemon --stacktrace testReleaseUnitTest assembleRelease
+      - name: Verify APK exists
+        run: |
+          test -s app/build/outputs/apk/release/app-release-unsigned.apk
+          sha256sum app/build/outputs/apk/release/app-release-unsigned.apk

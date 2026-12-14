@@ -36,6 +36,75 @@ class Overview(unittest.TestCase):
                     ('2026-01-01','Plex','sensor.tv','film','a','expired',90,0,'s3');
             """)
 
+    def test_smarttube_video_identity_preserves_legacy_and_separates_same_titles(self):
+        import sys
+        root = Path(__file__).resolve().parents[1] / "custom_components/avocardo_history"
+        spec = importlib.util.spec_from_file_location("avocardo_video_identity_test", root / "history.py")
+        core = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = core
+        spec.loader.exec_module(core)
+        now = datetime.now(timezone.utc).timestamp()
+        attrs = dict(schema_version=2, session_count=1, app="SmartTube", title="OK",
+                     artist="Creator", content_type="video", captured_at_ms=now*1000,
+                     position_ms=1000, speed=1, metadata_source="Android media session")
+        secret = b"test-secret"
+        def sample(**extra):
+            return core.sample("sensor.tv","playing",dict(attrs,**extra),now,secret)
+        legacy = sample()
+        first = sample(history_video_id="AbCdEf123_-")
+        second = sample(history_video_id="ZyXwVu987_-")
+        self.assertNotEqual(first.key,second.key)
+        self.assertNotEqual(first.key,legacy.key)
+        self.assertEqual(first.key,sample(history_video_id="AbCdEf123_-",title="A better title").key)
+        self.assertEqual(sample(history_video_id="invalid").key,legacy.key)
+        self.assertEqual(first.title,"OK — Creator")
+        self.assertEqual(legacy.title,"OK")
+        store = core.History(Path(self.tmp.name)/"video-id.sqlite","Europe/London",30,True)
+        store.initialize()
+        for offset,video_id,pos in [(0,"AbCdEf123_-",0),(10,"AbCdEf123_-",10000),
+                                    (20,"ZyXwVu987_-",0),(30,"ZyXwVu987_-",10000)]:
+            point=dict(attrs, history_video_id=video_id,captured_at_ms=(now-30+offset)*1000,position_ms=pos)
+            store.observe("sensor.tv","playing",point,now-30+offset)
+        result=module.overview(store,{"period":"all"})
+        self.assertEqual(result["seconds"],20)
+        self.assertEqual(result["insights"]["viewing_stats"]["videos"],2)
+        self.assertEqual(len(result["recent"]),2)
+
+    def test_full_range_viewing_stats_and_consent(self):
+        self.history.titles = True
+        with sqlite3.connect(self.path) as db:
+            db.executemany("INSERT INTO daily VALUES (?,?,?,?,?,?,?,?,?)", [
+                ("2026-04-01","Plex","sensor.tv","film","a","private title",100,600,"s4"),
+                ("2026-04-01","Plex","sensor.tv","episode","e1","Show — One",60,700,"s5"),
+                ("2026-04-01","Plex","sensor.tv","episode","e2","Show — Two",60,800,"s6"),
+                ("2026-04-01","SmartTube","sensor.phone","video","v1","Video",30,900,"s7")])
+        result = module.overview(self.history, {"period":"week"}, self.now)
+        stats = result["insights"]["viewing_stats"]
+        self.assertEqual((stats["films"],stats["episodes"],stats["videos"]),(1,2,1))
+        self.assertEqual(stats["video_seconds"],430)
+        self.assertEqual(stats["video_sessions"],4)
+        self.assertTrue(stats["series_partial"])
+        self.assertFalse(stats["titles_partial"])
+        self.assertEqual(result["seconds"],460)
+        self.assertEqual(module.overview(self.history, {"period":"week","type":"film"}, self.now)["insights"]["viewing_stats"]["episodes"],0)
+        self.history.titles = False
+        hidden = module.overview(self.history, {"period":"week"}, self.now)["insights"]["viewing_stats"]
+        self.assertEqual(hidden["films"],0)
+        self.assertTrue(hidden["titles_partial"])
+        self.assertEqual(hidden["video_seconds"],430)
+
+    def test_audio_types_separate_from_video_hours(self):
+        self.history.titles = True
+        with sqlite3.connect(self.path) as db:
+            db.executemany("INSERT INTO daily VALUES (?,?,?,?,?,?,?,?,?)", [
+                ("2026-04-01","AntennaPod","sensor.phone","podcast","p","Episode",60,500,"s4"),
+                ("2026-04-01","Smart AudioBook Player","sensor.phone","audiobook","b1","Book",120,700,"s5")])
+        result = module.overview(self.history, {"period":"week"}, self.now)
+        self.assertEqual(result["breakdowns"]["type"]["podcast"],60)
+        self.assertEqual(result["breakdowns"]["type"]["audiobook"],120)
+        self.assertEqual(result["insights"]["viewing_stats"]["video_seconds"],180)
+        self.assertEqual(result["video_hours"]["unknown_seconds"],180)
+
     def test_hourly_history_legacy_and_filters(self):
         result = module.overview(self.history, {"period":"week"}, self.now)
         self.assertEqual(result["video_hours"]["unknown_seconds"],180)
@@ -363,14 +432,16 @@ class Overview(unittest.TestCase):
         self.assertEqual(len(result["recent"]),2)
         self.assertAlmostEqual(result["recent"][0]["seconds"],250,places=3)
         self.assertEqual(result["recent"][1]["details"]["synopsis"],"Story Earlier film")
-        # Discontinuities and intervening content cannot be merged.
+        # Consecutive same-media display sessions may regroup after interruption;
+        # intervening content still splits the activity. Ledger receipts stay separate.
         upload(27,260000,"Long film",999000)
         upload(28,280000,"Long film",1009000)
         upload(29,290000,"Different film",0)
         upload(30,300000,"Long film",1019000)
         result=module.overview(store,{"period":"all"},instant,device)
         self.assertAlmostEqual(result["seconds"],300,places=3)
-        self.assertEqual(len(result["recent"]),6)
+        self.assertEqual(len(result["recent"]),4)
+        self.assertAlmostEqual(sum(item["seconds"] for item in result["recent"]),300,places=3)
         with store.connect() as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM journal_receipts").fetchone()[0],30)
             self.assertAlmostEqual(db.execute("SELECT SUM(seconds) FROM daily").fetchone()[0],300,places=3)

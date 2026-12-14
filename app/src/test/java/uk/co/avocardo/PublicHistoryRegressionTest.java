@@ -5,11 +5,22 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 
 public class PublicHistoryRegressionTest {
+ @Test public void nowPlayingUsesReadableMediaCategories() {
+  assertEquals("Film",MainActivity.nowPlayingCategory("film"));
+  assertEquals("TV episode",MainActivity.nowPlayingCategory("episode"));
+  assertEquals("Live TV",MainActivity.nowPlayingCategory("live_tv"));
+  assertEquals("Music",MainActivity.nowPlayingCategory("music"));
+  assertEquals("Podcast",MainActivity.nowPlayingCategory("podcast"));
+  assertEquals("Audiobook",MainActivity.nowPlayingCategory("audiobook"));
+  assertEquals("",MainActivity.nowPlayingCategory("other"));
+ }
+
  @Test public void resumeWindowIncludesTwoMinutesAndExactBoundary() {
   assertTrue(HistoryReport.resumeGap(0));
   assertTrue(HistoryReport.resumeGap(120000));
   assertTrue(HistoryReport.resumeGap(900000));
-  assertFalse(HistoryReport.resumeGap(900001));
+  assertTrue(HistoryReport.resumeGap(3600000));
+  assertFalse(HistoryReport.resumeGap(3600001));
   assertFalse(HistoryReport.resumeGap(-1));
  }
  @Test public void heatmapSplitsMidnightAndConservesTime() {
@@ -113,6 +124,43 @@ public class PublicHistoryRegressionTest {
   org.json.JSONObject s=report.json().getJSONObject("insights").getJSONObject("viewing_stats");
   assertEquals(0,s.getInt("episodes"));assertEquals(0,s.getInt("series"));
   assertTrue(s.getBoolean("titles_partial"));assertTrue(s.getBoolean("series_partial"));
+ }
+ @Test public void dedicatedAudioPlayersAreNotVideo() {
+  assertEquals("podcast",PlaybackAccounting.kind("AntennaPod",""));
+  assertEquals("audiobook",PlaybackAccounting.kind("Smart AudioBook Player",""));
+  assertFalse(HistoryReport.videoKind("podcast"));
+  assertFalse(HistoryReport.videoKind("audiobook"));
+  assertEquals("Episode — Host",PlaybackAccounting.title("AntennaPod","Episode","","Host"));
+ }
+ @Test public void audioHistoryRequiresBothDeviceLocalAcknowledgements() throws Exception {
+  org.junit.Assume.assumeFalse(ProviderConsent.legacyProfile());
+  java.util.Map<String,Object> values=new java.util.HashMap<>();
+  android.content.SharedPreferences prefs=(android.content.SharedPreferences)java.lang.reflect.Proxy.newProxyInstance(
+    android.content.SharedPreferences.class.getClassLoader(),
+    new Class<?>[]{android.content.SharedPreferences.class},
+    (proxy,method,args)->{
+      if("getBoolean".equals(method.getName())||"getInt".equals(method.getName()))
+        return values.getOrDefault((String)args[0],args[1]);
+      throw new UnsupportedOperationException(method.getName());
+    });
+  for(String[] source:new String[][]{
+    {"Spotify","monitor_spotify","spotify_history_enabled"},
+    {"AntennaPod","monitor_antennapod","antennapod_history_enabled"},
+    {"Smart AudioBook Player","monitor_audiobook","audiobook_history_enabled"}
+  }){
+    values.clear();
+    org.json.JSONObject state=new org.json.JSONObject().put("app",source[0]);
+    values.put(source[1],true);values.put(source[2],true);
+    assertFalse(ProviderConsent.enabled(prefs,source[1],false));
+    assertFalse(ProviderConsent.historyAllowed(prefs,state));
+    values.put(ProviderConsent.revisionKey(source[1]),ProviderConsent.revision());
+    assertTrue(ProviderConsent.enabled(prefs,source[1],false));
+    assertFalse(ProviderConsent.historyAllowed(prefs,state));
+    values.put(ProviderConsent.revisionKey(source[2]),ProviderConsent.revision());
+    assertTrue(ProviderConsent.historyAllowed(prefs,state));
+    values.put(source[1],false);
+    assertFalse(ProviderConsent.historyAllowed(prefs,state));
+  }
  }
  @Test public void creditsWallTimeNotMediaTime() {
   assertEquals(10000L,PlaybackAccounting.creditedMillis(10000,20000,2));

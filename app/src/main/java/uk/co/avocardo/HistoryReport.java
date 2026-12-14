@@ -31,7 +31,7 @@ final class HistoryReport {
     private final TreeSet<String> distinctSeries=new TreeSet<>();
     private long videoMillis,videoSessions;
     private boolean missingTitles,missingSeries;
-    static boolean resumeGap(long gap){return gap>=0&&gap<=900000L;}
+    static boolean resumeGap(long gap){return gap>=0&&gap<=3600000L;}
     static boolean videoKind(String kind){return "film".equals(kind)||"episode".equals(kind)||"video".equals(kind)||"live_tv".equals(kind);}
     static void addVideoHours(long[] buckets,long from,long until,ZoneId zone){
         addVideoHours(buckets,null,from,until,zone);
@@ -128,10 +128,11 @@ final class HistoryReport {
         String title=PlaybackAccounting.title(provider,point.optString("title"),point.optString("series_name"),point.optString("artist"));
         // Derive full-period rankings from the credited intervals, not the bounded recent list.
         // Honour the caller's title-retention policy (including pending household records).
-        if(titles&&!title.trim().isEmpty()&&(videoKind(type)||"music".equals(type))){
+        if(titles&&!title.trim().isEmpty()&&(videoKind(type)||"music".equals(type)||"podcast".equals(type)||"audiobook".equals(type))){
             rankedTitles.computeIfAbsent(type,k->new TreeMap<>()).merge(title,duration,Long::sum);
         }
-        String identity=new JSONArray(java.util.Arrays.asList(provider,point.optString("title"),point.optString("series_name"),point.optString("artist"),point.opt("season_number"),point.opt("episode_number"))).toString();
+        String videoId=point.optString("history_video_id","");
+        String identity="SmartTube".equals(provider)&&videoId.matches("[A-Za-z0-9_-]{11}")?new JSONArray(java.util.Arrays.asList(provider,"video_id_v1",videoId)).toString():new JSONArray(java.util.Arrays.asList(provider,point.optString("title"),point.optString("series_name"),point.optString("artist"),point.opt("season_number"),point.opt("episode_number"))).toString();
         if("film".equals(type)||"episode".equals(type)||"video".equals(type)){
             String raw=point.optString("title","").trim();
             if(titles&&!raw.isEmpty()){
@@ -146,7 +147,7 @@ final class HistoryReport {
         JSONObject last=lastByDevice.get(device);
         long gap=last==null?-1:startMs-last.optLong("last_seen_ms");
         if(last!=null&&identity.equals(identityByDevice.get(device))&&type.equals(last.optString("type"))&&provider.equals(last.optString("provider"))
-            &&resumeGap(gap)){
+            &&resumeGap(gap)&& (gap==0 || java.time.Instant.ofEpochMilli(startMs).atZone(zone).toLocalDate().equals(java.time.Instant.ofEpochMilli(last.optLong("last_seen_ms")-1).atZone(zone).toLocalDate()))){
             last.put("seconds",last.getDouble("seconds")+duration/1000.0)
                 .put("last_seen",endMs/1000.0).put("last_seen_ms",endMs);
         }else{
@@ -155,6 +156,8 @@ final class HistoryReport {
             last=new JSONObject().put("title",titles?title:JSONObject.NULL).put("provider",provider).put("device",device)
                 .put("type",type).put("seconds",duration/1000.0).put("last_seen",endMs/1000.0)
                 .put("last_seen_ms",endMs);
+            if(titles&&"SmartTube".equals(provider)&&videoId.matches("[A-Za-z0-9_-]{11}"))
+                last.put("details",new JSONObject().put("history_video_id",videoId));
             lastByDevice.put(device,last);
             recent.add(last);
         }

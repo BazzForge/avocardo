@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Enable local playback history",
-        "description": "Choose devices explicitly. Only fresh, advancing Android media sessions are counted. No existing playback is backfilled. Titles are off by default; enabling them makes recent titles visible to Home Assistant users. Offline journal enrollment permanently selects journal-only accounting for that device until an explicit migration. Only approve devices you control. Unchecking dashboard installation removes only an unchanged dashboard created by this integration, never recorded history. Edited dashboards are retained.",
+        "description": "Choose devices explicitly. Only fresh, advancing Android media sessions are counted. No existing playback is backfilled. Titles are off by default; enabling them makes recent titles visible to Home Assistant users. Offline journal enrollment permanently selects journal-only accounting for that device until an explicit migration. Only approve devices you control. Unchecking dashboard installation removes only an unchanged dashboard created by this integration, never recorded history. Edited dashboards are retained. Optional title recovery sends exact video IDs to Google with your API key. Returned titles are cached briefly in memory for display only, not stored in playback history. Optional thumbnail display sends the viewing browser IP and exact video ID to YouTube; browser caches may retain images. No external image bytes are added to the playback database. Enable only if authorised.",
         "data": {
           "devices": "Devices to include",
           "retention_days": "Retention in days",
@@ -12,7 +12,10 @@
           "offline_devices": "Offline devices (one MQTT device ID=sensor.entity_id per line; blank disables approval)",
           "install_dashboard": "Install AvoCARDo History dashboard",
           "dashboard_sidebar": "Show dashboard in sidebar",
-          "device_aliases": "Combine device history (one source sensor=display sensor per line)"
+          "device_aliases": "Combine device history (one source sensor=display sensor per line)",
+          "youtube_title_recovery": "Recover missing SmartTube titles via YouTube Data API (optional)",
+          "youtube_title_api_key": "YouTube Data API key",
+          "youtube_history_thumbnails": "Show YouTube thumbnails in SmartTube History (optional)"
         }
       }
     },
@@ -29,7 +32,7 @@
     "step": {
       "init": {
         "title": "History settings",
-        "description": "Removing a device stops future recording; earlier records expire normally. Disabling titles clears stored titles. Retention applies to local history, not any independently recorded Home Assistant sensor data. Offline journal enrollment permanently selects journal-only accounting for that device until an explicit migration. Only approve devices you control. Unchecking dashboard installation removes only an unchanged dashboard created by this integration, never recorded history. Edited dashboards are retained.",
+        "description": "Removing a device stops future recording; earlier records expire normally. Disabling titles clears stored titles. Retention applies to local history, not any independently recorded Home Assistant sensor data. Offline journal enrollment permanently selects journal-only accounting for that device until an explicit migration. Only approve devices you control. Unchecking dashboard installation removes only an unchanged dashboard created by this integration, never recorded history. Edited dashboards are retained. Optional title recovery sends exact video IDs to Google with your API key. Returned titles are cached briefly in memory for display only, not stored in playback history. Optional thumbnail display sends the viewing browser IP and exact video ID to YouTube; browser caches may retain images. No external image bytes are added to the playback database. Enable only if authorised.",
         "data": {
           "devices": "Devices to include",
           "retention_days": "Retention in days",
@@ -37,7 +40,10 @@
           "offline_devices": "Offline devices (one MQTT device ID=sensor.entity_id per line; blank disables approval)",
           "install_dashboard": "Install AvoCARDo History dashboard",
           "dashboard_sidebar": "Show dashboard in sidebar",
-          "device_aliases": "Combine device history (one source sensor=display sensor per line)"
+          "device_aliases": "Combine device history (one source sensor=display sensor per line)",
+          "youtube_title_recovery": "Recover missing SmartTube titles via YouTube Data API (optional)",
+          "youtube_title_api_key": "YouTube Data API key",
+          "youtube_history_thumbnails": "Show YouTube thumbnails in SmartTube History (optional)"
         }
       }
     },

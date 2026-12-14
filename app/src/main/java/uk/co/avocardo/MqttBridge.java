@@ -153,7 +153,10 @@ final class MqttBridge {
                         byte[] data=message.getPayload();
                         if(message.isRetained()||data.length>1048576||result.isDone())return;
                         JSONObject body=new JSONObject(new String(data,StandardCharsets.UTF_8));
-                        if(!"household".equals(body.optString("scope"))||body.optJSONObject("daily")==null
+                        if(query.size()==1&&query.containsKey("display_ids")){
+                            if(!"video_display".equals(body.optString("scope"))||body.optJSONObject("titles")==null)
+                                throw new java.io.IOException("Invalid display response");
+                        }else if(!"household".equals(body.optString("scope"))||body.optJSONObject("daily")==null
                             ||body.optJSONObject("breakdowns")==null||body.optJSONArray("recent")==null)
                             throw new java.io.IOException("Invalid household response");
                         result.complete(body);
@@ -186,6 +189,35 @@ final class MqttBridge {
                 if(!closed.get()&&active==this&&prefs.getBoolean(HistoryCache.AUTO,true)){HistoryCache.save(appContext,route,report,ticket);lastHistoryAck=ack;}
             }catch(Exception ignored){}finally{historyDownload.set(false);}
         });}catch(RejectedExecutionException ignored){historyDownload.set(false);}
+    }
+    // Retention is separate from live artwork and is off until acknowledged locally.
+    private byte[] historyArtSource;
+    private String historyArtEncoded="",lastHistoryThumbnail="";
+    private String smartTubeHistoryThumbnail(MediaListener.Snapshot s){
+        String source=s.state.optString("artwork_source");
+        if(!"SmartTube".equals(s.state.optString("app"))||!"playing".equals(s.state.optString("state"))||
+           !s.state.optBoolean("history_recording_allowed",false)||
+           !ProviderConsent.enabled(prefs,"smarttube_history_artwork",false)||
+           !("Android media session".equals(source)||"Android media notification".equals(source))||s.artwork==null){
+            historyArtSource=null;historyArtEncoded="";return "";
+        }
+        if(Arrays.equals(historyArtSource,s.artwork))return historyArtEncoded;
+        historyArtSource=s.artwork;historyArtEncoded="";
+        android.graphics.Bitmap bitmap=null,scaled=null;
+        try{
+            bitmap=android.graphics.BitmapFactory.decodeByteArray(s.artwork,0,s.artwork.length);
+            if(bitmap==null||bitmap.getWidth()<1.25*bitmap.getHeight())return "";
+            double ratio=Math.min(1,192.0/bitmap.getWidth());
+            scaled=android.graphics.Bitmap.createScaledBitmap(bitmap,Math.max(1,(int)(bitmap.getWidth()*ratio)),Math.max(1,(int)(bitmap.getHeight()*ratio)),true);
+            for(int quality:new int[]{70,55,40}){
+                java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+                if(scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG,quality,out)&&out.size()<=8192){
+                    historyArtEncoded=android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP);break;
+                }
+            }
+        }catch(Exception ignored){}
+        finally{if(scaled!=null&&scaled!=bitmap)scaled.recycle();if(bitmap!=null)bitmap.recycle();}
+        return historyArtEncoded;
     }
     private void send(String topic,String content,boolean retain)throws Exception{send(topic,content.getBytes(StandardCharsets.UTF_8),retain);}
     private void send(String topic,byte[] bytes,boolean retain)throws Exception{client.publish(topic,bytes,1,retain);}
@@ -319,14 +351,17 @@ final class MqttBridge {
             if(!publishingAllowed(config)){disconnect(true);return;}
             if(s==null||!MonitoringPolicy.freshCapture(s.state.has("captured_at_ms"),s.capturedElapsed,now)){awaitFreshCapture(now);return;}
             waitingForCapture.set(false);lastCaptureRefresh=-1;
-            if(encodedSnapshot!=s){
-                JSONObject state=new JSONObject(s.state.toString());state.remove("captured_at_ms");encodedState=state.toString();
+            String thumbnail=smartTubeHistoryThumbnail(s);
+            JSONObject outbound=new JSONObject(s.state.toString());if(!thumbnail.isEmpty())outbound.put("history_thumbnail_jpeg",thumbnail);
+            if(encodedSnapshot!=s||!thumbnail.equals(lastHistoryThumbnail)){
+                lastHistoryThumbnail=thumbnail;
+                JSONObject state=new JSONObject(outbound.toString());state.remove("captured_at_ms");encodedState=state.toString();
                 for(String k:new String[]{"position_ms","remaining_ms","buffered_position_ms","progress_pct","tivimate_programme_position_ms","tivimate_programme_remaining_ms","tivimate_programme_progress_pct"})state.remove(k);
                 encodedSemantic=state.toString();encodedSnapshot=s;
             }
             String canonical=encodedState,signature=encodedSemantic;
             if(fresh||!signature.equals(lastSemantic)||(!canonical.equals(lastState)&&now-lastPublish>=10000)||MonitoringPolicy.heartbeatDue(now,lastPublish)){
-                send(base+"/state",s.state.toString(),true);lastState=canonical;lastSemantic=signature;lastPublish=now;lastSentWall=System.currentTimeMillis();
+                send(base+"/state",outbound.toString(),true);lastState=canonical;lastSemantic=signature;lastPublish=now;lastSentWall=System.currentTimeMillis();
             }
             if(!artworkSent||!Arrays.equals(lastArtwork,s.artwork)){send(base+"/artwork",s.artwork==null?MediaListener.placeholder():s.artwork,true);lastArtwork=s.artwork;artworkSent=true;}
             if(fresh)send(base+"/availability","online",true);

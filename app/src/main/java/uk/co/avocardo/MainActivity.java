@@ -196,11 +196,11 @@ public class MainActivity extends Activity {
     private void updateDashboard(){
         updateNowPlayingVisibility();
         if(sourceHealth==null)return;
-        String[] names={"Plex","Spotify","SmartTube","TiviMate","YouTube","Grayjay"};
-        String[] keys={"monitor_plex","monitor_spotify","monitor_smarttube","monitor_tivimate","youtube","monitor_grayjay"};
+        String[] names={"Plex","Spotify","SmartTube","TiviMate","YouTube","Grayjay","AntennaPod","Smart AudioBook Player"};
+        String[] keys={"monitor_plex","monitor_spotify","monitor_smarttube","monitor_tivimate","youtube","monitor_grayjay","monitor_antennapod","monitor_audiobook"};
         int enabledCount=0;
         java.util.ArrayList<String> selected=new java.util.ArrayList<>();
-        for(int i=0;i<keys.length;i++)if(prefs.getBoolean(keys[i],i==0||i==2||i==3)){enabledCount++;selected.add(names[i]);}
+        for(int i=0;i<keys.length;i++)if(MediaListener.appEnabled("youtube".equals(keys[i])?"YouTube (test)":names[i],prefs)){enabledCount++;selected.add(names[i]);}
         JSONObject live=MediaListener.latest.state;
         sourceHealth.setText(getString(R.string.source_overview,enabledCount,keys.length,
             selected.isEmpty()?getString(R.string.no_sources_enabled):android.text.TextUtils.join(" · ",selected),
@@ -248,6 +248,10 @@ public class MainActivity extends Activity {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private boolean showRaw=false;
     private byte[] priorArt;
+    private final java.util.concurrent.ExecutorService videoDisplayWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private String videoDisplayId="",videoDisplayRoute="",videoDisplayTitle="";
+    private long videoDisplayExpires=0;
+    private boolean videoDisplayPending;
     private int GREEN,WHITE,MUTED;
     @Override protected void attachBaseContext(Context base){super.attachBaseContext(Appearance.context(base));}
     private int dp(float n){return (int)(getResources().getDisplayMetrics().density*n+0.5f);}
@@ -447,7 +451,7 @@ public class MainActivity extends Activity {
         sourceRow.addView(playerSource,new LinearLayout.LayoutParams(0,-2,1));
         playerState=label("",13,MUTED);sourceRow.addView(playerState,new LinearLayout.LayoutParams(-2,-2));
         LinearLayout mediaRow=new LinearLayout(this);mediaRow.setGravity(Gravity.CENTER_VERTICAL);mediaRow.setPadding(0,dp(6),0,dp(6));playingCard.addView(mediaRow);
-        image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setContentDescription("Current media artwork");
+        priorArt=null;image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setContentDescription("Current media artwork");
         int artSize=dp(tvLayout?156:88);
         LinearLayout.LayoutParams artworkParams=new LinearLayout.LayoutParams(artSize,artSize);artworkParams.rightMargin=dp(12);
         mediaRow.addView(image,artworkParams);image.setVisibility(View.GONE);
@@ -536,8 +540,8 @@ public class MainActivity extends Activity {
         finishPage("Offline recording");
         root.addView(label("MONITORED APPLICATIONS",15,GREEN));
         button(root,"I want everything",()->{
-            String[] optional={"metadata_enabled","tvmaze_enabled","plex_enabled","monitor_spotify","spotify_history_enabled","tivimate_public_catalogue_enabled","tivimate_reader_enabled"};
-            StringBuilder notice=new StringBuilder("Enable all available monitoring and optional provider features on this device? Missing credentials and Android permissions still require setup. YouTube external enrichment remains unavailable. Existing history settings, MQTT connection and offline recording are not changed.\n\n");
+            String[] optional={"metadata_enabled","tvmaze_enabled","plex_enabled","monitor_spotify","spotify_history_enabled","monitor_antennapod","monitor_audiobook","tivimate_public_catalogue_enabled","tivimate_reader_enabled"};
+            StringBuilder notice=new StringBuilder("Enable all available monitoring and optional provider features on this device? Missing credentials and Android permissions still require setup. YouTube external enrichment remains unavailable. Spotify listening history is included. Podcast and audiobook listening history must be enabled separately. MQTT connection and offline recording are not changed.\n\n");
             for(String key:optional)notice.append(ProviderConsent.disclosure(key)).append("\n\n");
             android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("I want everything")
                 .setMessage(notice.toString()).setNegativeButton("Cancel",null)
@@ -719,11 +723,22 @@ public class MainActivity extends Activity {
         LinearLayout spotifyPanel=appPanel(root,"Spotify","monitor_spotify",false,Color.rgb(30,215,96));
         if(!ProviderConsent.legacyProfile())toggle(spotifyPanel,"Record Spotify listening history","spotify_history_enabled",false);
         spotifyPanel.addView(label("Uses Android media sessions for track, artist, album, available artwork and playback timings. No Spotify account login or API key required. Enable monitoring to share this metadata with your configured MQTT broker.",13,MUTED));
+        LinearLayout podcasts=appPanel(root,"AntennaPod","monitor_antennapod",false,Color.rgb(99,185,160));
+        podcasts.addView(label("Optional podcast monitoring. Uses only Android session metadata and available artwork. Enable history separately to record listening.",13,MUTED));
+        toggle(podcasts,"Record podcast listening history","antennapod_history_enabled",false);
+        LinearLayout books=appPanel(root,"Smart AudioBook Player","monitor_audiobook",false,Color.rgb(207,170,114));
+        books.addView(label("Optional audiobook monitoring. Shows the title, artist, album and timing exposed by the player. No external lookup.",13,MUTED));
+        toggle(books,"Record audiobook listening history","audiobook_history_enabled",false);
         LinearLayout grayjayPanel=appPanel(root,"Grayjay","monitor_grayjay",false,Color.rgb(83,190,227));
         grayjayPanel.addView(label("Reads video title, creator, available artwork and timing from the local Android media session. No Grayjay account, API key or source-plugin access is needed. Enable only if you want this playback shared with your MQTT broker.",13,MUTED));
         LinearLayout ytPanel=appPanel(root,"YouTube","youtube",false,Color.rgb(255,83,83));
         LinearLayout sharedVideo=settingsSection(root,"Shared SmartTube / YouTube settings");
-        sharedVideo.addView(label("Local media sessions remain available for SmartTube and YouTube. External YouTube Data API and direct thumbnail requests are paused in this candidate until the provider terms and downstream data retention checks are complete.",14,WHITE));
+        sharedVideo.addView(label("Local media sessions remain available for SmartTube and YouTube. External YouTube Data API and guessed thumbnail requests remain paused. The separate SmartTube session URL artwork option is off by default.",14,WHITE));
+        toggle(smartPanel,"Use public thumbnail by video ID (no API key)","smarttube_id_thumbnail",false);
+        toggle(smartPanel,"Use SmartTube session thumbnail URL","smarttube_session_thumbnail",false);
+        smartPanel.addView(label("Optional: fetch the matching artwork URL supplied by SmartTube when a local bitmap is missing. Live artwork only; externally fetched images are not saved in History.",13,MUTED));
+        toggle(smartPanel,"Keep local SmartTube thumbnails in History","smarttube_history_artwork",false);
+        smartPanel.addView(label("Optional: keep a small landscape thumbnail from the currently playing local session in Home Assistant history. Older images may be unavailable. External requests remain disabled.",13,MUTED));
         button(smartPanel,"Open shared video privacy settings",()->openSection(sharedVideo));
         button(ytPanel,"Open shared video privacy settings",()->openSection(sharedVideo));
         sharedVideo.addView(label("Titles, channel, timing, video IDs and available artwork reported by Android can be sent to your chosen MQTT broker. No Google sign-in or API request is needed. Your broker, Home Assistant Recorder and backups may retain viewing information.",13,MUTED));
@@ -732,6 +747,52 @@ public class MainActivity extends Activity {
         button(sharedVideo,"YouTube Terms of Service",()->openProvider("https://www.youtube.com/t/terms"));
         button(sharedVideo,"Google Privacy Policy",()->openProvider("https://policies.google.com/privacy"));
         button(sharedVideo,"YouTube API developer policies",()->openProvider("https://developers.google.com/youtube/terms/developer-policies"));
+        LinearLayout discovered=settingsSection(root,"Discover other media apps");
+        discovered.addView(label("Play something in another app, then return here to see compatible Android media sessions. Discovery is local only and does not enable monitoring or History.",13,MUTED));
+        button(discovered,"Manage discovered apps",()->{
+            java.util.Set<String> packages=new java.util.TreeSet<>(MediaListener.discoveredGenericPackages());
+            for(String key:prefs.getAll().keySet()){
+                if(key.startsWith("generic_media_")&&key.endsWith("_monitor")){
+                    String name=key.substring("generic_media_".length(),key.length()-"_monitor".length());
+                    if(GenericMediaPolicy.validPackage(name)&&MediaListener.app(name)==null&&GenericMediaPolicy.enabled(prefs,name))packages.add(name);
+                }
+            }
+            if(packages.isEmpty()){
+                new android.app.AlertDialog.Builder(this).setTitle("Discovered media apps").setMessage("No compatible additional media sessions currently detected. Start playback in another app and try again.").setPositiveButton("Close",null).show();
+                MediaListener.refreshCapture();return;
+            }
+            String[] names=packages.toArray(new String[0]);
+            String[] rows=new String[names.length];
+            for(int i=0;i<names.length;i++)rows[i]=GenericMediaPolicy.displayName(this,names[i])+" ("+names[i]+")"+(GenericMediaPolicy.enabled(prefs,names[i])?" — enabled":" — disabled");
+            new android.app.AlertDialog.Builder(this).setTitle("Manage media apps").setItems(rows,(dialog,index)->{
+                String name=names[index];
+                boolean monitor=GenericMediaPolicy.enabled(prefs,name);
+                boolean history=GenericMediaPolicy.historyEnabled(prefs,name);
+                String[] choices={monitor?"Disable monitoring":"Enable monitoring",history?"Disable History":"Enable History","Media category"};
+                new android.app.AlertDialog.Builder(this).setTitle(GenericMediaPolicy.displayName(this,name)).setItems(choices,(d,which)->{
+                    if(which!=0&&!monitor){Toast.makeText(this,"Enable monitoring first",Toast.LENGTH_SHORT).show();return;}
+                    if(which==2){
+                        String[] labels={"Automatic","Films","TV episodes","Videos","Live TV","Music","Podcasts","Audiobooks","Other"};
+                        int selected=java.util.Arrays.asList(GenericMediaPolicy.CATEGORIES).indexOf(GenericMediaPolicy.category(prefs,name));
+                        new android.app.AlertDialog.Builder(this).setTitle("Media category").setSingleChoiceItems(labels,selected,(categoryDialog,categoryIndex)->{
+                            if(!GenericMediaPolicy.setCategory(prefs,name,GenericMediaPolicy.CATEGORIES[categoryIndex])){credentialSaveFailed();return;}
+                            categoryDialog.dismiss();MediaListener.refreshCapture();
+                        }).setNegativeButton("Cancel",null).show();return;
+                    }
+                    boolean enable=which==0?!monitor:!history;
+                    Runnable save=()->{
+                        boolean ok=which==0?GenericMediaPolicy.setMonitoring(prefs,name,enable):GenericMediaPolicy.setHistory(prefs,name,enable);
+                        if(!ok){credentialSaveFailed();return;}
+                        MediaListener.refreshCapture();
+                        Toast.makeText(this,"Media permissions saved",Toast.LENGTH_SHORT).show();
+                    };
+                    if(!enable){save.run();return;}
+                    new android.app.AlertDialog.Builder(this).setTitle(choices[which]+"?")
+                        .setMessage(which==0?"Allow local Android session metadata and artwork from this app to be sent to your configured MQTT broker and Home Assistant. This does not enable AvoCARDo History.":"Allow recording playback activity from this app locally and synchronising it to Home Assistant. Previously recorded data is not erased by disabling permission.")
+                        .setNegativeButton("Cancel",null).setPositiveButton("Allow",(a,w)->save.run()).show();
+                }).setNegativeButton("Close",null).show();
+            }).setNegativeButton("Close",null).show();
+        });
         finishPage("Media sources");
         LinearLayout mqttPanel=visibleSection(root,null);
         toggle(mqttPanel,"Enable MQTT","mqtt_enabled",false);
@@ -1362,7 +1423,7 @@ public class MainActivity extends Activity {
     private JSONObject readBackup(android.net.Uri uri,char[] secret)throws Exception{
         try(java.io.InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new java.io.IOException("Cannot open backup");return SettingsBackup.decrypt(in,secret);}
     }
-    @Override protected void onDestroy(){invalidateUpdateCheck();if(historyPage!=null)historyPage.close();uiResumed=false;handler.removeCallbacksAndMessages(null);if(pendingBackup!=null){pendingBackup.close();pendingBackup=null;}stopLan();lanWorker.shutdownNow();backupWorker.shutdown();connectionWorker.shutdownNow();apkWorker.shutdownNow();if(tmdbLogo!=null){android.view.ViewParent p=tmdbLogo.getParent();if(p instanceof android.view.ViewGroup)((android.view.ViewGroup)p).removeView(tmdbLogo);tmdbLogo.destroy();tmdbLogo=null;}super.onDestroy();}
+    @Override protected void onDestroy(){videoDisplayWorker.shutdownNow();invalidateUpdateCheck();if(historyPage!=null)historyPage.close();uiResumed=false;handler.removeCallbacksAndMessages(null);if(pendingBackup!=null){pendingBackup.close();pendingBackup=null;}stopLan();lanWorker.shutdownNow();backupWorker.shutdown();connectionWorker.shutdownNow();apkWorker.shutdownNow();if(tmdbLogo!=null){android.view.ViewParent p=tmdbLogo.getParent();if(p instanceof android.view.ViewGroup)((android.view.ViewGroup)p).removeView(tmdbLogo);tmdbLogo.destroy();tmdbLogo=null;}super.onDestroy();}
     private static String get(JSONObject s,String key){return s.isNull(key)?"—":s.optString(key,"—");}
     private static String time(JSONObject s,String key){if(s.isNull(key)||!s.has(key))return "—";long sec=s.optLong(key)/1000;return String.format(java.util.Locale.ROOT,"%02d:%02d:%02d",sec/3600,(sec/60)%60,sec%60);}
     private Button logoRefreshButton;
@@ -1410,6 +1471,14 @@ public class MainActivity extends Activity {
         long seconds=millis/1000;
         return seconds>=3600?String.format(java.util.Locale.ROOT,"%d:%02d:%02d",seconds/3600,(seconds/60)%60,seconds%60):String.format(java.util.Locale.ROOT,"%d:%02d",seconds/60,seconds%60);
     }
+    static String nowPlayingCategory(String type){
+        switch(type){
+            case "film": return "Film"; case "episode": return "TV episode";
+            case "video": return "Video"; case "live_tv": return "Live TV";
+            case "music": return "Music"; case "podcast": return "Podcast";
+            case "audiobook": return "Audiobook"; default: return "";
+        }
+    }
     private static String timingNote(String value){
         if(value.isEmpty())return "";
         String lower=value.toLowerCase(java.util.Locale.ROOT);
@@ -1430,13 +1499,44 @@ public class MainActivity extends Activity {
             default: break;
         }
     }
+    private String smartTubeDisplayTitle(JSONObject state,String original){
+        String id=mediaText(state,"video_id");
+        boolean eligible="SmartTube".equals(mediaText(state,"app"))&&"identified".equals(mediaText(state,"video_id_status"))&&SmartTubeDisplay.validId(id)&&SmartTubeDisplay.needsTitle(original);
+        String route="";
+        if(eligible)try{route=HistoryCache.route(this);}catch(Exception ignored){}
+        if(!eligible||route.isEmpty()){
+            videoDisplayId="";videoDisplayRoute="";videoDisplayTitle="";videoDisplayExpires=0;return original;
+        }
+        if(!id.equals(videoDisplayId)||!route.equals(videoDisplayRoute)){
+            videoDisplayId=id;videoDisplayRoute=route;videoDisplayTitle="";videoDisplayExpires=0;
+        }
+        long nowMs=android.os.SystemClock.elapsedRealtime();
+        if(videoDisplayExpires<=nowMs&&!videoDisplayPending){
+            videoDisplayPending=true;
+            final String binding=route;
+            videoDisplayWorker.execute(()->{
+                String title="";
+                try{if(binding.equals(HistoryCache.route(this)))title=SmartTubeDisplay.resolve(java.util.Collections.singletonList(id)).optString(id,"");}catch(Exception ignored){}
+                final String recovered=title;
+                runOnUiThread(()->{
+                    videoDisplayPending=false;
+                    if(isDestroyed()||!id.equals(videoDisplayId)||!binding.equals(videoDisplayRoute))return;
+                    try{if(!binding.equals(HistoryCache.route(this)))return;}catch(Exception ignored){return;}
+                    videoDisplayTitle=recovered;
+                    videoDisplayExpires=android.os.SystemClock.elapsedRealtime()+(recovered.isEmpty()?30000L:60000L);
+                    if(uiResumed&&"Welcome".equals(currentPage))refreshPlayer(MediaListener.latest);
+                });
+            });
+        }
+        return videoDisplayExpires>nowMs&&!videoDisplayTitle.isEmpty()?videoDisplayTitle:original;
+    }
     private void refreshPlayer(MediaListener.Snapshot snap){
         if(nowPlayingCard.getVisibility()!=View.VISIBLE)return;
         JSONObject s=snap.state;
         String app=mediaText(s,"app"), state=mediaText(s,"state"), type=mediaText(s,"content_type");
         boolean tivi="TiviMate".equals(app), live=tivi&&"live_tv".equals(s.optString("tivimate_mode"))&&!s.isNull("tivimate_last_channel"), vod=tivi&&"vod".equals(s.optString("tivimate_mode"));
         int accent="Grayjay".equals(app)?Color.rgb(83,190,227):"Spotify".equals(app)?Color.rgb(30,215,96):"Plex".equals(app)?Color.rgb(229,160,13):"TiviMate".equals(app)?Color.rgb(55,166,255):("SmartTube".equals(app)||app.startsWith("YouTube"))?Color.rgb(255,83,83):GREEN;
-        String heading=mediaText(s,"title"), subtitle="", note="";
+        String heading=smartTubeDisplayTitle(s,mediaText(s,"title")), subtitle="", note="";
         double shownProgress=s.optDouble("progress_pct",Double.NaN);
         String elapsed=shortTime(s,"position_ms"), remaining=shortTime(s,"remaining_ms");
         String stateLabel=state.isEmpty()?"":state.substring(0,1).toUpperCase(java.util.Locale.ROOT)+state.substring(1).replace('_',' ');
@@ -1449,8 +1549,8 @@ public class MainActivity extends Activity {
             if(!"unknown".equals(state)&&!"idle".equals(state)&&!state.isEmpty())stateLabel=state.substring(0,1).toUpperCase(java.util.Locale.ROOT)+state.substring(1).replace('_',' ');
             note=timingNote(mediaText(s,"tivimate_programme_progress_status"));
             if(note.isEmpty())note="Live TV · last observed information";
-        }else if("Spotify".equals(app)){
-            String artist=mediaText(s,"artist"), album=mediaText(s,"album");
+        }else if("Spotify".equals(app)||"music".equals(type)||"podcast".equals(type)||"audiobook".equals(type)){
+            String artist=distinctMedia(mediaText(s,"artist"),heading,""), album=mediaText(s,"album");
             subtitle=joinMedia(artist,distinctMedia(album,heading,artist),"\n");
         }else if(!app.isEmpty()){
             String series=mediaText(s,"series_name");
@@ -1481,7 +1581,10 @@ public class MainActivity extends Activity {
             if("theme_music_workaround".equals(s.optString("plex_troubleshooting")))
                 note="Possible Plex theme music issue. Turn Theme Music off in Plex, force stop Plex (do not clear data), then reopen and retry. Playback is not verified.";
         }
-        playerSource.setText(app.isEmpty()?"Now playing":app);playerSource.setTextColor(Appearance.readable(this,accent));playerState.setText(stateLabel);playerState.setVisibility(stateLabel.isEmpty()?View.GONE:View.VISIBLE);
+        String displaySource=s.optBoolean("generic_media_provider",false)?GenericMediaPolicy.displayName(this,mediaText(s,"package")):app;
+        if(displaySource.isEmpty())displaySource=app;
+        String categoryLabel=nowPlayingCategory(type);
+        playerSource.setText(displaySource.isEmpty()?"Now playing":joinMedia(displaySource,categoryLabel," · "));playerSource.setTextColor(Appearance.readable(this,accent));playerState.setText(stateLabel);playerState.setVisibility(stateLabel.isEmpty()?View.GONE:View.VISIBLE);
         now.setText(heading);playerSubtitle.setText(subtitle);playerSubtitle.setVisibility(subtitle.isEmpty()?View.GONE:View.VISIBLE);
         progress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
         progress.setVisibility(Double.isFinite(shownProgress)?View.VISIBLE:View.GONE);progress.setProgress(Double.isFinite(shownProgress)?(int)Math.round(Math.max(0,Math.min(100,shownProgress))*10):0);
@@ -1491,12 +1594,13 @@ public class MainActivity extends Activity {
         String metaProvider=mediaText(s,"metadata_source"), artProvider=mediaText(s,"artwork_source");
         boolean tmdb=!app.isEmpty()&&("TMDB".equalsIgnoreCase(metaProvider)||"TMDB".equalsIgnoreCase(artProvider));
         boolean mazeData=!app.isEmpty()&&"TVmaze".equalsIgnoreCase(metaProvider), mazeArt=!app.isEmpty()&&"TVmaze".equalsIgnoreCase(artProvider);
+        youtubeCredit.setText("SmartTube".equals(app)&&!heading.equals(mediaText(s,"title"))&&!videoDisplayTitle.isEmpty()?"Title: YouTube Data API":"YouTube content · local Android media session");
         youtubeCredit.setVisibility(YoutubeMetadata.supported(app)?View.VISIBLE:View.GONE);
         tmdbCredit.setVisibility(tmdb?View.VISIBLE:View.GONE);
         tvmazeCredit.setText(mazeData?"Data: TVmaze · CC BY-SA 4.0 (see About for licence)":"Artwork: TVmaze");
         tvmazeCredit.setVisibility(mazeData||mazeArt?View.VISIBLE:View.GONE);
         tvmazeCredit.setOnClickListener(v->openProvider(tvmazeRecord(mediaText(s,"metadata_url"))));
-        if(!java.util.Arrays.equals(priorArt,snap.artwork)){priorArt=snap.artwork;if(priorArt==null){image.setImageDrawable(null);image.setVisibility(View.GONE);}else{image.setImageBitmap(BitmapFactory.decodeByteArray(priorArt,0,priorArt.length));image.setVisibility(View.VISIBLE);}}
+        if(!java.util.Arrays.equals(priorArt,snap.artwork)||(snap.artwork!=null&&image.getDrawable()==null)){priorArt=snap.artwork;if(priorArt==null){image.setImageDrawable(null);image.setVisibility(View.GONE);}else{image.setImageBitmap(BitmapFactory.decodeByteArray(priorArt,0,priorArt.length));image.setVisibility(View.VISIBLE);}}
     }
     private void refreshDiagnostics(MediaListener.Snapshot snap){
         JSONObject s=snap.state;

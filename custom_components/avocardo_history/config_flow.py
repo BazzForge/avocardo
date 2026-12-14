@@ -65,6 +65,9 @@ def form(hass, defaults):
         vol.Optional("install_dashboard", default=defaults.get("install_dashboard", False)): bool,
         vol.Optional("dashboard_sidebar", default=defaults.get("dashboard_sidebar", True)): bool,
         vol.Optional("device_aliases",default=defaults.get("device_aliases","")): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
+        vol.Optional("youtube_history_thumbnails",default=defaults.get("youtube_history_thumbnails",False)): bool,
+        vol.Optional("youtube_title_recovery",default=defaults.get("youtube_title_recovery",False)): bool,
+        vol.Optional("youtube_title_api_key",default=defaults.get("youtube_title_api_key","")): selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)),
         vol.Optional("offline_devices",default=defaults.get("offline_devices","")): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
     })
 
