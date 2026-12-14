@@ -50,9 +50,11 @@ An Android and Android TV app that helps bridge the gap between media applicatio
 
 Configure AvoCARDo Buddy on your Android phone first, then securely copy your chosen settings to your NVIDIA Shield, Android TV or another compatible device.
 
-| 1. Set up your phone | 2. Display the QR code on your TV | 3. Scan and transfer |
-|---|---|---|
-| Save your MQTT connection, media sources and optional provider credentials on your phone. | Open **Backup and restore → Transfer over home network → Receive settings** on your TV. | On your phone, choose **Scan pairing QR** in the same menu. Scan the TV code, choose the settings to send and approve the transfer on the TV. |
+![Three steps: configure on your phone, scan the TV's pairing QR code, approve transfer on the TV. Encrypted local transfer; no cloud account required.](docs/assets/phone-to-tv-qr.svg)
+
+1. **Configure:** Save your MQTT connection, media sources and optional provider credentials on your phone.
+2. **Scan:** On your TV, open **Backup and restore → Transfer over home network → Receive settings**. On your phone, choose **Scan pairing QR** in the same menu and scan the code displayed on the TV.
+3. **Transfer:** Choose your settings, tap **Send selected**, then review and select **Restore selected** on the TV.
 
 Your chosen settings are transferred directly over your trusted home network using encryption. No cloud account is required, and your TV keeps its own unique device identity. Grant its Android permissions separately, review the settings and enable MQTT when ready.
 

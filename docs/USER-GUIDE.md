@@ -60,6 +60,8 @@ The existing documentation targets Android 8 or newer; the final signed release 
 
 If you are installing Buddy on both your phone and TV, configure the phone first. There is no need to enter long MQTT credentials or API keys twice.
 
+![Three steps: configure on your phone, scan the TV's pairing QR code, approve transfer on the TV. Encrypted local transfer; no cloud account required.](assets/phone-to-tv-qr.svg)
+
 1. Install a compatible version of Buddy on both devices and connect them to the same trusted home network.
 2. Complete setup on your phone, save the MQTT and optional media-provider settings you want to transfer, and test the connection if using MQTT.
 3. Open Buddy on the TV. You can skip the initial setup guide. Navigate to **Backup and restore → Transfer over home network → Receive settings** to display a temporary pairing QR code.
