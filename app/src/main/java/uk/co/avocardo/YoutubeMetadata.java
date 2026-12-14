@@ -78,7 +78,7 @@ final class YoutubeMetadata {
         try{extras(ids,c.getExtras());}catch(Exception ignored){}
         if(p!=null)try{extras(ids,p.getExtras());}catch(Exception ignored){}
         if(ids.size()==1){
-            String id=ids.iterator().next();put(s,"video_id",id);put(s,"video_url","https://www.youtube.com/watch?v="+id);
+            String id=ids.iterator().next();if("SmartTube".equals(str(s,"app")))put(s,"history_video_id",id);put(s,"video_id",id);put(s,"video_url","https://www.youtube.com/watch?v="+id);
             put(s,"video_id_status","identified");
         }else put(s,"video_id_status",ids.isEmpty()?"not_exposed":"conflicting_ids");
     }
