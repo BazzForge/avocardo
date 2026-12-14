@@ -35,6 +35,18 @@ check(posterRatio(settings,demoData("TiviMate")),"1/1");
 check(posterRatio(settings,demoData("Grayjay")),"16/9");
 check(posterRatio(config({poster_ratio:"portrait"}),sample("Spotify","music")),"2/3");
 check(posterFit(config({poster_fit:"cover"}),sample("Spotify","music")),"cover");
+
+const deployed=config({entity:"sensor.private",artwork_entity:"image.private",player:"media_player.private",volume_entity:"media_player.volume",remote_entity:"remote.private",scripts:{find:"script.private"},media_bridge_editor_id:"local-unique",editor_dashboard:"private-dashboard",editor_access:"both",history_path:"/private/history",poster:"right",visible:{artist:false}});
+const design=exportDesign(deployed);
+for(const key of LOCAL_CONFIG_KEYS.filter(k=>k!=="type"))check(Object.hasOwn(design,key),false);
+check(design.poster,"right");
+const imported=importDesign(deployed,{...design,poster:"top",entity:"sensor.other",editor_dashboard:"other",media_bridge_editor_id:"duplicate",history_path:"/other/history",scripts:{find:"script.other"}});
+check(imported.poster,"top");
+for(const key of LOCAL_CONFIG_KEYS)check(JSON.stringify(imported[key]),JSON.stringify(deployed[key]));
+const reset=resetDesign(deployed);
+check(reset.poster,DEFAULT.poster);
+check(reset.visible.artist,DEFAULT.visible.artist);
+for(const key of LOCAL_CONFIG_KEYS)check(JSON.stringify(reset[key]),JSON.stringify(deployed[key]));
 const card = Object.create(MediaBridgeCard.prototype);
 card._c=settings;
 let redraws=0;
