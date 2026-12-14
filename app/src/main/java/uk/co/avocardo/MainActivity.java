@@ -729,7 +729,9 @@ public class MainActivity extends Activity {
         grayjayPanel.addView(label("Reads video title, creator, available artwork and timing from the local Android media session. No Grayjay account, API key or source-plugin access is needed. Enable only if you want this playback shared with your MQTT broker.",13,MUTED));
         LinearLayout ytPanel=appPanel(root,"YouTube","youtube",false,Color.rgb(255,83,83));
         LinearLayout sharedVideo=settingsSection(root,"Shared SmartTube / YouTube settings");
-        sharedVideo.addView(label("Local media sessions remain available for SmartTube and YouTube. External YouTube Data API and direct thumbnail requests are paused in this candidate until the provider terms and downstream data retention checks are complete.",14,WHITE));
+        sharedVideo.addView(label("Local media sessions remain available for SmartTube and YouTube. External YouTube Data API and guessed thumbnail requests remain paused. The separate SmartTube session URL artwork option is off by default.",14,WHITE));
+        toggle(smartPanel,"Use SmartTube session thumbnail URL","smarttube_session_thumbnail",false);
+        smartPanel.addView(label("Optional: fetch the matching artwork URL supplied by SmartTube when a local bitmap is missing. Live artwork only; externally fetched images are not saved in History.",13,MUTED));
         toggle(smartPanel,"Keep local SmartTube thumbnails in History","smarttube_history_artwork",false);
         smartPanel.addView(label("Optional: keep a small landscape thumbnail from the currently playing local session in Home Assistant history. Older images may be unavailable. External requests remain disabled.",13,MUTED));
         button(smartPanel,"Open shared video privacy settings",()->openSection(sharedVideo));
