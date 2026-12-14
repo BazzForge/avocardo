@@ -178,7 +178,7 @@ final class MetadataEnricher {
         return new int[]{Math.max(1,(int)Math.round(width*scale)),Math.max(1,(int)Math.round(height*scale))};
     }
     static android.graphics.Bitmap historyPoster(String url){
-        if(!validHistoryPoster(url)||Thread.currentThread().isInterrupted())return null;
+        if((!validHistoryPoster(url)&&!SmartTubeDisplay.validThumbnail(url))||Thread.currentThread().isInterrupted())return null;
         android.graphics.Bitmap decoded=null;
         try{
             byte[] bytes=request(url,null,null,1024*1024);
