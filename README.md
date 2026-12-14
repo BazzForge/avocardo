@@ -43,7 +43,7 @@ An interactive Home Assistant dashboard that brings together your viewing and li
 
 An Android and Android TV app that helps bridge the gap between media applications and Home Assistant. Some media apps provide limited playback information: Home Assistant may know something is playing without knowing exactly what. Buddy reads available media sessions and, for supported apps, uses additional local detection methods. Optional metadata enrichment can add more information and artwork. It communicates directly with your MQTT broker and can keep local playback history independently of Home Assistant or MQTT.
 
-You may think this whole project looks like it's been created by AI. That's because it has! I have no coding skills, but I've spent considerable time designing, testing and fine-tuning AvoCARDo to suit my own needs. It's a personal project that I've decided to share with the community. **— B**
+You may think this whole project looks like it's been created by AI. That's because it has! I have no coding skills, but this is far from a one-prompt AI project. I've invested a considerable amount of my own time directing the development, designing the interface, testing, troubleshooting and repeatedly refining AvoCARDo to suit my own needs. It's a personal project that I've decided to share with the community. **— B**
 
 If you enjoy AvoCARDo and would like to buy me a coffee, you can support the project through GitHub Sponsors. It's entirely optional — AvoCARDo will remain free and open source.
 
