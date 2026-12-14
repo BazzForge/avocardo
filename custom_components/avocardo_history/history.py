@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, time, timezone
 from zoneinfo import ZoneInfo
 from contextlib import contextmanager
+import base64
+import binascii
 import hashlib
 import hmac
 import math
@@ -62,6 +64,34 @@ def media_details(attrs, current):
     # The details belong to the same credited media identity; never guess from
     # another playback session. No private artwork URLs or credentials retained.
     source = clean(attrs.get("metadata_source"), 40)
+    if current.kind == "video" and current.app == "SmartTube":
+        # Accept only a bounded local image explicitly attached to this sample.
+        if (source != "Android media session" or attrs.get("history_recording_allowed") is not True
+                or attrs.get("artwork_source") not in ("Android media session", "Android media notification")):
+            return {}
+        value = attrs.get("history_thumbnail_jpeg")
+        if not isinstance(value, str) or not 4 <= len(value) <= 10924:
+            return {}
+        try:
+            image = base64.b64decode(value, validate=True)
+        except (ValueError, binascii.Error):
+            return {}
+        if not 4 <= len(image) <= 8192 or not image.startswith(b"\xff\xd8\xff") or not image.endswith(b"\xff\xd9"):
+            return {}
+        # Require a complete, decodable landscape JPEG with bounded dimensions.
+        try:
+            from PIL import Image
+            from io import BytesIO
+            with Image.open(BytesIO(image), formats=("JPEG",)) as decoded:
+                w, h = decoded.size
+                if not (1 <= w <= 192 and 1 <= h <= 153 and w >= 1.25*h):
+                    return {}
+                decoded.verify()
+            with Image.open(BytesIO(image), formats=("JPEG",)) as decoded:
+                decoded.load()
+        except Exception:
+            return {}
+        return {"source": "Local SmartTube artwork", "thumbnail_jpeg": base64.b64encode(image).decode("ascii")}
     if current.kind not in ("film", "episode") or attrs.get("metadata_status") != "matched" or source not in ("TMDB", "TVmaze", "Plex server"):
         return {}
     result = {"source": source}
