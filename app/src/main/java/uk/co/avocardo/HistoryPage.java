@@ -245,7 +245,7 @@ final class HistoryPage {
             return out.length()>0?out.toString():"Device";
         }
         if(!"type".equals(key))return value;
-        switch(value){case "film":return "Films";case "episode":return "TV shows";case "video":return "Online videos";case "music":return "Music";case "live_tv":return "Live TV";default:return value;}
+        switch(value){case "film":return "Films";case "episode":return "TV shows";case "video":return "Online videos";case "music":return "Music";case "podcast":return "Podcasts";case "audiobook":return "Audiobooks";case "live_tv":return "Live TV";default:return value;}
     }
     private boolean known(String name){return name!=null&&!name.trim().isEmpty()&&!"unknown".equalsIgnoreCase(name.trim())&&!"unclassified".equalsIgnoreCase(name.trim());}
     private TextView text(LinearLayout parent,String value,boolean heading){

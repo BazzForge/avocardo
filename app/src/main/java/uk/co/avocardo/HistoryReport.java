@@ -128,7 +128,7 @@ final class HistoryReport {
         String title=PlaybackAccounting.title(provider,point.optString("title"),point.optString("series_name"),point.optString("artist"));
         // Derive full-period rankings from the credited intervals, not the bounded recent list.
         // Honour the caller's title-retention policy (including pending household records).
-        if(titles&&!title.trim().isEmpty()&&(videoKind(type)||"music".equals(type))){
+        if(titles&&!title.trim().isEmpty()&&(videoKind(type)||"music".equals(type)||"podcast".equals(type)||"audiobook".equals(type))){
             rankedTitles.computeIfAbsent(type,k->new TreeMap<>()).merge(title,duration,Long::sum);
         }
         String identity=new JSONArray(java.util.Arrays.asList(provider,point.optString("title"),point.optString("series_name"),point.optString("artist"),point.opt("season_number"),point.opt("episode_number"))).toString();

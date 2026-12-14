@@ -86,7 +86,7 @@ final class JournalCodec {
         try{
             if(s.optInt("schema_version")!=2||s.optInt("session_count",0)<1||!"playing".equals(s.optString("state")))return null;
             String app=s.optString("app"),title=s.optString("title");
-            if(!Arrays.asList("Spotify","Plex","Grayjay","YouTube","YouTube (test)","SmartTube","TiviMate").contains(app)||title.trim().isEmpty()||Arrays.asList("unknown","unavailable","none").contains(title.trim().toLowerCase(Locale.ROOT)))return null;
+            if(!Arrays.asList("Spotify","Plex","Grayjay","YouTube","YouTube (test)","SmartTube","TiviMate","AntennaPod","Smart AudioBook Player").contains(app)||title.trim().isEmpty()||Arrays.asList("unknown","unavailable","none").contains(title.trim().toLowerCase(Locale.ROOT)))return null;
             // Never relabel uncertain or externally enriched video evidence as locally confirmed.
             if("TiviMate".equals(app)&&(Arrays.asList("live_tv","vod").contains(s.optString("tivimate_mode"))||!s.optString("tivimate_vod_progress_status","").isEmpty()))return null;
             if(Arrays.asList("SmartTube","YouTube","YouTube (test)").contains(app)&&(s.optString("metadata_source").toLowerCase(Locale.ROOT).contains("youtube")||s.optString("artwork_source").toLowerCase(Locale.ROOT).contains("youtube")))return null;

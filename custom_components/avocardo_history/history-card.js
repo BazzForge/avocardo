@@ -1,7 +1,7 @@
 /* Optional, local Lovelace card for the History overview API. */
 // Modified 2026-12-14: private standalone History panels.
 const frontendVersion="0.1.24-dev.1";
-const panelModes=[["overview","Full overview"],["totals","Total playback"],["trend","Viewing over time"],["habits","Viewing habits"],["provider","Apps used"],["device","Devices used"],["type","Content types"],["genre","All genres"],["recent","Recent activity"],["heatmap","Viewing heatmap"],["ranked","Viewing statistics"],["comparison","Period comparison"],["insights","Viewing insights"],["music","Music statistics"],["film_genres","Film genres"],["tv_genres","TV show genres"]];
+const panelModes=[["overview","Full overview"],["totals","Total playback"],["trend","Viewing over time"],["habits","Viewing habits"],["provider","Apps used"],["device","Devices used"],["type","Content types"],["genre","All genres"],["recent","Recent activity"],["heatmap","Viewing heatmap"],["ranked","Viewing statistics"],["comparison","Period comparison"],["insights","Viewing insights"],["music","Listening statistics"],["film_genres","Film genres"],["tv_genres","TV show genres"]];
 // Share only in-flight requests within the same authenticated HA connection.
 // Never retain household history after a request completes; Refresh stays fresh.
 const pendingOverview=new WeakMap();
@@ -45,7 +45,7 @@ const themeHex=v=>typeof v==="string"&&/^#[0-9a-fA-F]{6}$/.test(v);
 const themeValues=id=>Object.fromEntries(historyThemeFields.map(([key],i)=>[key,(historyThemes[id]||historyThemes.avocado)[i+1]]));
 const normalizeTheme=raw=>({id:raw?.id==="custom"?"custom":Object.hasOwn(historyThemes,raw?.id)?raw.id:"avocado",custom:Object.fromEntries(historyThemeFields.map(([key],i)=>[key,themeHex(raw?.custom?.[key])?raw.custom[key]:historyThemes.avocado[i+1]]))});
 function themeInk(hex){const rgb=hex.slice(1).match(/../g).map(v=>parseInt(v,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2]>.179?"#101418":"#ffffff";}
-const typeLabels={film:"Films",episode:"TV shows",video:"Online videos",music:"Music",live_tv:"Live TV",other:"Other"};
+const typeLabels={film:"Films",episode:"TV shows",video:"Online videos",music:"Music",podcast:"Podcasts",audiobook:"Audiobooks",live_tv:"Live TV",other:"Other"};
 const knownGenre=name=>typeof name==="string"&&name.trim()!==""&&!["unknown","unclassified"].includes(name.trim().toLowerCase());
 const validPoster=url=>typeof url==="string"&&url.length<=300&&!url.includes("..")&&(/^https:\/\/image\.tmdb\.org\/t\/p\/(?:w\d+|original)\/[A-Za-z0-9._-]+$/.test(url)||/^https:\/\/static\.tvmaze\.com\/uploads\/images\/[A-Za-z0-9_./-]+\.(?:jpg|jpeg|png)$/.test(url));
 const minutes = value => new Intl.NumberFormat(undefined, {maximumFractionDigits: 1}).format(Math.max(0, Number(value) || 0) / 60) + " min";
@@ -589,10 +589,10 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       note("Distinct recorded titles, not finished programmes. Pause and resume does not count a title twice. Active days include all selected media.");
       if(!counts||incomplete||counts.titles_partial||counts.series_partial)note("≥ means at least this many identified titles. Missing values (—) require retained title or series metadata. Older household reports and pending sync can limit coverage; recent-session averages use the retained recent entries only.");
     }else if(key==="music"){
-      if(key==="music"){const seconds=Number(data.breakdowns?.type?.music)||0;stat("Listening time",this.duration(seconds));}
+      for(const [kind,label] of [["music","Music"],["podcast","Podcasts"],["audiobook","Audiobooks"]])stat(label,this.duration(Number(data.breakdowns?.type?.[kind])||0));
       const rows=data.insights?.ranked;
       if(!Array.isArray(rows)){empty("Full-period title rankings require the upgraded History integration.");return;}
-      const filtered=rows.filter(x=>key==="music"?x.type==="music":["film","episode","video","live_tv"].includes(x.type)).slice(0,10);
+      const filtered=rows.filter(x=>key==="music"?["music","podcast","audiobook"].includes(x.type):["film","episode","video","live_tv"].includes(x.type)).slice(0,10);
       if(!filtered.length){empty(data.insights?.title_history_enabled===false?"Title history is disabled.":"No recorded titles for this range.");return;}
       filtered.forEach((item,i)=>{const row=element("div",section);row.className="insight-ranked";element("span",row,String(i+1));element("span",row,item.title);element("strong",row,this.duration(item.seconds));});
       note("Ranked by retained playback duration, not completion count.");
@@ -741,7 +741,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       const info=layoutLibrary.find(([key])=>key===id);if(!info)return;
       preview.replaceChildren();element("h3",preview,info[1]);
       const descriptions={totals:"Total recorded playback time and summary statistics for the selected period.",trend:"Playback time across calendar days or grouped date ranges.",habits:"Average recorded video viewing by hour of day, with the busiest hour highlighted.",provider:"Playback duration grouped by app, with a share chart and ranked bars.",device:"Compare recorded playback across your connected devices.",type:"Compare films, TV shows, music, live TV and online videos.",genre:"Rank classified genres across recorded media. Genre labels can overlap.",recent:"Browse recent playback sessions and expand available media details.",film_genres:"Playback breakdown by classified film genre.",tv_genres:"Playback breakdown by classified TV show genre."};
-      Object.assign(descriptions,{heatmap:"Recorded video playback by weekday and hour.",ranked:"Distinct recorded films, episodes and online videos, identified series, average session and active playback days.",comparison:"Compare with the preceding equal-length date range.",insights:"Average playback, busiest recorded date and peak viewing hour.",music:"Listening time and retained music rankings."});element("p",preview,descriptions[id]).className="library-description";
+      Object.assign(descriptions,{heatmap:"Recorded video playback by weekday and hour.",ranked:"Distinct recorded films, episodes and online videos, identified series, average session and active playback days.",comparison:"Compare with the preceding equal-length date range.",insights:"Average playback, busiest recorded date and peak viewing hour.",music:"Recorded listening time by music, podcasts and audiobooks, with available title rankings."});element("p",preview,descriptions[id]).className="library-description";
       const sample=element("div",preview);sample.className="library-sample";sample.setAttribute("aria-label","Illustrative preview, not actual viewing data");
       const colors=["#a4d86b","#63b9a0","#83a9e3","#e3b477"];
       if(id==="totals"){

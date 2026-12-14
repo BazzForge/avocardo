@@ -35,8 +35,10 @@ final class PlaybackAccounting {
     static String kind(String provider,String raw){
         String type=clean(raw,240).toLowerCase(Locale.ROOT);
         if("movie".equals(type))return "film";
-        switch(type){case "film":case "episode":case "music":case "video":case "live_tv":return type;default:break;}
+        switch(type){case "film":case "episode":case "music":case "podcast":case "audiobook":case "video":case "live_tv":return type;default:break;}
         if("Spotify".equals(provider))return "music";
+        if("AntennaPod".equals(provider))return "podcast";
+        if("Smart AudioBook Player".equals(provider))return "audiobook";
         if("YouTube".equals(provider)||"SmartTube".equals(provider)||"Grayjay".equals(provider))return "video";
         return "other";
     }
@@ -56,6 +58,6 @@ final class PlaybackAccounting {
     }
     static String title(String provider,String raw,String series,String artist){
         String name=clean(raw,240),show=clean(series,240),performer=clean(artist,240);
-        return clean("Spotify".equals(provider)&&!performer.isEmpty()?name+" — "+performer:!show.isEmpty()&&!show.equals(name)?show+" — "+name:name,300);
+        return clean(("Spotify".equals(provider)||"AntennaPod".equals(provider)||"Smart AudioBook Player".equals(provider))&&!performer.isEmpty()?name+" — "+performer:!show.isEmpty()&&!show.equals(name)?show+" — "+name:name,300);
     }
 }

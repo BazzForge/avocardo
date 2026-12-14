@@ -59,6 +59,18 @@ class Overview(unittest.TestCase):
         self.assertTrue(hidden["titles_partial"])
         self.assertEqual(hidden["video_seconds"],430)
 
+    def test_audio_types_separate_from_video_hours(self):
+        self.history.titles = True
+        with sqlite3.connect(self.path) as db:
+            db.executemany("INSERT INTO daily VALUES (?,?,?,?,?,?,?,?,?)", [
+                ("2026-04-01","AntennaPod","sensor.phone","podcast","p","Episode",60,500,"s4"),
+                ("2026-04-01","Smart AudioBook Player","sensor.phone","audiobook","b1","Book",120,700,"s5")])
+        result = module.overview(self.history, {"period":"week"}, self.now)
+        self.assertEqual(result["breakdowns"]["type"]["podcast"],60)
+        self.assertEqual(result["breakdowns"]["type"]["audiobook"],120)
+        self.assertEqual(result["insights"]["viewing_stats"]["video_seconds"],180)
+        self.assertEqual(result["video_hours"]["unknown_seconds"],180)
+
     def test_hourly_history_legacy_and_filters(self):
         result = module.overview(self.history, {"period":"week"}, self.now)
         self.assertEqual(result["video_hours"]["unknown_seconds"],180)

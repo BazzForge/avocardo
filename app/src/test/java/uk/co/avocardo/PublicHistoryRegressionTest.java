@@ -115,6 +115,13 @@ public class PublicHistoryRegressionTest {
   assertEquals(0,s.getInt("episodes"));assertEquals(0,s.getInt("series"));
   assertTrue(s.getBoolean("titles_partial"));assertTrue(s.getBoolean("series_partial"));
  }
+ @Test public void dedicatedAudioPlayersAreNotVideo() {
+  assertEquals("podcast",PlaybackAccounting.kind("AntennaPod",""));
+  assertEquals("audiobook",PlaybackAccounting.kind("Smart AudioBook Player",""));
+  assertFalse(HistoryReport.videoKind("podcast"));
+  assertFalse(HistoryReport.videoKind("audiobook"));
+  assertEquals("Episode — Host",PlaybackAccounting.title("AntennaPod","Episode","","Host"));
+ }
  @Test public void creditsWallTimeNotMediaTime() {
   assertEquals(10000L,PlaybackAccounting.creditedMillis(10000,20000,2));
   assertEquals(10000L,PlaybackAccounting.creditedMillis(10000,5000,.5));

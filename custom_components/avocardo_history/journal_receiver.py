@@ -22,7 +22,7 @@ RECEIPT_GRACE_MS = 86400000
 FIELDS = {"app", "title", "artist", "series_name", "season_number", "episode_number", "content_type",
           "genre", "captured_at_ms", "position_ms", "speed", "state"}
 STRINGS = {"app", "title", "artist", "series_name", "content_type", "genre", "state"}
-ALLOWED_APPS = {"Plex", "Spotify", "SmartTube", "YouTube (test)", "YouTube", "Grayjay", "TiviMate"}
+ALLOWED_APPS = {"Plex", "Spotify", "SmartTube", "YouTube (test)", "YouTube", "Grayjay", "TiviMate", "AntennaPod", "Smart AudioBook Player"}
 
 class Refused(ValueError):
     pass
@@ -151,7 +151,7 @@ class JournalReceiver:
                 return {"v":1,"id":data["id"],"sha256":digest,"status":"committed"}
             require(start>=boundary and start>=watermark,"overlapping or out-of-order interval")
             def observation(p):
-                attrs=dict(p,schema_version=2,session_count=1,metadata_source="Android media session")
+                attrs=dict(p,schema_version=2,session_count=1,metadata_source="Android media session",history_recording_allowed=True)
                 return self.accounting.sample(entity,p["state"],attrs,p["captured_at_ms"]/1000,self.history.secret)
             old,new=observation(a),observation(b)
             seconds=self.accounting.credited(old,new)

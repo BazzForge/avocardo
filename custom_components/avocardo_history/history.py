@@ -18,9 +18,9 @@ MAX_AGE = 45
 SESSION_RESUME_WINDOW = 900
 RECENT_LIMIT = 15
 APPS = {"plex": "Plex", "smarttube": "SmartTube", "tivimate": "TiviMate",
-        "spotify": "Spotify", "grayjay": "Grayjay", "youtube": "YouTube", "youtube (test)": "YouTube"}
+        "spotify": "Spotify", "grayjay": "Grayjay", "youtube": "YouTube", "youtube (test)": "YouTube", "antennapod": "AntennaPod", "smart audiobook player": "Smart AudioBook Player"}
 TYPES = {"film": "film", "movie": "film", "episode": "episode",
-         "music": "music", "video": "video", "live_tv": "live_tv"}
+         "music": "music", "podcast": "podcast", "audiobook": "audiobook", "video": "video", "live_tv": "live_tv"}
 
 def number(value):
     try:
@@ -101,6 +101,8 @@ def sample(device, state, attrs, received, secret):
         return None
     app = APPS.get(clean(attrs.get("app")).lower())
     # New clients explicitly declare their recording preference; legacy clients retain behaviour.
+    if app in ("AntennaPod", "Smart AudioBook Player") and attrs.get("history_recording_allowed") is not True:
+        return None
     if app == "Spotify" and "history_recording_allowed" in attrs and attrs["history_recording_allowed"] is not True:
         return None
     # Older versions could mix externally fetched data with local observations.
@@ -124,12 +126,14 @@ def sample(device, state, attrs, received, secret):
     season, episode = attrs.get("season_number"), attrs.get("episode_number")
     kind = TYPES.get(clean(attrs.get("content_type")).lower(), "other")
     if kind == "other" and app == "Spotify": kind = "music"
+    if kind == "other" and app == "AntennaPod": kind = "podcast"
+    if kind == "other" and app == "Smart AudioBook Player": kind = "audiobook"
     if kind == "other" and app in ("YouTube", "SmartTube", "Grayjay"): kind = "video"
     # An opaque identifier, not a plaintext title, when title retention is off.
     identity = repr((app, title.casefold(), series.casefold(), artist.casefold(), season, episode))
     key = hmac.new(secret, identity.encode(), hashlib.sha256).hexdigest()
     display = f"{series} — {title}" if series and series != title else title
-    if artist and app == "Spotify": display = title + " — " + artist
+    if artist and app in ("Spotify", "AntennaPod", "Smart AudioBook Player"): display = title + " — " + artist
     labels = genres(attrs.get("genre")) if kind in ("film","episode") else ()
     return Sample(device, ts, app, kind, key, display[:300], pos / 1000, speed, labels)
 

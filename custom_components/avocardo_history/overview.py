@@ -127,7 +127,7 @@ def overview(history, params, now=None, journal_device=None):
                 continue
             total += seconds
             coverage_days.add(day)
-            if history.titles and title and kind in ('film','episode','video','music','live_tv'):
+            if history.titles and title and kind in ('film','episode','video','music','podcast','audiobook','live_tv'):
                 key = (kind, media_key)
                 ranked[key] += seconds
                 title_names[key] = title

@@ -110,6 +110,8 @@ public class MediaListener extends NotificationListenerService {
     static String app(String p) {
         if(p.equals("com.plexapp.android")) return "Plex";
         if("com.futo.platformplayer".equals(p)||"com.futo.platformplayer.d".equals(p)||"com.futo.platformplayer.playstore".equals(p))return "Grayjay";
+        if("de.danoeh.antennapod".equals(p))return "AntennaPod";
+        if("ak.alizandro.smartaudiobookplayer".equals(p))return "Smart AudioBook Player";
         if(p.equals("com.spotify.music")||p.equals("com.spotify.tv.android")) return "Spotify";
         if(p.equals("org.smarttube.stable") || p.equals("org.smarttube.beta") || p.equals("com.liskovsoft.smarttubetv") || p.equals("com.liskovsoft.smarttubetv.beta") || p.equals("com.liskovsoft.smartyoutubetv2")) return "SmartTube";
         if(p.equals("ar.tvplayer.tv") || p.equals("ar.tvplayer.mobile")) return "TiviMate";
@@ -118,6 +120,8 @@ public class MediaListener extends NotificationListenerService {
     }
     static boolean appEnabled(String a,SharedPreferences prefs){
         if("Plex".equals(a))return prefs.getBoolean("monitor_plex",true);
+        if("AntennaPod".equals(a))return ProviderConsent.enabled(prefs,"monitor_antennapod",false);
+        if("Smart AudioBook Player".equals(a))return ProviderConsent.enabled(prefs,"monitor_audiobook",false);
         if("Spotify".equals(a))return prefs.getBoolean("monitor_spotify",false);
         if("Grayjay".equals(a))return prefs.getBoolean("monitor_grayjay",false);
         if("SmartTube".equals(a))return prefs.getBoolean("monitor_smarttube",true);
@@ -270,6 +274,8 @@ public class MediaListener extends NotificationListenerService {
             put(current,"title",first(m,MediaMetadata.METADATA_KEY_TITLE,MediaMetadata.METADATA_KEY_DISPLAY_TITLE));
             put(current,"subtitle",first(m,MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)); put(current,"description",first(m,MediaMetadata.METADATA_KEY_DISPLAY_DESCRIPTION));
             if("Spotify".equals(current.optString("app")))put(current,"content_type","music");
+            if("AntennaPod".equals(current.optString("app"))) {put(current,"content_type","podcast");put(current,"metadata_source","Android media session");}
+            if("Smart AudioBook Player".equals(current.optString("app"))) {put(current,"content_type","audiobook");put(current,"metadata_source","Android media session");}
             if("Grayjay".equals(current.optString("app"))){put(current,"content_type","video");put(current,"metadata_source","Android media session");put(current,"channel_name",first(m,MediaMetadata.METADATA_KEY_ARTIST));}
             put(current,"artist",first(m,MediaMetadata.METADATA_KEY_ARTIST));put(current,"album",first(m,MediaMetadata.METADATA_KEY_ALBUM));put(current,"genre",first(m,MediaMetadata.METADATA_KEY_GENRE));
             Long duration=m!=null&&m.containsKey(MediaMetadata.METADATA_KEY_DURATION)&&m.getLong(MediaMetadata.METADATA_KEY_DURATION)>0?m.getLong(MediaMetadata.METADATA_KEY_DURATION):null;

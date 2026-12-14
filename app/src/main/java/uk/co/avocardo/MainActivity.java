@@ -196,8 +196,8 @@ public class MainActivity extends Activity {
     private void updateDashboard(){
         updateNowPlayingVisibility();
         if(sourceHealth==null)return;
-        String[] names={"Plex","Spotify","SmartTube","TiviMate","YouTube","Grayjay"};
-        String[] keys={"monitor_plex","monitor_spotify","monitor_smarttube","monitor_tivimate","youtube","monitor_grayjay"};
+        String[] names={"Plex","Spotify","SmartTube","TiviMate","YouTube","Grayjay","AntennaPod","Smart AudioBook Player"};
+        String[] keys={"monitor_plex","monitor_spotify","monitor_smarttube","monitor_tivimate","youtube","monitor_grayjay","monitor_antennapod","monitor_audiobook"};
         int enabledCount=0;
         java.util.ArrayList<String> selected=new java.util.ArrayList<>();
         for(int i=0;i<keys.length;i++)if(prefs.getBoolean(keys[i],i==0||i==2||i==3)){enabledCount++;selected.add(names[i]);}
@@ -719,6 +719,12 @@ public class MainActivity extends Activity {
         LinearLayout spotifyPanel=appPanel(root,"Spotify","monitor_spotify",false,Color.rgb(30,215,96));
         if(!ProviderConsent.legacyProfile())toggle(spotifyPanel,"Record Spotify listening history","spotify_history_enabled",false);
         spotifyPanel.addView(label("Uses Android media sessions for track, artist, album, available artwork and playback timings. No Spotify account login or API key required. Enable monitoring to share this metadata with your configured MQTT broker.",13,MUTED));
+        LinearLayout podcasts=appPanel(root,"AntennaPod","monitor_antennapod",false,Color.rgb(99,185,160));
+        podcasts.addView(label("Optional podcast monitoring. Uses only Android session metadata and available artwork. Enable history separately to record listening.",13,MUTED));
+        toggle(podcasts,"Record podcast listening history","antennapod_history_enabled",false);
+        LinearLayout books=appPanel(root,"Smart AudioBook Player","monitor_audiobook",false,Color.rgb(207,170,114));
+        books.addView(label("Optional audiobook monitoring. Shows the title, artist, album and timing exposed by the player. No external lookup.",13,MUTED));
+        toggle(books,"Record audiobook listening history","audiobook_history_enabled",false);
         LinearLayout grayjayPanel=appPanel(root,"Grayjay","monitor_grayjay",false,Color.rgb(83,190,227));
         grayjayPanel.addView(label("Reads video title, creator, available artwork and timing from the local Android media session. No Grayjay account, API key or source-plugin access is needed. Enable only if you want this playback shared with your MQTT broker.",13,MUTED));
         LinearLayout ytPanel=appPanel(root,"YouTube","youtube",false,Color.rgb(255,83,83));
@@ -1449,7 +1455,7 @@ public class MainActivity extends Activity {
             if(!"unknown".equals(state)&&!"idle".equals(state)&&!state.isEmpty())stateLabel=state.substring(0,1).toUpperCase(java.util.Locale.ROOT)+state.substring(1).replace('_',' ');
             note=timingNote(mediaText(s,"tivimate_programme_progress_status"));
             if(note.isEmpty())note="Live TV · last observed information";
-        }else if("Spotify".equals(app)){
+        }else if("Spotify".equals(app)||"podcast".equals(type)||"audiobook".equals(type)){
             String artist=mediaText(s,"artist"), album=mediaText(s,"album");
             subtitle=joinMedia(artist,distinctMedia(album,heading,artist),"\n");
         }else if(!app.isEmpty()){

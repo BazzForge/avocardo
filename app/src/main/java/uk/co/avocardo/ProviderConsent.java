@@ -11,6 +11,8 @@ final class ProviderConsent {
         if("plex_companion_timeline".equals(state.optString("playback_evidence")))
             return enabled(prefs,"plex_companion_enabled",false)&&enabled(prefs,"plex_reader_enabled",false)
                 &&prefs.getBoolean("monitor",true)&&prefs.getBoolean("monitor_plex",true);
+        if("AntennaPod".equals(state.optString("app")))return enabled(prefs,"monitor_antennapod",false)&&enabled(prefs,"antennapod_history_enabled",false);
+        if("Smart AudioBook Player".equals(state.optString("app")))return enabled(prefs,"monitor_audiobook",false)&&enabled(prefs,"audiobook_history_enabled",false);
         return !"Spotify".equals(state.optString("app")) ||
             (legacyProfile() ||
              (enabled(prefs,"monitor_spotify",false)&&enabled(prefs,"spotify_history_enabled",false)));
@@ -20,6 +22,7 @@ final class ProviderConsent {
         switch (key) {
             case "metadata_enabled": case "tvmaze_enabled": case "plex_enabled":
             case "monitor_spotify": case "spotify_history_enabled":
+            case "monitor_antennapod": case "antennapod_history_enabled": case "monitor_audiobook": case "audiobook_history_enabled":
             case "tivimate_public_catalogue_enabled": case "tivimate_reader_enabled": case "plex_reader_enabled": case "plex_companion_enabled":
                 return true;
             default: return false;
@@ -34,6 +37,10 @@ final class ProviderConsent {
                 detail="TVmaze receives television matching details. Returned metadata and artwork may be cached, displayed and sent through MQTT. API data is CC BY-SA; artwork rights are separate.\nhttps://www.tvmaze.com/api\nhttps://www.tvmaze.com/site/privacy"; break;
             case "plex_enabled":
                 detail="Your configured HTTPS Plex server receives matching media IDs and your access token. Returned metadata and artwork may be cached and sent through MQTT. Use only an authorised server.\nhttps://www.plex.tv/about/privacy-legal/"; break;
+            case "monitor_antennapod": case "monitor_audiobook":
+                detail="Reads locally exposed Android audio-session titles, creator or album, timings and available artwork. Your configured MQTT broker and Home Assistant may retain these details. No external lookup or account is required."; break;
+            case "antennapod_history_enabled": case "audiobook_history_enabled":
+                detail="Records listening activity and duration locally and may synchronise it to Home Assistant. This is separate from live monitoring."; break;
             case "monitor_spotify":
                 detail="Reads locally exposed Android media-session details including track, artist and artwork. MQTT and Home Assistant may retain these details. No Spotify Web API request is required.\nhttps://www.spotify.com/legal/\nhttps://www.spotify.com/legal/privacy-policy/"; break;
             case "spotify_history_enabled":
