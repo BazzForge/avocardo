@@ -16,7 +16,7 @@ def parse_request(topic, payload, retained=False):
     if retained or not match or not isinstance(payload, bytes) or len(payload) > 4096:
         raise ValueError("Invalid request")
     query = json.loads(payload)
-    if not isinstance(query, dict) or len(query) > 7 or not all(isinstance(value,str) for value in query.values()):
+    if not isinstance(query, dict) or len(query) > 8 or not all(isinstance(value,str) for value in query.values()):
         raise ValueError("Invalid query")
     return "avocardo/" + match[1] + "/history/result/" + match[2], query
 
@@ -68,7 +68,9 @@ class HistoryQueries:
                 return
             # Legacy clients save the unfiltered weekly report to disk. Keep
             # that exact request raw; interactive clients can opt in separately.
-            decorate = query.get("display_titles") == "1" or query != {"period":"week"}
+            if "display_titles" in query and query["display_titles"] not in ("0","1"):
+                raise ValueError("Invalid display option")
+            decorate = query.get("display_titles", "0" if query == {"period":"week"} else "1") == "1"
             params = {k:v for k,v in query.items() if k != "display_titles"}
             result = await self.hass.async_add_executor_job(overview, self.history, params, None, device)
             if decorate:
