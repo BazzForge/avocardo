@@ -1,15 +1,344 @@
-# AvoCARDo 🥑 — experimental development preview
-
-> **WARNING — EXTREMELY EXPERIMENTAL. DO NOT INSTALL.**
+> [!WARNING]
+> **WORK IN PROGRESS — UNSTABLE / EXPERIMENTAL**
 >
-> This project is under active development and is not ready for general use. Do not install any APK, Home Assistant integration or card from this repository, including draft or development builds. Playback detection (including Plex), history recording, updates and other features may fail or change without notice. Data loss, broken configurations and security defects are possible. Source is provided for inspection and development only. No production support or stability guarantee is offered.
+> AvoCARDo is under active development and is not ready for general use. Features may be incomplete, unreliable or change without notice. This documentation describes both current functionality and the intended release; planned features are not yet available. **Do not install on a production system.** Use an isolated test environment and back up your data.
 
-## Development status
+<p align="center"><img src="branding/avocardo-player.svg" width="150" alt="AvoCARDo avocado logo"></p>
 
-AvoCARDo aims to bring Android media playback information into Home Assistant through MQTT, with optional Player and History components. Public installation instructions and supported releases will be provided only after appropriate testing, privacy and third-party rights reviews.
+# AvoCARDo
 
-The maintainer's private test infrastructure, personal configuration, credentials, device identifiers, viewing history and diagnostic logs are not part of the intended public distribution. Do not share personal data in issues. See [SECURITY.md](SECURITY.md) for responsible reporting.
+## See what's playing. Remember what you've watched.
 
-## Licence
+![Home Assistant](https://img.shields.io/badge/Home%20Assistant-compatible-41BDF5) ![Android](https://img.shields.io/badge/Android-compatible-3DDC84) ![Android TV](https://img.shields.io/badge/Android%20TV-compatible-3DDC84) ![MQTT](https://img.shields.io/badge/MQTT-supported-660066) ![Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-green) ![Open Source](https://img.shields.io/badge/Open%20Source-yes-green) ![Personal Project](https://img.shields.io/badge/Personal%20Project-AvoCARDo-698b36) ![AI-Assisted Development](https://img.shields.io/badge/Development-AI%20assisted-698b36)
 
-Original software is licensed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for applicable credits and limitations. Third-party services, artwork and trademarks retain their own terms.
+[Getting started](#getting-started) · [User guide](docs/USER-GUIDE.md) · [Media sources](#supported-media-sources) · [Showcase](docs/SHOWCASE.md) · [FAQ](#frequently-asked-questions)
+
+## Contents
+
+- [What is AvoCARDo?](#what-is-avocardo)
+- [Key features](#key-features)
+- [Supported media sources](#supported-media-sources)
+- [Your data, your home](#your-data-your-home)
+- [How it works](#how-it-works)
+- [Getting started](#getting-started)
+- [Make it your own](#make-it-your-own)
+- [Media information and artwork](#media-information-and-artwork)
+- [Frequently asked questions](#frequently-asked-questions)
+- [Feedback and contributions](#feedback-and-contributions)
+- [Licence and disclaimer](#licence-and-disclaimer)
+
+## What is AvoCARDo?
+
+AvoCARDo brings your media playback information into Home Assistant, allowing you to see what's playing across your devices, control compatible media players and explore your viewing and listening history. It consists of three components that can be installed independently according to your needs.
+
+### <img src="branding/avocardo-player.svg" width="42" alt=""> AvoCARDo Now Playing
+
+A customisable Home Assistant media card that displays what's playing, including available titles, posters, artwork, descriptions, playback progress and remote controls. Adjust the layout, colours and information to suit your dashboard.
+
+### <img src="branding/avocardo-history.svg" width="42" alt=""> AvoCARDo History
+
+An interactive Home Assistant dashboard that brings together your viewing and listening statistics. Explore what you watch, when you watch it, your favourite genres, the apps and devices you use, and recent activity. Create your own dashboard using a library of statistics cards, flexible layouts and themes.
+
+### <img src="branding/avocardo-bridge.svg" width="42" alt=""> AvoCARDo Buddy
+
+An Android and Android TV app that helps bridge the gap between media applications and Home Assistant. Some media apps provide limited playback information: Home Assistant may know something is playing without knowing exactly what. Buddy reads available media sessions and, for supported apps, uses additional local detection methods. Optional metadata enrichment can add more information and artwork. It communicates directly with your MQTT broker and can keep local playback history independently of Home Assistant or MQTT.
+
+You may think this whole project looks like it's been created by AI. That's because it has! I have no coding skills, but I've spent considerable time designing, testing and fine-tuning AvoCARDo to suit my own needs. It's a personal project that I've decided to share with the community. **— B**
+
+## Key features
+
+The feature list below includes planned release functionality. In particular, universal app detection, podcast and audiobook support, new music and podcast metadata enrichment, and the latest History Studio layout and theme controls are still being developed or verified.
+
+### Now Playing
+
+- Live playback information across multiple devices.
+- Film and TV posters, album artwork, descriptions, progress and timings.
+- Playback and remote controls where supported.
+- Multiple media sources with source-specific appearance options.
+- Customisable layouts, colours, text sizes and visibility using a visual editor.
+
+### History
+
+- Automatic playback history with daily, weekly, monthly, yearly and custom periods.
+- Film, TV, online video, music, podcast and audiobook statistics.
+- Hourly viewing patterns, most-watched content, genres and recent activity.
+- Device and application filters, period comparisons and exports.
+- A library of statistics cards, drag-and-drop layouts, built-in and custom themes.
+
+### Buddy
+
+- Android phone, tablet and Android TV support.
+- Background monitoring and additional detection for supported applications.
+- MQTT connectivity, individual device identities and automatic reconnection.
+- Optional external metadata enrichment.
+- QR configuration transfer and encrypted settings backups.
+- Standalone local history and optional encrypted offline recording for household synchronisation.
+
+## Supported media sources
+
+| Media application | Content |
+|---|---|
+| Plex | Films and TV series |
+| TiviMate — **Experimental** | Live TV, films and TV series |
+| SmartTube | Online videos and video podcasts |
+| YouTube | Online videos and video podcasts |
+| Spotify | Music; podcast and audiobook support planned |
+| Other compatible apps (planned) | Universal media monitoring using available media-session information |
+
+Depending on the application and device, available information can include titles, artwork, descriptions, genres, episode details, artists, albums and playback progress.
+
+TiviMate uses optional experimental detection methods. Results can vary depending on your device, application version and configuration. Unsupported or unavailable information is not guaranteed.
+
+## Your data, your home
+
+**Your media habits are your business, not mine.**
+
+AvoCARDo is designed not to send your playback history to the developer. The project does not operate a cloud service or require a developer account or subscription; no advertising or usage telemetry is intended. Final privacy and network verification is pending. Your history stays within your own environment.
+
+Optional external metadata services can receive the information needed for matching films, TV shows, programme guides, music, podcasts, audiobooks and artwork. Requests go directly to the relevant service and are subject to its own privacy policy and terms. MQTT communication goes directly to your configured broker.
+
+**Your devices. Your history. Your data.**
+
+## How it works
+
+AvoCARDo was originally created for the NVIDIA Shield, because I wanted more detailed playback information in Home Assistant. It has since grown to support compatible Android and Android TV devices.
+
+1. **Detect:** Buddy reads available playback information from your media applications.
+2. **Identify:** Buddy uses available metadata and optional enrichment to identify the content.
+3. **Communicate:** If configured, it sends playback information directly to your MQTT broker.
+4. **Display:** Now Playing displays the available information in Home Assistant.
+5. **Remember:** History records confirmed playback, while Buddy can also keep its own standalone local history.
+
+![AvoCARDo data flow](docs/assets/how-it-works.svg)
+
+### Away from home? No problem.
+
+With optional offline recording configured and approved in Home Assistant History, Buddy can store confirmed playback records locally using encryption when your MQTT connection is unavailable. When the connection becomes available again, it can synchronise the pending records automatically. No additional account, cloud service or manual transfer is required.
+
+Standalone device history is independent of household history and does not require MQTT. It is not automatically added to household totals.
+
+**Enjoy your media wherever you are. Buddy will remember it.**
+
+## Getting started
+
+Choose the components that suit your setup. You don't need to install everything.
+
+| What you want | Install |
+|---|---|
+| Personal history without Home Assistant | Buddy |
+| Live information on your Home Assistant dashboard | Now Playing, plus Buddy for Buddy-backed devices |
+| Combined viewing and listening statistics | History, plus Buddy for Buddy-backed devices |
+| The full experience | Buddy, Now Playing and History |
+
+Buddy is intended to be distributed as a signed Android APK through GitHub releases; existing development releases are not recommended for production use. Now Playing and History are intended to be independently installable through the Home Assistant Marketplace, with manual installation also supported.
+
+The **[AvoCARDo User Guide](docs/USER-GUIDE.md)** walks you through installation, MQTT, every Buddy menu, media source setup, API credentials, EPG and channel logos, both Home Assistant components, customisation, backups and troubleshooting.
+
+AvoCARDo is free and open source, with no subscription or developer account required.
+
+## Make it your own
+
+Everyone's Home Assistant dashboard is different, so AvoCARDo has been designed with customisation in mind.
+
+### Now Playing
+
+Create a media card that fits naturally into your existing dashboard.
+
+- Adjust colours, text sizes and alignment.
+- Choose which media information is displayed.
+- Customise artwork size and positioning.
+- Show or hide playback controls and progress bars.
+- Configure borders, spacing and backgrounds.
+- Tailor the appearance to different media sources.
+
+### History
+
+Build your own media statistics dashboard without needing to write YAML or code.
+
+- Choose from a library of statistics cards.
+- Drag and drop cards into your preferred arrangement.
+- Create new rows and rearrange existing ones.
+- Choose from four responsive card sizes.
+- Filter statistics by device, application, content type and date.
+- Save, import and export dashboard layouts.
+
+### Themes
+
+Choose from six built-in themes:
+
+- Avocado — the original
+- Ocean
+- Amethyst
+- Ember
+- Graphite
+- Arctic Light
+
+Or create your own theme using the built-in colour editor, with individual colour pickers, HEX colour values and live previews.
+
+Whether you prefer a minimalist media card or a comprehensive statistics dashboard, you can make AvoCARDo your own.
+
+**[Explore the screenshot showcase](docs/SHOWCASE.md)** — final-release captures are pending.
+
+## Media information and artwork
+
+AvoCARDo combines information provided directly by your media applications with additional metadata from supported external services.
+
+### Metadata providers
+
+The four proposed music and podcast services below are planned, not currently available. An audiobook provider is still to be selected.
+
+| Provider | Information supplied |
+|---|---|
+| [TMDB](https://www.themoviedb.org/) | Films, TV shows, posters, backdrops, descriptions and genres |
+| [TVmaze](https://www.tvmaze.com/) | Television series, episodes and artwork |
+| [IPTV-org](https://github.com/iptv-org/api) | Worldwide television channel and logo catalogue |
+| [Wikimedia Commons](https://commons.wikimedia.org/) | Television channel logo images |
+| [Imgur](https://imgur.com/) | Television channel logo images |
+| [MusicBrainz](https://musicbrainz.org/) — **planned** | Music, artists, albums and genres |
+| [Last.fm](https://www.last.fm/) — **planned** | Additional music information and genres |
+| [Podcast Index](https://podcastindex.org/) — **planned** | Podcasts, episodes and categories |
+| [Apple Podcasts](https://podcasts.apple.com/) — **planned** | Supplementary podcast information |
+| Your configured Plex server | Additional media information |
+| Your configured XMLTV provider | Electronic Programme Guide information and available channel logos |
+
+### Television channel logos and programme guides
+
+AvoCARDo Buddy uses the publicly available IPTV-org channel catalogue to identify television channels and their associated logos.
+
+Channel matching is performed locally on your device using the downloaded catalogue.
+
+You can also configure your own compatible XMLTV programme guide to obtain current and upcoming programme information, descriptions, broadcast times and available channel logos.
+
+AvoCARDo does not supply television streams, IPTV subscriptions or access to paid television services.
+
+### Your privacy
+
+External metadata enrichment is optional. Wherever possible, AvoCARDo uses information already available on your device.
+
+Metadata requests are made directly to the relevant providers. No playback information is sent to the AvoCARDo developer or a developer-operated cloud service.
+
+### Acknowledgements
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+TVmaze API data is provided under the CC BY-SA 4.0 licence.
+
+AvoCARDo is an independent project and is not affiliated with or endorsed by the media applications, television broadcasters or metadata providers it supports.
+
+All third-party artwork, channel logos, trademarks and metadata remain subject to their respective licences and terms of use.
+
+## Frequently asked questions
+
+**Is AvoCARDo free?**
+
+Yes. AvoCARDo is a free, open-source personal project. There are no subscriptions, advertisements or paid features.
+
+**Is AvoCARDo a media player?**
+
+No. AvoCARDo displays information from your existing media applications, provides playback controls where supported and records your media history. It does not provide or stream media itself.
+
+**Do I need Home Assistant?**
+
+No. AvoCARDo Buddy can be used independently to record and explore your media history directly on your Android device.
+
+**Do I need an MQTT broker?**
+
+Only if you want to connect Buddy to Home Assistant.
+
+**Can I connect multiple devices?**
+
+Yes. Each device has its own identity, allowing you to view individual or combined playback statistics.
+
+**Will Buddy work away from home?**
+
+Yes. Buddy can record playback history in encrypted local storage and, when household offline recording is configured, automatically synchronise it when your MQTT connection becomes available again.
+
+**Do I need API keys?**
+
+Basic media monitoring does not require external API keys. Some optional metadata services may require your own free account or API credentials.
+
+**Why is some media information missing?**
+
+Different applications share different amounts of playback information. AvoCARDo can only display information it can obtain or reliably identify.
+
+**Does AvoCARDo provide IPTV channels or subscriptions?**
+
+No. AvoCARDo displays information about media you already have access to.
+
+**Does the developer receive my viewing history?**
+
+No. Your playback history remains within your own environment. Optional external metadata requests are sent directly to the relevant providers.
+
+**Can I customise AvoCARDo without writing code?**
+
+Absolutely. Both Now Playing and History have built-in visual customisation controls.
+
+**Can I contribute to the project?**
+
+Of course! Feedback, bug reports, suggestions and code contributions are always welcome.
+
+## Feedback and contributions
+
+AvoCARDo started as a personal project, but sharing it with the community opens up opportunities to make it even better.
+
+I'd love to hear how you're using AvoCARDo, what works well and what could be improved.
+
+You're welcome to contribute by:
+
+- Reporting bugs or unexpected behaviour.
+- Suggesting new features.
+- Requesting support for additional media applications.
+- Sharing your Now Playing card designs and History dashboard layouts.
+- Testing on different Android and Android TV devices.
+- Improving the documentation.
+- Contributing code through GitHub pull requests.
+
+### Reporting an issue
+
+When reporting a problem, please include your AvoCARDo version, device model, Android version and Home Assistant version, where applicable.
+
+Please remove any personal information, credentials, API keys or private server addresses from screenshots and diagnostic logs before sharing them.
+
+### A little patience
+
+As mentioned earlier, this is a personal project rather than a commercial product. I work on AvoCARDo in my spare time, so I cannot guarantee immediate fixes or support for every device and application.
+
+Constructive feedback is always appreciated.
+
+**— B**
+
+## Licence and disclaimer
+
+AvoCARDo is free and open-source software, released under the Apache License 2.0.
+
+You are welcome to use, modify and redistribute the original AvoCARDo software in accordance with the licence.
+
+### A few things to be aware of
+
+- AvoCARDo is an independent, community-focused personal project.
+- The software is provided as-is, without warranty.
+- Compatibility may vary between devices, applications and software versions.
+- Updates to third-party applications may affect media detection.
+- Some functionality, particularly TiviMate support, remains experimental.
+
+AvoCARDo does not provide media content, television streams, IPTV subscriptions or access to paid streaming services.
+
+### Third-party rights
+
+The AvoCARDo software licence does not extend to third-party artwork, channel logos, trademarks, metadata or external services.
+
+Please refer to the relevant provider's terms of use and licensing requirements.
+
+### Further information
+
+- [Apache 2.0 Licence](LICENSE)
+- [Third-party notices](THIRD_PARTY_NOTICES.md)
+- Security policy (see repository security guidance when available)
+
+Thank you for giving AvoCARDo a try. I hope it becomes a useful little addition to your setup.
+
+**— B**
+
+---
+
+<p align="center"><img src="branding/avocardo-bridge.svg" width="64" alt="AvoCARDo"><br><strong>AvoCARDo</strong><br>See what's playing. Remember what you've watched.</p>
