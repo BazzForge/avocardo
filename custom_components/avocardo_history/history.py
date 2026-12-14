@@ -148,6 +148,11 @@ class Sample:
     speed: float
     genres: tuple[str, ...]
 
+def smarttube_history_id(attrs):
+    """Versioned, locally observed identity; older journal records remain valid."""
+    value = attrs.get("history_video_id")
+    return value if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{11}", value) else None
+
 def sample(device, state, attrs, received, secret):
     if state != "playing" or (number(attrs.get("session_count")) or 0) < 1:
         return None
@@ -184,10 +189,12 @@ def sample(device, state, attrs, received, secret):
     if kind == "other" and app == "Smart AudioBook Player": kind = "audiobook"
     if kind == "other" and app in ("YouTube", "SmartTube", "Grayjay"): kind = "video"
     # An opaque identifier, not a plaintext title, when title retention is off.
-    identity = repr((app, title.casefold(), series.casefold(), artist.casefold(), season, episode))
+    video_id = smarttube_history_id(attrs) if app == "SmartTube" and kind == "video" else None
+    identity = repr((app, "video_id_v1", video_id)) if video_id else repr((app, title.casefold(), series.casefold(), artist.casefold(), season, episode))
     key = hmac.new(secret, identity.encode(), hashlib.sha256).hexdigest()
     display = f"{series} — {title}" if series and series != title else title
     if artist and app in ("Spotify", "AntennaPod", "Smart AudioBook Player"): display = title + " — " + artist
+    if video_id and artist and title.casefold() == "ok": display = title + " — " + artist
     labels = genres(attrs.get("genre")) if kind in ("film","episode") else ()
     return Sample(device, ts, app, kind, key, display[:300], pos / 1000, speed, labels)
 
