@@ -6,6 +6,9 @@ import java.util.Locale;
 /** Only artwork explicitly supplied by the matching SmartTube media session. */
 final class SmartTubeArtworkUri {
     private SmartTubeArtworkUri() {}
+    static String exactIdThumbnail(String id) {
+        return id!=null&&id.matches("[A-Za-z0-9_-]{11}")?"https://i.ytimg.com/vi/"+id+"/hqdefault.jpg":"";
+    }
     static String canonical(String raw,String id) {
         if(raw==null||raw.length()>2048||id==null||!id.matches("[A-Za-z0-9_-]{11}"))return "";
         try {
