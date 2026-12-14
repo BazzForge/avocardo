@@ -5,6 +5,11 @@ import static org.junit.Assert.*;
 
 public class SmartTubeArtworkUriTest {
     private static final String ID="AbCdEf123_-";
+    @Test public void restoresPublicThumbnailForExactVideoIdOnly() {
+        assertEquals("https://i.ytimg.com/vi/"+ID+"/hqdefault.jpg",SmartTubeArtworkUri.exactIdThumbnail(ID));
+        for(String invalid:new String[]{null,"","../bad/path","0123456789","AbCdEf123_?","https://i.ytimg.com/"})
+            assertEquals("",SmartTubeArtworkUri.exactIdThumbnail(invalid));
+    }
     @Test public void acceptsMatchingSessionImageAndRemovesQuery() {
         String url="https://i.ytimg.com/vi/"+ID+"/hqdefault.jpg";
         assertEquals(url,SmartTubeArtworkUri.canonical(url+"?sqp=tracking&rs=signature",ID));
