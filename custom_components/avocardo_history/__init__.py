@@ -16,7 +16,8 @@ from .journal_receiver import JournalReceiver, Refused
 from .journal_router import process
 from .config_flow import approved_mapping, device_aliases
 from .dashboard_install import reconcile_dashboard
-from .read_api import dashboard_overview
+from .read_api import dashboard_overview, live_video_title
+from .video_titles import VideoTitles
 from .mqtt_overview import HistoryQueries
 from homeassistant.components import websocket_api
 from homeassistant.components.http import StaticPathConfig
@@ -45,6 +46,7 @@ class Runtime:
         self.stops = []
         self.stopping = False
         self.queries = HistoryQueries(hass, self.history)
+        self.video_titles = VideoTitles(config.get("youtube_title_api_key",""), config.get("youtube_title_recovery",False))
 
     @callback
     def enqueue(self, item):
@@ -119,6 +121,7 @@ class Runtime:
     async def stop(self):
         self.stopping = True
         self.queries.close()
+        await self.hass.async_add_executor_job(self.video_titles.close)
         for unsub in self.stops: unsub()
         self.stops.clear()
         if self.task:
@@ -129,6 +132,7 @@ async def async_setup(hass, config):
     await hass.http.async_register_static_paths([StaticPathConfig(
         "/avocardo-history-assets/history-0110.js", str(Path(__file__).with_name("history-card.js")), False)])
     websocket_api.async_register_command(hass, dashboard_overview)
+    websocket_api.async_register_command(hass, live_video_title)
     return True
 
 
