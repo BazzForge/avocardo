@@ -248,6 +248,10 @@ public class MainActivity extends Activity {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private boolean showRaw=false;
     private byte[] priorArt;
+    private final java.util.concurrent.ExecutorService videoDisplayWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private String videoDisplayId="",videoDisplayRoute="",videoDisplayTitle="";
+    private long videoDisplayExpires=0;
+    private boolean videoDisplayPending;
     private int GREEN,WHITE,MUTED;
     @Override protected void attachBaseContext(Context base){super.attachBaseContext(Appearance.context(base));}
     private int dp(float n){return (int)(getResources().getDisplayMetrics().density*n+0.5f);}
@@ -447,7 +451,7 @@ public class MainActivity extends Activity {
         sourceRow.addView(playerSource,new LinearLayout.LayoutParams(0,-2,1));
         playerState=label("",13,MUTED);sourceRow.addView(playerState,new LinearLayout.LayoutParams(-2,-2));
         LinearLayout mediaRow=new LinearLayout(this);mediaRow.setGravity(Gravity.CENTER_VERTICAL);mediaRow.setPadding(0,dp(6),0,dp(6));playingCard.addView(mediaRow);
-        image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setContentDescription("Current media artwork");
+        priorArt=null;image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setContentDescription("Current media artwork");
         int artSize=dp(tvLayout?156:88);
         LinearLayout.LayoutParams artworkParams=new LinearLayout.LayoutParams(artSize,artSize);artworkParams.rightMargin=dp(12);
         mediaRow.addView(image,artworkParams);image.setVisibility(View.GONE);
@@ -1419,7 +1423,7 @@ public class MainActivity extends Activity {
     private JSONObject readBackup(android.net.Uri uri,char[] secret)throws Exception{
         try(java.io.InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new java.io.IOException("Cannot open backup");return SettingsBackup.decrypt(in,secret);}
     }
-    @Override protected void onDestroy(){invalidateUpdateCheck();if(historyPage!=null)historyPage.close();uiResumed=false;handler.removeCallbacksAndMessages(null);if(pendingBackup!=null){pendingBackup.close();pendingBackup=null;}stopLan();lanWorker.shutdownNow();backupWorker.shutdown();connectionWorker.shutdownNow();apkWorker.shutdownNow();if(tmdbLogo!=null){android.view.ViewParent p=tmdbLogo.getParent();if(p instanceof android.view.ViewGroup)((android.view.ViewGroup)p).removeView(tmdbLogo);tmdbLogo.destroy();tmdbLogo=null;}super.onDestroy();}
+    @Override protected void onDestroy(){videoDisplayWorker.shutdownNow();invalidateUpdateCheck();if(historyPage!=null)historyPage.close();uiResumed=false;handler.removeCallbacksAndMessages(null);if(pendingBackup!=null){pendingBackup.close();pendingBackup=null;}stopLan();lanWorker.shutdownNow();backupWorker.shutdown();connectionWorker.shutdownNow();apkWorker.shutdownNow();if(tmdbLogo!=null){android.view.ViewParent p=tmdbLogo.getParent();if(p instanceof android.view.ViewGroup)((android.view.ViewGroup)p).removeView(tmdbLogo);tmdbLogo.destroy();tmdbLogo=null;}super.onDestroy();}
     private static String get(JSONObject s,String key){return s.isNull(key)?"—":s.optString(key,"—");}
     private static String time(JSONObject s,String key){if(s.isNull(key)||!s.has(key))return "—";long sec=s.optLong(key)/1000;return String.format(java.util.Locale.ROOT,"%02d:%02d:%02d",sec/3600,(sec/60)%60,sec%60);}
     private Button logoRefreshButton;
@@ -1495,13 +1499,44 @@ public class MainActivity extends Activity {
             default: break;
         }
     }
+    private String smartTubeDisplayTitle(JSONObject state,String original){
+        String id=mediaText(state,"video_id");
+        boolean eligible="SmartTube".equals(mediaText(state,"app"))&&"identified".equals(mediaText(state,"video_id_status"))&&SmartTubeDisplay.validId(id)&&SmartTubeDisplay.needsTitle(original);
+        String route="";
+        if(eligible)try{route=HistoryCache.route(this);}catch(Exception ignored){}
+        if(!eligible||route.isEmpty()){
+            videoDisplayId="";videoDisplayRoute="";videoDisplayTitle="";videoDisplayExpires=0;return original;
+        }
+        if(!id.equals(videoDisplayId)||!route.equals(videoDisplayRoute)){
+            videoDisplayId=id;videoDisplayRoute=route;videoDisplayTitle="";videoDisplayExpires=0;
+        }
+        long nowMs=android.os.SystemClock.elapsedRealtime();
+        if(videoDisplayExpires<=nowMs&&!videoDisplayPending){
+            videoDisplayPending=true;
+            final String binding=route;
+            videoDisplayWorker.execute(()->{
+                String title="";
+                try{if(binding.equals(HistoryCache.route(this)))title=SmartTubeDisplay.resolve(java.util.Collections.singletonList(id)).optString(id,"");}catch(Exception ignored){}
+                final String recovered=title;
+                runOnUiThread(()->{
+                    videoDisplayPending=false;
+                    if(isDestroyed()||!id.equals(videoDisplayId)||!binding.equals(videoDisplayRoute))return;
+                    try{if(!binding.equals(HistoryCache.route(this)))return;}catch(Exception ignored){return;}
+                    videoDisplayTitle=recovered;
+                    videoDisplayExpires=android.os.SystemClock.elapsedRealtime()+(recovered.isEmpty()?30000L:60000L);
+                    if(uiResumed&&"Welcome".equals(currentPage))refreshPlayer(MediaListener.latest);
+                });
+            });
+        }
+        return videoDisplayExpires>nowMs&&!videoDisplayTitle.isEmpty()?videoDisplayTitle:original;
+    }
     private void refreshPlayer(MediaListener.Snapshot snap){
         if(nowPlayingCard.getVisibility()!=View.VISIBLE)return;
         JSONObject s=snap.state;
         String app=mediaText(s,"app"), state=mediaText(s,"state"), type=mediaText(s,"content_type");
         boolean tivi="TiviMate".equals(app), live=tivi&&"live_tv".equals(s.optString("tivimate_mode"))&&!s.isNull("tivimate_last_channel"), vod=tivi&&"vod".equals(s.optString("tivimate_mode"));
         int accent="Grayjay".equals(app)?Color.rgb(83,190,227):"Spotify".equals(app)?Color.rgb(30,215,96):"Plex".equals(app)?Color.rgb(229,160,13):"TiviMate".equals(app)?Color.rgb(55,166,255):("SmartTube".equals(app)||app.startsWith("YouTube"))?Color.rgb(255,83,83):GREEN;
-        String heading=mediaText(s,"title"), subtitle="", note="";
+        String heading=smartTubeDisplayTitle(s,mediaText(s,"title")), subtitle="", note="";
         double shownProgress=s.optDouble("progress_pct",Double.NaN);
         String elapsed=shortTime(s,"position_ms"), remaining=shortTime(s,"remaining_ms");
         String stateLabel=state.isEmpty()?"":state.substring(0,1).toUpperCase(java.util.Locale.ROOT)+state.substring(1).replace('_',' ');
@@ -1559,12 +1594,13 @@ public class MainActivity extends Activity {
         String metaProvider=mediaText(s,"metadata_source"), artProvider=mediaText(s,"artwork_source");
         boolean tmdb=!app.isEmpty()&&("TMDB".equalsIgnoreCase(metaProvider)||"TMDB".equalsIgnoreCase(artProvider));
         boolean mazeData=!app.isEmpty()&&"TVmaze".equalsIgnoreCase(metaProvider), mazeArt=!app.isEmpty()&&"TVmaze".equalsIgnoreCase(artProvider);
+        youtubeCredit.setText("SmartTube".equals(app)&&!heading.equals(mediaText(s,"title"))&&!videoDisplayTitle.isEmpty()?"Title: YouTube Data API":"YouTube content · local Android media session");
         youtubeCredit.setVisibility(YoutubeMetadata.supported(app)?View.VISIBLE:View.GONE);
         tmdbCredit.setVisibility(tmdb?View.VISIBLE:View.GONE);
         tvmazeCredit.setText(mazeData?"Data: TVmaze · CC BY-SA 4.0 (see About for licence)":"Artwork: TVmaze");
         tvmazeCredit.setVisibility(mazeData||mazeArt?View.VISIBLE:View.GONE);
         tvmazeCredit.setOnClickListener(v->openProvider(tvmazeRecord(mediaText(s,"metadata_url"))));
-        if(!java.util.Arrays.equals(priorArt,snap.artwork)){priorArt=snap.artwork;if(priorArt==null){image.setImageDrawable(null);image.setVisibility(View.GONE);}else{image.setImageBitmap(BitmapFactory.decodeByteArray(priorArt,0,priorArt.length));image.setVisibility(View.VISIBLE);}}
+        if(!java.util.Arrays.equals(priorArt,snap.artwork)||(snap.artwork!=null&&image.getDrawable()==null)){priorArt=snap.artwork;if(priorArt==null){image.setImageDrawable(null);image.setVisibility(View.GONE);}else{image.setImageBitmap(BitmapFactory.decodeByteArray(priorArt,0,priorArt.length));image.setVisibility(View.VISIBLE);}}
     }
     private void refreshDiagnostics(MediaListener.Snapshot snap){
         JSONObject s=snap.state;
