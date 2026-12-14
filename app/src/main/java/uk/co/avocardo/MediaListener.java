@@ -293,7 +293,7 @@ public class MediaListener extends NotificationListenerService {
         }
         sessions.removeIf(c->!allowed(c.getPackageName(),prefs)); sessions.sort((a,b)->Integer.compare(priority(b),priority(a)));
         JSONArray raw=new JSONArray();
-        JSONObject current=new JSONObject(); byte[] art=null; String plexId=null;
+        JSONObject current=new JSONObject(); byte[] art=null; String plexId=null; String smartTubeArtUri="";
         put(current,"schema_version",2); put(current,"app_version",BuildConfig.VERSION_NAME); put(current,"app_version_code",BuildConfig.VERSION_CODE); put(current,"device_model",android.os.Build.MODEL); put(current,"state","idle"); put(current,"session_count",sessions.size()); put(current,"android_session_count",observedSessionCount); put(current,"android_plex_session_count",observedPlexSessions); put(current,"plex_monitor_enabled",prefs.getBoolean("monitor_plex",true));
         if(noticeCheck!=null)put(current,"plex_notification_check",noticeCheck.result());
         put(current,"plex_notification_recovery",recoveredPlex?"fresh_controller":"not_available");
@@ -329,7 +329,7 @@ public class MediaListener extends NotificationListenerService {
             if("Plex".equals(current.optString("app"))){
                 plexId=MetadataEnricher.plexId(m==null?null:m.getString(MediaMetadata.METADATA_KEY_MEDIA_ID));
                 MetadataEnricher.normalizePlex(current,plexId);
-            }else if(YoutubeMetadata.supported(current.optString("app")))YoutubeMetadata.normalize(current,c,m,p);
+            }else if(YoutubeMetadata.supported(current.optString("app"))){YoutubeMetadata.normalize(current,c,m,p);smartTubeArtUri=YoutubeMetadata.sessionArtworkUri(current,m);}
             if(p!=null){long pos=p.getPosition();if(pos>=0&&p.getState()==PlaybackState.STATE_PLAYING&&p.getLastPositionUpdateTime()>0)pos+=(long)(Math.max(0,SystemClock.elapsedRealtime()-p.getLastPositionUpdateTime())*(double)p.getPlaybackSpeed());
                 if(pos>=0&&duration!=null)pos=Math.min(pos,duration);put(current,"position_ms",pos<0?null:pos);put(current,"remaining_ms",pos>=0&&duration!=null?Math.max(0,duration-pos):null);put(current,"buffered_position_ms",p.getBufferedPosition()>=0?p.getBufferedPosition():null);put(current,"state",state(p.getState()));put(current,"speed",p.getPlaybackSpeed());put(current,"supported_actions",p.getActions());put(current,"progress_pct",pos>=0&&duration!=null?Math.round(1000.0*pos/duration)/10.0:null);}
             Bitmap sessionBitmap=bitmap(m);
@@ -342,7 +342,7 @@ public class MediaListener extends NotificationListenerService {
         }
         if(sessions.isEmpty()){clearArtworkCache();put(current,"artwork_available",false);}
         if(enricher!=null&&"Plex".equals(current.optString("app"))) art=enricher.enrich(current,art,plexId);
-        if(youtube!=null&&YoutubeMetadata.supported(current.optString("app")))art=youtube.artwork(current,art,prefs);
+        if(youtube!=null){if(YoutubeMetadata.supported(current.optString("app")))art=youtube.artwork(current,art,prefs,smartTubeArtUri);else youtube.resetSessionArtwork();}
         put(current,"artwork_available",art!=null);
         TivimateReader.appendObservation(current,this,prefs);
         if("TiviMate".equals(current.optString("app"))&&"vod".equals(current.optString("tivimate_mode"))&&current.has("tivimate_vod_progress_status")){
