@@ -1462,6 +1462,14 @@ public class MainActivity extends Activity {
         long seconds=millis/1000;
         return seconds>=3600?String.format(java.util.Locale.ROOT,"%d:%02d:%02d",seconds/3600,(seconds/60)%60,seconds%60):String.format(java.util.Locale.ROOT,"%d:%02d",seconds/60,seconds%60);
     }
+    static String nowPlayingCategory(String type){
+        switch(type){
+            case "film": return "Film"; case "episode": return "TV episode";
+            case "video": return "Video"; case "live_tv": return "Live TV";
+            case "music": return "Music"; case "podcast": return "Podcast";
+            case "audiobook": return "Audiobook"; default: return "";
+        }
+    }
     private static String timingNote(String value){
         if(value.isEmpty())return "";
         String lower=value.toLowerCase(java.util.Locale.ROOT);
@@ -1501,8 +1509,8 @@ public class MainActivity extends Activity {
             if(!"unknown".equals(state)&&!"idle".equals(state)&&!state.isEmpty())stateLabel=state.substring(0,1).toUpperCase(java.util.Locale.ROOT)+state.substring(1).replace('_',' ');
             note=timingNote(mediaText(s,"tivimate_programme_progress_status"));
             if(note.isEmpty())note="Live TV · last observed information";
-        }else if("Spotify".equals(app)||"podcast".equals(type)||"audiobook".equals(type)){
-            String artist=mediaText(s,"artist"), album=mediaText(s,"album");
+        }else if("Spotify".equals(app)||"music".equals(type)||"podcast".equals(type)||"audiobook".equals(type)){
+            String artist=distinctMedia(mediaText(s,"artist"),heading,""), album=mediaText(s,"album");
             subtitle=joinMedia(artist,distinctMedia(album,heading,artist),"\n");
         }else if(!app.isEmpty()){
             String series=mediaText(s,"series_name");
@@ -1533,7 +1541,10 @@ public class MainActivity extends Activity {
             if("theme_music_workaround".equals(s.optString("plex_troubleshooting")))
                 note="Possible Plex theme music issue. Turn Theme Music off in Plex, force stop Plex (do not clear data), then reopen and retry. Playback is not verified.";
         }
-        playerSource.setText(app.isEmpty()?"Now playing":app);playerSource.setTextColor(Appearance.readable(this,accent));playerState.setText(stateLabel);playerState.setVisibility(stateLabel.isEmpty()?View.GONE:View.VISIBLE);
+        String displaySource=s.optBoolean("generic_media_provider",false)?GenericMediaPolicy.displayName(this,mediaText(s,"package")):app;
+        if(displaySource.isEmpty())displaySource=app;
+        String categoryLabel=nowPlayingCategory(type);
+        playerSource.setText(displaySource.isEmpty()?"Now playing":joinMedia(displaySource,categoryLabel," · "));playerSource.setTextColor(Appearance.readable(this,accent));playerState.setText(stateLabel);playerState.setVisibility(stateLabel.isEmpty()?View.GONE:View.VISIBLE);
         now.setText(heading);playerSubtitle.setText(subtitle);playerSubtitle.setVisibility(subtitle.isEmpty()?View.GONE:View.VISIBLE);
         progress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
         progress.setVisibility(Double.isFinite(shownProgress)?View.VISIBLE:View.GONE);progress.setProgress(Double.isFinite(shownProgress)?(int)Math.round(Math.max(0,Math.min(100,shownProgress))*10):0);
