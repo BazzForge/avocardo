@@ -6,9 +6,9 @@
     prepareRecent(data,recent){
       // Remove every previously attached transient thumbnail before the next
       // list is rendered. Only the current visible rows may carry a JPEG.
-      for(const activity of visible){delete activity.android_display_jpeg;delete activity.display_thumbnail_source;}
+      for(const activity of visible){if(activity.android_display_jpeg){delete activity.android_display_jpeg;delete activity.display_thumbnail_source;}}
       visible=recent;artworkToken="";
-      const ids=[...new Set(recent.map(videoId).filter(Boolean))].slice(0,10);
+      const ids=data.cached_ms?[]:[...new Set(recent.map(videoId).filter(Boolean))].slice(0,10);
       const report=reportIds.get(data);
       if(!report)return;
       try{
