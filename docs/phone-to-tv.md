@@ -4,8 +4,6 @@
 
 Typing passwords, broker addresses and API keys with a TV remote is no fun. Set everything up on your Android phone first, then copy your chosen settings to your Shield or Android TV using a QR code.
 
-![Three steps: configure on your phone, scan the TV's pairing QR code, approve transfer on the TV. Encrypted local transfer; no cloud account required.](assets/phone-to-tv-qr.svg)
-
 The QR code pairs the devices; it does not contain your MQTT password or API keys. Your selected saved settings travel directly over your home network in an authenticated, encrypted transfer. No cloud account or upload is required.
 
 ### 1. Get both devices ready
