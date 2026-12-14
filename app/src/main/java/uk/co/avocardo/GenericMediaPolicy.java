@@ -3,6 +3,28 @@ package uk.co.avocardo;
 /** Device-local generic provider policy. Discovery is not consent. */
 final class GenericMediaPolicy {
     private GenericMediaPolicy() {}
+    private static final int CONSENT_REVISION = 1;
+    private static String key(String name, String suffix) { return "generic_media_" + name + "_" + suffix; }
+    static boolean enabled(android.content.SharedPreferences prefs, String name) {
+        return validPackage(name) && monitorAllowed(name,prefs.getBoolean(key(name,"monitor"),false),prefs.getInt(key(name,"monitor_revision"),0)==CONSENT_REVISION);
+    }
+    static boolean historyEnabled(android.content.SharedPreferences prefs, String name) {
+        return enabled(prefs,name) && historyAllowed(name,true,true,prefs.getBoolean(key(name,"history"),false),prefs.getInt(key(name,"history_revision"),0)==CONSENT_REVISION);
+    }
+    static boolean setMonitoring(android.content.SharedPreferences prefs,String name,boolean enabled) {
+        if(!validPackage(name))return false;
+        android.content.SharedPreferences.Editor edit=prefs.edit();
+        if(enabled)edit.putBoolean(key(name,"monitor"),true).putInt(key(name,"monitor_revision"),CONSENT_REVISION);
+        else edit.remove(key(name,"monitor")).remove(key(name,"monitor_revision")).remove(key(name,"history")).remove(key(name,"history_revision"));
+        return edit.commit();
+    }
+    static boolean setHistory(android.content.SharedPreferences prefs,String name,boolean enabled) {
+        if(!validPackage(name)||enabled&&!enabled(prefs,name))return false;
+        android.content.SharedPreferences.Editor edit=prefs.edit();
+        if(enabled)edit.putBoolean(key(name,"history"),true).putInt(key(name,"history_revision"),CONSENT_REVISION);
+        else edit.remove(key(name,"history")).remove(key(name,"history_revision"));
+        return edit.commit();
+    }
     static boolean validPackage(String name) {
         return name != null && name.length() <= 255
             && name.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
