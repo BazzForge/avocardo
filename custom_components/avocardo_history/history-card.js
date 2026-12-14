@@ -69,6 +69,8 @@ function historyArtwork(activity){
  const local=localSmartTubeArtwork(activity);
  if(local)return local;
  const id=activity?.details?.history_video_id;
+ const embedded=activity?.android_display_jpeg;
+ if(activity?.provider==="SmartTube"&&typeof id==="string"&&/^[A-Za-z0-9_-]{11}$/.test(id)&&typeof embedded==="string"&&embedded.length>=4&&embedded.length<=43692&&embedded.startsWith("/9j/")&&/^[A-Za-z0-9+/]+={0,2}$/.test(embedded))return "data:image/jpeg;base64,"+embedded;
  if(activity?.provider==="SmartTube"&&typeof id==="string"&&/^[A-Za-z0-9_-]{11}$/.test(id)&&activity.display_thumbnail_source==="YouTube"&&activity.display_thumbnail==="https://i.ytimg.com/vi/"+id+"/mqdefault.jpg")return activity.display_thumbnail;
  const url=activity?.details?.poster_url;
  return validPoster(url)?url:"";
@@ -586,7 +588,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
     toggle.textContent="Filters"+(Object.values(controls).some(v=>v.value)?" •":"")+" ▾";
     if(!recent.length)element("p",feed,"No matching activity").className="empty";
     for(const activity of recent){
-      const event=element("button",feed);event.className="event";event.type="button";event.setAttribute("aria-expanded","false");
+      const event=element("button",feed);event.className="event";event.type="button";event.setAttribute("aria-expanded","false");event._avocardoActivity=activity;
       element("span",event,activity.type==="music"?"♫":"▶").className="glyph";
       this.activityThumbnail(event,activity);
       const body=element("div",event);
@@ -995,6 +997,23 @@ class AvocardoHistoryQueryCard extends HTMLElement {
     this.cardNote(card,"Films, TV shows, online video and live TV · Music excluded");
   }
 
+  refreshAndroidDisplay(){
+    // Update only visible activity rows; preserve focus, scroll and filters.
+    for(const event of this.result?.querySelectorAll(".event")||[]){
+      const activity=event._avocardoActivity;if(!activity)continue;
+      const title=event.querySelector(".event-title");
+      if(title&&activity.display_title)title.textContent=activity.display_title;
+      if(activity.android_display_jpeg&&!event.querySelector(".event-thumbnail"))this.activityThumbnail(event,activity);
+      const detail=event.nextElementSibling;
+      if(detail?.classList.contains("event-detail")&&!detail.hidden){
+        const heading=detail.querySelector("h3");if(heading&&activity.display_title)heading.textContent=activity.display_title;
+        if(activity.android_display_jpeg&&!detail.querySelector(".detail-art")){
+          const date=new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short",timeZone:this.latestData.zone}).format(new Date(activity.last_seen*1000));
+          this.activityDetails(detail,activity,date);
+        }
+      }
+    }
+  }
   activityThumbnail(event,activity) {
     const url=historyArtwork(activity);
     if(!activity.title||!url)return;
