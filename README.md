@@ -221,6 +221,8 @@ The four proposed music and podcast services below are planned, not currently av
 |---|---|
 | [TMDB](https://www.themoviedb.org/) | Films, TV shows, posters, backdrops, descriptions and genres |
 | [TVmaze](https://www.tvmaze.com/) | Television series, episodes and artwork |
+| [YouTube Data API v3](https://developers.google.com/youtube/v3) — **optional, experimental** | Video metadata, including titles, when available |
+| YouTube public thumbnail images | Video artwork using a detected video ID; no API key required |
 | [IPTV-org](https://github.com/iptv-org/api) | Worldwide television channel and logo catalogue |
 | [Wikimedia Commons](https://commons.wikimedia.org/) | Television channel logo images |
 | [Imgur](https://imgur.com/) | Television channel logo images |
@@ -230,6 +232,21 @@ The four proposed music and podcast services below are planned, not currently av
 | [Apple Podcasts](https://podcasts.apple.com/) — **planned** | Supplementary podcast information |
 | Your configured Plex server | Additional media information |
 | Your configured XMLTV provider | Electronic Programme Guide information and available channel logos |
+
+### YouTube and SmartTube: thumbnails and video titles
+
+AvoCARDo's experimental online-video detection uses locally available playback information to identify videos. When a valid YouTube video ID is available, public YouTube thumbnail images can be loaded directly without a YouTube API key. Thumbnails may appear after a short delay; availability depends on the detected ID, network connection and YouTube.
+
+An optional YouTube Data API v3 key is intended for additional video metadata, such as the actual video title. It is not required for basic monitoring or public thumbnail retrieval. A channel name or generic playback label is not necessarily the video title; title recovery and consistency between Buddy and Home Assistant History are still being refined.
+
+To obtain your own API key for a build that exposes YouTube metadata settings:
+
+1. Open the [Google Cloud console](https://console.cloud.google.com/) and select or create a project.
+2. Enable [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com).
+3. Under **APIs & Services → Credentials**, create an API key and restrict it to YouTube Data API v3. Apply compatible application restrictions where possible.
+4. Enter the key in Buddy's YouTube metadata settings, if available in your installed build. Do not share the key in screenshots, logs or public repositories.
+
+Google applies [API quotas](https://developers.google.com/youtube/v3/getting-started#quota) and [YouTube API terms](https://developers.google.com/youtube/terms/api-services-terms-of-service). Optional metadata requests and public thumbnail requests go to Google/YouTube and can reveal the requested video ID and connection information. No Google account sign-in is required in Buddy for public thumbnails. See [Google's privacy policy](https://policies.google.com/privacy).
 
 ### Television channel logos and programme guides
 
@@ -285,7 +302,7 @@ Yes. Buddy can record playback history in encrypted local storage and, when hous
 
 **Do I need API keys?**
 
-Basic media monitoring does not require external API keys. Some optional metadata services may require your own free account or API credentials.
+Basic media monitoring does not require external API keys. YouTube and SmartTube public thumbnails can be retrieved without a key when a valid video ID is detected. Optional YouTube title/metadata enrichment and other metadata services may require your own API credentials. See [YouTube and SmartTube setup](#youtube-and-smarttube-thumbnails-and-video-titles).
 
 **Why is some media information missing?**
 
