@@ -174,6 +174,10 @@ class JournalReceiver:
                     title=excluded.title,kind=excluded.kind""",
                     (day,entity,new.app,new.kind,new.key,session,new.title if self.history.titles else None,amount,new.ts))
             self.history.record_video_hours(db,new,session,seconds)
+            if self.history.titles and new.app == "SmartTube" and b.get("history_video_id"):
+                # The verified journal carries a locally observed ID, not API metadata.
+                db.execute("INSERT INTO recent_details VALUES (?,?,?) ON CONFLICT(media_key) DO NOTHING",
+                           (new.key,json.dumps({"history_video_id":b["history_video_id"]}),new.ts))
             db.execute("""INSERT INTO journal_activity VALUES (?,?,?,?,?,?)
                 ON CONFLICT(device) DO UPDATE SET media_key=excluded.media_key,kind=excluded.kind,
                 session=excluded.session,end_ms=excluded.end_ms,position_ms=excluded.position_ms""",
