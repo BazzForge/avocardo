@@ -24,7 +24,7 @@ final class ProviderConsent {
     static int revision() { return REVISION; }
     static boolean managed(String key) {
         switch (key) {
-            case "metadata_enabled": case "tvmaze_enabled": case "plex_enabled":
+            case "metadata_enabled": case "tvmaze_enabled": case "plex_enabled": case "smarttube_history_artwork":
             case "monitor_spotify": case "spotify_history_enabled":
             case "monitor_antennapod": case "antennapod_history_enabled": case "monitor_audiobook": case "audiobook_history_enabled":
             case "tivimate_public_catalogue_enabled": case "tivimate_reader_enabled": case "plex_reader_enabled": case "plex_companion_enabled":
@@ -35,6 +35,8 @@ final class ProviderConsent {
     static String disclosure(String key) {
         String detail;
         switch (key) {
+            case "smarttube_history_artwork":
+                detail="Keeps small thumbnails from the local SmartTube media session in your Home Assistant viewing history. Your MQTT broker, Home Assistant Recorder and backups may retain these images. No external lookup or title search is performed. Enable only for artwork you are authorised to retain."; break;
             case "metadata_enabled":
                 detail="TMDB receives media matching details and your API credential; returned metadata and artwork may be cached, displayed and sent through MQTT. Non-commercial API terms and attribution apply.\nhttps://www.themoviedb.org/terms-of-use\nhttps://www.themoviedb.org/privacy-policy"; break;
             case "tvmaze_enabled":
