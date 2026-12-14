@@ -1,7 +1,7 @@
 /* Optional, local Lovelace card for the History overview API. */
 // Modified 2026-12-14: private standalone History panels.
-const frontendVersion="0.4.2";
-const panelModes=[["overview","Full overview"],["totals","Total playback"],["trend","Viewing over time"],["habits","Viewing habits"],["provider","Apps used"],["device","Devices used"],["type","Content types"],["genre","All genres"],["recent","Recent activity"],["heatmap","Viewing heatmap"],["ranked","Most watched"],["comparison","Period comparison"],["insights","Viewing insights"],["music","Music statistics"],["film_genres","Film genres"],["tv_genres","TV show genres"]];
+const frontendVersion="0.4.4";
+const panelModes=[["overview","Full overview"],["totals","Total playback"],["trend","Viewing over time"],["habits","Viewing habits"],["provider","Apps used"],["device","Devices used"],["type","Content types"],["genre","All genres"],["recent","Recent activity"],["heatmap","Viewing heatmap"],["ranked","Viewing statistics"],["comparison","Period comparison"],["insights","Viewing insights"],["music","Music statistics"],["film_genres","Film genres"],["tv_genres","TV show genres"]];
 // Share only in-flight requests within the same authenticated HA connection.
 // Never retain household history after a request completes; Refresh stays fresh.
 const pendingOverview=new WeakMap();
@@ -331,6 +331,11 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       .layout-tile-tools:has(>button:nth-of-type(4):last-of-type){grid-template-columns:38px 38px 38px 38px minmax(0,1fr)}
       @container history-tile (max-width:245px){.layout-tile-tools{grid-template-columns:repeat(3,minmax(0,1fr))}.layout-tile-tools select{grid-column:1/-1}}
       .version-line{white-space:normal}
+      .viewing-stat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-content:start}
+      .viewing-stat{min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:8px;padding:12px;background:color-mix(in srgb,var(--av-accent) 5%,var(--av-panel));border:1px solid var(--av-line);border-radius:10px}
+      .viewing-stat small{font-size:11px;line-height:1.4;color:var(--av-muted);overflow-wrap:anywhere}
+      .viewing-stat strong{font-size:clamp(18px,5cqw,29px);font-variant-numeric:tabular-nums;color:var(--av-text);line-height:1.2}
+      @container history-tile (max-width:240px){.viewing-stat-grid{grid-template-columns:minmax(0,1fr)}}
     `);
     const card = element("ha-card", root);
     const topline=element("div",card);topline.className="topline";
@@ -583,7 +588,38 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       for(let y=0;y<7;y++){element("span",chart,["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][y]);for(let h=0;h<24;h++){const cell=element("span",chart);const value=Math.max(0,Number(heat[y][h])||0);cell.className="heatmap-cell";cell.style.backgroundColor="rgba(var(--ht-rgb,132,190,81),"+(value?0.12+0.88*value/max:.04)+")";cell.title=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][y]+" "+String(h).padStart(2,"0")+":00 — "+this.duration(value);cell.setAttribute("aria-label",cell.title);}}
       const ticks=element("div",section);ticks.className="heatmap-ticks";for(const label of ["00:00","06:00","12:00","18:00","23:00"])element("span",ticks,label);
       note("Recorded video playback only · local time · darker cells indicate less viewing.");if(data.video_hours?.unknown_seconds>0)note("Partial hourly coverage: "+this.duration(data.video_hours.unknown_seconds)+" has no retained clock hour.");
-    }else if(key==="ranked"||key==="music"){
+    }else if(key==="ranked"){
+      // Keep the original panel identifier, preserving every saved layout.
+      const stats=data.insights?.viewing_stats;
+      const counts=stats&&typeof stats==="object"?stats:null;
+      const grid=element("div",section);grid.className="viewing-stat-grid";
+      const metric=(label,value)=>{const box=element("div",grid);box.className="viewing-stat";element("small",box,label);element("strong",box,value);};
+      const valid=n=>Number.isSafeInteger(n)&&n>=0;
+      const minimum=(n,partial)=>valid(n)?(partial?(n>0?"≥ "+n:"—"):String(n)):"—";
+      const incomplete=Boolean(data.pending_unavailable||data.snapshot_may_be_stale||data.cached_ms||Number(data.pending_seconds)>0);
+      const titleSets={film:new Set(),episode:new Set(),video:new Set()},series=new Set();
+      const recent=(Array.isArray(data.recent)?data.recent:[]).filter(x=>["film","episode","video","live_tv"].includes(x.type)&&Number(x.seconds)>0);
+      // Compatibility with older HA integrations: never turn a bounded ranking into
+      // an exact total, never count pause/resume as different titles.
+      const rows=[...(Array.isArray(data.insights?.ranked)?data.insights.ranked:[]),...recent];
+      for(const row of rows){
+        const title=typeof row.title==="string"?row.title.trim().toLocaleLowerCase():"";
+        if(title&&titleSets[row.type])titleSets[row.type].add(title);
+        if(row.type==="episode"){
+          const name=row.details?.series_name||row.series_name;
+          if(typeof name==="string"&&name.trim())series.add(name.trim().toLocaleLowerCase());
+        }
+      }
+      for(const [label,field,kind] of [["Films played","films","film"],["TV episodes played","episodes","episode"],["Online videos played","videos","video"]]){
+        metric(label,counts?minimum(counts[field],counts.titles_partial!==false||incomplete):minimum(titleSets[kind].size,true));
+      }
+      metric("Different TV series",counts?minimum(counts.series,counts.series_partial!==false||incomplete):minimum(series.size,true));
+      const fullAverage=counts&&valid(counts.video_sessions)&&counts.video_sessions>0&&Number.isFinite(counts.video_seconds)&&counts.video_seconds>=0&&!incomplete;
+      metric(fullAverage?"Average session":"Avg recent session",fullAverage?this.duration(counts.video_seconds/counts.video_sessions):recent.length?this.duration(recent.reduce((sum,row)=>sum+Number(row.seconds),0)/recent.length):"—");
+      metric("Active playback days",String(daily.filter(([,v])=>Number(v)>0).length));
+      note("Distinct recorded titles, not finished programmes. Pause and resume does not count a title twice. Active days include all selected media.");
+      if(!counts||incomplete||counts.titles_partial||counts.series_partial)note("≥ means at least this many identified titles. Missing values (—) require retained title or series metadata. Older household reports and pending sync can limit coverage; recent-session averages use the retained recent entries only.");
+    }else if(key==="music"){
       if(key==="music"){const seconds=Number(data.breakdowns?.type?.music)||0;stat("Listening time",this.duration(seconds));}
       const rows=data.insights?.ranked;
       if(!Array.isArray(rows)){empty("Full-period title rankings require the upgraded History integration.");return;}
@@ -735,7 +771,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       const info=layoutLibrary.find(([key])=>key===id);if(!info)return;
       preview.replaceChildren();element("h3",preview,info[1]);
       const descriptions={totals:"Total recorded playback time and summary statistics for the selected period.",trend:"Playback time across calendar days or grouped date ranges.",habits:"Average recorded video viewing by hour of day, with the busiest hour highlighted.",provider:"Playback duration grouped by app, with a share chart and ranked bars.",device:"Compare recorded playback across your connected devices.",type:"Compare films, TV shows, music, live TV and online videos.",genre:"Rank classified genres across recorded media. Genre labels can overlap.",recent:"Browse recent playback sessions and expand available media details.",film_genres:"Playback breakdown by classified film genre.",tv_genres:"Playback breakdown by classified TV show genre."};
-      Object.assign(descriptions,{heatmap:"Recorded video playback by weekday and hour.",ranked:"Highest-duration recorded films, episodes and videos.",comparison:"Compare with the preceding equal-length date range.",insights:"Average playback, busiest recorded date and peak viewing hour.",music:"Listening time and retained music rankings."});element("p",preview,descriptions[id]).className="library-description";
+      Object.assign(descriptions,{heatmap:"Recorded video playback by weekday and hour.",ranked:"Distinct films, TV episodes and online videos played, identified series, average session and active days. Counts may be minimums on older household reports.",comparison:"Compare with the preceding equal-length date range.",insights:"Average playback, busiest recorded date and peak viewing hour.",music:"Listening time and retained music rankings."});element("p",preview,descriptions[id]).className="library-description";
       const sample=element("div",preview);sample.className="library-sample";sample.setAttribute("aria-label","Illustrative preview, not actual viewing data");
       const colors=["#a4d86b","#63b9a0","#83a9e3","#e3b477"];
       if(id==="totals"){
@@ -744,7 +780,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
         const plot=element("div",sample);plot.className="library-bars";for(const n of (id==="trend"?[25,58,38,74,48,86,52,70]:[8,12,18,25,42,85,65,28])){const bar=element("i",plot);bar.style.height=n+"%";}
         element("small",sample,id==="trend"?"Playback by day":"Average video minutes by hour");
       }else if(id==="heatmap"){const heat=element("div",sample);heat.className="heatmap-grid";for(let y=0;y<7;y++){element("span",heat,["M","T","W","T","F","S","S"][y]);for(let h=0;h<24;h++){const cell=element("span",heat);cell.className="heatmap-cell";cell.style.backgroundColor="rgba(var(--ht-rgb,132,190,81),"+(.1+((h+y*3)%11)/13)+")";}}
-      }else if(["comparison","insights","music","ranked"].includes(id)){for(const [label,value] of ({comparison:[["Change","+12.5%"],["Selected range","24h"],["Previous range","21h"]],insights:[["Average daily playback","2h 15m"],["Active days","12"]],music:[["Listening time","3h 10m"],["Example track","42m"]],ranked:[["Example series","8h"],["Example film","4h"]]}[id])){const row=element("div",sample);row.className="insight-stat";element("small",row,label);element("strong",row,value);}}
+      }else if(["comparison","insights","music","ranked"].includes(id)){for(const [label,value] of ({comparison:[["Change","+12.5%"],["Selected range","24h"],["Previous range","21h"]],insights:[["Average daily playback","2h 15m"],["Active days","12"]],music:[["Listening time","3h 10m"],["Example track","42m"]],ranked:[["Films played","12"],["TV episodes played","38"],["Online videos played","64"],["Active playback days","21"]]}[id])){const row=element("div",sample);row.className="insight-stat";element("small",row,label);element("strong",row,value);}}
       else if(id==="recent"){
         for(const [title,detail] of [["Example film","Plex · 48m"],["Example series","TiviMate · 24m"],["Example video","YouTube · 12m"]]){const row=element("div",sample);row.className="library-event";element("span",row,"▶");const copy=element("div",row);element("strong",copy,title);element("small",copy,detail);}
       }else{

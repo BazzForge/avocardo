@@ -165,6 +165,13 @@ final class HistoryCache {
         JSONObject result=new JSONObject(base.toString());
         double extra=pending.optDouble("seconds",0);
         result.put("pending_seconds",extra).put("seconds",base.optDouble("seconds",0)+extra).put("to",last);
+        // Distinct identity counts cannot be added across the household and journal.
+        // Keep the household count as a minimum and withhold the full-session average.
+        JSONObject statsContainer=result.optJSONObject("insights");
+        if(extra>0&&statsContainer!=null){
+            JSONObject stats=statsContainer.optJSONObject("viewing_stats");
+            if(stats!=null){stats.put("titles_partial",true).put("series_partial",true);stats.remove("video_sessions");stats.remove("video_seconds");}
+        }
         addNumbers(result.getJSONObject("daily"),pending.getJSONObject("daily"));
         combineVideoHours(result,base,pending);
         combineVideoHeatmap(result,base,pending);

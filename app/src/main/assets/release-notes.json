@@ -1,4 +1,9 @@
 {
+  "0.4.4": [
+    "History now stays below the Android status bar and above the navigation bar, including display cutouts.",
+    "Viewing statistics replaces Most watched, showing distinct recorded films, episodes, online videos, series and viewing-session information.",
+    "Older household reports show minimum counts where exact totals or series details are unavailable."
+  ],
   "0.4.3": [
     "Refresh Welcome using the new circular refresh button. It also checks for updates unless automatic checks are paused.",
     "Software updates are simpler, with clearer messages and fewer buttons.",

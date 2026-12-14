@@ -50,6 +50,16 @@ public final class HistoryDashboardActivity extends Activity {
         household=getIntent().hasExtra("household")?getIntent().getBooleanExtra("household",true):getPreferences(MODE_PRIVATE).getBoolean(SCOPE_PREF,true);
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xff17201b);setContentView(root);
+        // Android 15+ enforces edge-to-edge for target 35. Keep both the native
+        // toolbar and WebView inside the actual safe drawing area.
+        if(android.os.Build.VERSION.SDK_INT>=35){
+            root.setOnApplyWindowInsetsListener((view,insets)->{
+                android.graphics.Insets safe=insets.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout()|android.view.WindowInsets.Type.ime());
+                view.setPadding(safe.left,safe.top,safe.right,safe.bottom);
+                return android.view.WindowInsets.CONSUMED;
+            });
+            root.requestApplyInsets();
+        }
         LinearLayout bar=new LinearLayout(this);bar.setGravity(android.view.Gravity.CENTER_VERTICAL);bar.setPadding(dp(8),dp(6),dp(8),dp(6));
         Button back=toolbarButton("‹","Back");bar.addView(back,new LinearLayout.LayoutParams(dp(44),dp(44)));back.setOnClickListener(v->finish());
         scopeLabel=new TextView(this);scopeLabel.setTextColor(0xffe0eee0);scopeLabel.setTextSize(13);scopeLabel.setGravity(android.view.Gravity.CENTER);scopeLabel.setMaxLines(2);scopeLabel.setPadding(dp(5),0,dp(5),0);

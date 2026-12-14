@@ -27,6 +27,10 @@ final class HistoryReport {
     private final long[] videoHours=new long[24];
     private final long[][] videoWeekHours=new long[7][24];
     private final Map<String,Map<String,Long>> rankedTitles=new TreeMap<>();
+    private final Map<String,TreeSet<String>> distinctVideos=new TreeMap<>();
+    private final TreeSet<String> distinctSeries=new TreeSet<>();
+    private long videoMillis,videoSessions;
+    private boolean missingTitles,missingSeries;
     static boolean resumeGap(long gap){return gap>=0&&gap<=900000L;}
     static boolean videoKind(String kind){return "film".equals(kind)||"episode".equals(kind)||"video".equals(kind)||"live_tv".equals(kind);}
     static void addVideoHours(long[] buckets,long from,long until,ZoneId zone){
@@ -106,7 +110,7 @@ final class HistoryReport {
         if(!matches){lastByDevice.remove(device);identityByDevice.remove(device);return;}
         long duration=endMs-startMs;
         total+=duration;
-        if(videoKind(type))addVideoHours(videoHours,videoWeekHours,startMs,endMs,zone);
+        if(videoKind(type)){addVideoHours(videoHours,videoWeekHours,startMs,endMs,zone);videoMillis+=duration;}
         for(int i=0;i<DIMENSIONS.length;i++)for(String label:labels[i])
             groups.get(DIMENSIONS[i]).merge(label,duration,Long::sum);
         if("film".equals(type)||"episode".equals(type)){
@@ -128,6 +132,17 @@ final class HistoryReport {
             rankedTitles.computeIfAbsent(type,k->new TreeMap<>()).merge(title,duration,Long::sum);
         }
         String identity=new JSONArray(java.util.Arrays.asList(provider,point.optString("title"),point.optString("series_name"),point.optString("artist"),point.opt("season_number"),point.opt("episode_number"))).toString();
+        if("film".equals(type)||"episode".equals(type)||"video".equals(type)){
+            String raw=point.optString("title","").trim();
+            if(titles&&!raw.isEmpty()){
+                distinctVideos.computeIfAbsent(type,k->new TreeSet<>()).add(identity);
+                if("episode".equals(type)){
+                    String series=point.optString("series_name","").trim();
+                    if(series.isEmpty())missingSeries=true;
+                    else distinctSeries.add(series.toLowerCase(java.util.Locale.ROOT));
+                }
+            }else{missingTitles=true;if("episode".equals(type))missingSeries=true;}
+        }
         JSONObject last=lastByDevice.get(device);
         long gap=last==null?-1:startMs-last.optLong("last_seen_ms");
         if(last!=null&&identity.equals(identityByDevice.get(device))&&type.equals(last.optString("type"))&&provider.equals(last.optString("provider"))
@@ -135,6 +150,7 @@ final class HistoryReport {
             last.put("seconds",last.getDouble("seconds")+duration/1000.0)
                 .put("last_seen",endMs/1000.0).put("last_seen_ms",endMs);
         }else{
+            if(videoKind(type))videoSessions++;
             identityByDevice.put(device,identity);
             last=new JSONObject().put("title",titles?title:JSONObject.NULL).put("provider",provider).put("device",device)
                 .put("type",type).put("seconds",duration/1000.0).put("last_seen",endMs/1000.0)
@@ -167,7 +183,13 @@ final class HistoryReport {
             for(Map.Entry<String,Long> value:group.getValue().entrySet())
                 ranked.add(new JSONObject().put("type",group.getKey()).put("title",value.getKey()).put("seconds",value.getValue()/1000.0));
         ranked.sort((a,b)->Double.compare(b.optDouble("seconds"),a.optDouble("seconds")));
-        JSONObject insights=new JSONObject().put("heatmap",heatmap)
+        JSONObject viewingStats=new JSONObject()
+            .put("films",distinctVideos.getOrDefault("film",new TreeSet<>()).size())
+            .put("episodes",distinctVideos.getOrDefault("episode",new TreeSet<>()).size())
+            .put("videos",distinctVideos.getOrDefault("video",new TreeSet<>()).size())
+            .put("series",distinctSeries.size()).put("titles_partial",missingTitles).put("series_partial",missingSeries)
+            .put("video_sessions",videoSessions).put("video_seconds",videoMillis/1000.0);
+        JSONObject insights=new JSONObject().put("viewing_stats",viewingStats).put("heatmap",heatmap)
             .put("ranked",new JSONArray(ranked.subList(0,Math.min(100,ranked.size()))));
         return new JSONObject().put("video_hours",habits).put("video_week_hours",heatmap).put("insights",insights).put("scope","local").put("from",start.toString()).put("to",end.toString())
             .put("zone",zone.toString()).put("seconds",total/1000.0).put("daily",days)

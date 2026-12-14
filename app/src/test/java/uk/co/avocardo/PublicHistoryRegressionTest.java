@@ -90,6 +90,30 @@ public class PublicHistoryRegressionTest {
   assertEquals(20,ranked.getJSONObject(0).getDouble("seconds"),0);
   assertEquals(30,result.getDouble("seconds"),0);
  }
+ @Test public void viewingStatsCountDistinctMediaAndDoNotCountResumeTwice() throws Exception {
+  java.time.LocalDate day=java.time.LocalDate.of(2026,12,14);
+  java.time.ZoneId zone=java.time.ZoneId.of("UTC");
+  HistoryReport report=new HistoryReport("today","","",java.util.Collections.emptyMap(),day,zone);
+  long t=day.atStartOfDay(zone).toInstant().toEpochMilli();
+  org.json.JSONObject film=new org.json.JSONObject().put("app","Plex").put("content_type","film").put("title","Film");
+  org.json.JSONObject episode=new org.json.JSONObject().put("app","Plex").put("content_type","episode").put("title","Episode").put("series_name","Show").put("season_number",1).put("episode_number",1);
+  report.add(film,"device",t,t+10000);
+  report.add(film,"device",t+20000,t+30000);
+  report.add(episode,"device",t+30000,t+40000);
+  report.add(new org.json.JSONObject(episode.toString()).put("episode_number",2),"device",t+40000,t+50000);
+  org.json.JSONObject s=report.json().getJSONObject("insights").getJSONObject("viewing_stats");
+  assertEquals(1,s.getInt("films"));assertEquals(2,s.getInt("episodes"));assertEquals(1,s.getInt("series"));
+  assertEquals(3,s.getLong("video_sessions"));assertEquals(40,s.getDouble("video_seconds"),0);
+ }
+ @Test public void viewingStatsRespectTitleRetention() throws Exception {
+  java.time.LocalDate day=java.time.LocalDate.of(2026,12,14);
+  java.time.ZoneId zone=java.time.ZoneId.of("UTC");long t=day.atStartOfDay(zone).toInstant().toEpochMilli();
+  HistoryReport report=new HistoryReport("today","","",java.util.Collections.emptyMap(),day,zone);
+  report.add(new org.json.JSONObject().put("app","Plex").put("content_type","episode").put("title","Private").put("series_name","Private series"),"device",t,t+10000,false);
+  org.json.JSONObject s=report.json().getJSONObject("insights").getJSONObject("viewing_stats");
+  assertEquals(0,s.getInt("episodes"));assertEquals(0,s.getInt("series"));
+  assertTrue(s.getBoolean("titles_partial"));assertTrue(s.getBoolean("series_partial"));
+ }
  @Test public void creditsWallTimeNotMediaTime() {
   assertEquals(10000L,PlaybackAccounting.creditedMillis(10000,20000,2));
   assertEquals(10000L,PlaybackAccounting.creditedMillis(10000,5000,.5));
