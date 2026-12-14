@@ -40,3 +40,24 @@ for(const path of ["custom_components/avocardo_history/history-card.js","app/src
 console.log("SmartTube local artwork renderer regression checks passed");
 
 require('./android-history-display.test.cjs');
+
+for(const path of ["custom_components/avocardo_history/history-card.js","app/src/main/assets/history-dashboard/history-card.js"]){
+ const source=fs.readFileSync(path,"utf8");
+ assert.match(source,/button\.event\[aria-expanded="true"\]\{grid-template-columns:minmax\(0,1fr\)/);
+ assert.match(source,/\.event-detail \.detail-art img\{display:block;width:100%;height:auto/);
+ assert.match(source,/\[aria-expanded="true"\] \.event-meta\{display:none!important/);
+ const context=vm.createContext({HTMLElement:class{},customElements:{get(){},define(){}},window:{customCards:[]},check:assert.equal});
+ vm.runInContext(source,context);
+ vm.runInContext(`
+ const makeRow=()=>({expanded:"false",setAttribute(key,value){if(key==="aria-expanded")this.expanded=value;}});
+ const makeDetail=()=>({hidden:true,contents:null,replaceChildren(){this.contents=null;}});
+ const a=makeRow(),b=makeRow(),one=makeDetail(),two=makeDetail();
+ const feed={querySelectorAll(selector){return selector===".event-detail"?[one,two]:[a,b];}};
+ const card={activityDetails(panel,activity){panel.contents=activity;}};
+ const toggle=(row,panel,name)=>AvocardoHistoryQueryCard.prototype.toggleActivity.call(card,feed,row,panel,name,"date");
+ toggle(a,one,"First");check(a.expanded,"true");check(one.hidden,false);check(one.contents,"First");check(two.hidden,true);
+ toggle(b,two,"Second");check(a.expanded,"false");check(one.hidden,true);check(one.contents,null);check(b.expanded,"true");check(two.hidden,false);check(two.contents,"Second");
+ toggle(b,two,"Second");check(b.expanded,"false");check(two.hidden,true);check(two.contents,null);
+ `,context);
+}
+console.log("Expanded activity accordion and full-width artwork regression checks passed");

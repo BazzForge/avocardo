@@ -376,6 +376,15 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       :host([studio-standalone]) ha-card{padding:8px}:host([studio-standalone]) .bottom-clearance{height:0}:host([studio-standalone]) .topline{grid-template-columns:minmax(0,1fr)}:host([studio-standalone]) .mark{display:none}:host([studio-standalone]) .header h2{font-size:19px;overflow-wrap:normal}:host([studio-standalone]) .quick-periods{grid-row:2;grid-column:1/-1;flex-wrap:wrap}:host([studio-standalone]) .version-line{white-space:normal}
 
       @media(max-width:350px){.grid{grid-template-columns:minmax(0,1fr)}}
+      /* Expanded activity: compact title-only header and full-width artwork. */
+      .activity .feed>button.event[aria-expanded="true"]{grid-template-columns:minmax(0,1fr);gap:0;min-height:36px;padding:7px 8px;align-items:center}
+      .activity .feed>button.event[aria-expanded="true"]>.event-thumbnail,.activity .feed>button.event[aria-expanded="true"]>.glyph,.activity .feed>button.event[aria-expanded="true"]>.duration,.activity .feed>button.event[aria-expanded="true"] .event-meta{display:none!important}
+      .activity .feed>button.event[aria-expanded="true"] .event-title{margin:0;line-height:1.4}
+      .activity .feed>.event-detail,.activity .feed>.event-detail.has-art{grid-template-columns:minmax(0,1fr);padding:0 0 14px;gap:12px;min-width:0}
+      .activity .feed>.event-detail .detail-art{width:100%;max-width:100%;min-width:0}
+      .activity .feed>.event-detail .detail-art img{display:block;width:100%;height:auto;max-width:100%;object-fit:contain;border-radius:0 0 8px 8px}
+      .activity .feed>.event-detail .detail-copy{padding:0 8px}
+      .activity .feed>.event-detail .detail-copy>h3{display:none}
     `);
     const card = element("ha-card", root);
     const topline=element("div",card);topline.className="topline";
@@ -597,12 +606,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       element("p",body,[activity.provider,this.deviceLabel(activity.device),date].filter(Boolean).join(" · ")).className="event-meta";
       element("span",event,this.duration(activity.seconds)+"  ›").className="duration";
       const detail=element("div",feed);detail.className="event-detail";detail.hidden=true;
-      event.addEventListener("click",()=>{
-        const open=detail.hidden;
-        for(const other of feed.querySelectorAll(".event-detail")){other.hidden=true;other.replaceChildren();}
-        for(const other of feed.querySelectorAll(".event"))other.setAttribute("aria-expanded","false");
-        if(open){this.activityDetails(detail,activity,date);detail.hidden=false;event.setAttribute("aria-expanded","true");}
-      });
+      event.addEventListener("click",()=>this.toggleActivity(feed,event,detail,activity,date));
     }
     };for(const select of Object.values(controls))select.addEventListener("change",draw);draw();
     }
@@ -1031,6 +1035,17 @@ class AvocardoHistoryQueryCard extends HTMLElement {
     },{once:true});
     // Replace the icon only once artwork is available, not with a fixed empty box.
     event.insertBefore(img,event.firstChild);img.src=url;
+  }
+
+  toggleActivity(feed,event,detail,activity,date){
+    const open=detail.hidden;
+    for(const other of feed.querySelectorAll(".event-detail")){other.hidden=true;other.replaceChildren();}
+    for(const other of feed.querySelectorAll(".event"))other.setAttribute("aria-expanded","false");
+    if(open){
+      this.activityDetails(detail,activity,date);
+      detail.hidden=false;
+      event.setAttribute("aria-expanded","true");
+    }
   }
 
   activityDetails(panel,activity,date) {
