@@ -48,6 +48,21 @@ function themeInk(hex){const rgb=hex.slice(1).match(/../g).map(v=>parseInt(v,16)
 const typeLabels={film:"Films",episode:"TV shows",video:"Online videos",music:"Music",podcast:"Podcasts",audiobook:"Audiobooks",live_tv:"Live TV",other:"Other"};
 const knownGenre=name=>typeof name==="string"&&name.trim()!==""&&!["unknown","unclassified"].includes(name.trim().toLowerCase());
 const validPoster=url=>false&&typeof url==="string"&&url.length<=300&&!url.includes("..")&&(/^https:\/\/image\.tmdb\.org\/t\/p\/(?:w\d+|original)\/[A-Za-z0-9._-]+$/.test(url)||/^https:\/\/static\.tvmaze\.com\/uploads\/images\/[A-Za-z0-9_./-]+\.(?:jpg|jpeg|png)$/.test(url));
+// Local, bounded JPEG payload; no third-party image fetch is needed.
+function localSmartTubeArtwork(activity){
+ const detail=activity?.details;
+ if(activity?.provider!=="SmartTube"||detail?.source!=="Local SmartTube artwork")return "";
+ const value=detail.thumbnail_jpeg;
+ if(typeof value!=="string"||value.length<4||value.length>10924||!value.startsWith("/9j/")||!(/^[A-Za-z0-9+/]+={0,2}$/).test(value))return "";
+ return "data:image/jpeg;base64,"+value;
+}
+function historyArtwork(activity){
+ const local=localSmartTubeArtwork(activity);
+ if(local)return local;
+ const url=activity?.details?.poster_url;
+ return validPoster(url)?url:"";
+}
+
 const minutes = value => new Intl.NumberFormat(undefined, {maximumFractionDigits: 1}).format(Math.max(0, Number(value) || 0) / 60) + " min";
 function element(tag, parent, text) {
   const node = document.createElement(tag);
@@ -879,8 +894,8 @@ class AvocardoHistoryQueryCard extends HTMLElement {
   }
 
   activityThumbnail(event,activity) {
-    const url=activity.details?.poster_url;
-    if(!activity.title||!validPoster(url))return;
+    const url=historyArtwork(activity);
+    if(!activity.title||!url)return;
     const img=document.createElement("img");
     img.className="event-thumbnail";img.hidden=true;img.alt="";
     img.loading="lazy";img.decoding="async";img.referrerPolicy="no-referrer";
@@ -900,8 +915,8 @@ class AvocardoHistoryQueryCard extends HTMLElement {
     panel.replaceChildren();
     panel.classList.remove("has-art");
     const detail=activity.details||{};
-    const url=typeof detail.poster_url==="string"?detail.poster_url:"";
-    if(validPoster(url)){
+    const url=historyArtwork(activity);
+    if(url){
       const art=element("div",panel);art.className="detail-art";art.hidden=true;
       const img=document.createElement("img");img.alt="Recorded artwork";img.referrerPolicy="no-referrer";img.decoding="async";
       img.addEventListener("load",()=>{if(art.parentNode===panel&&img.naturalWidth>0&&img.naturalHeight>0){art.hidden=false;panel.classList.add("has-art");}},{once:true});
