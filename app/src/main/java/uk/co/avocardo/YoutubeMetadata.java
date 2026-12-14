@@ -94,14 +94,15 @@ final class YoutubeMetadata {
     private String sessionUri="";
     private Entry sessionEntry;
     private void clearSessionUri(){if(!sessionUri.isEmpty()){sessionEpoch++;sessionUri="";sessionEntry=null;}}
-    private byte[] sessionUriArtwork(JSONObject s,String uri){
+    private byte[] sessionUriArtwork(JSONObject s,String uri,boolean exactId){
+        String prefix=exactId?"video_id":"session_uri";
         if(!uri.equals(sessionUri)){clearSessionUri();sessionUri=uri;}
         if(sessionEntry!=null&&sessionEntry.expires>System.currentTimeMillis()){
-            put(s,"thumbnail_status",sessionEntry.art==null?"session_uri_unavailable":"session_uri_matched");
-            if(sessionEntry.art!=null)put(s,"artwork_source","SmartTube session URL");
+            put(s,"thumbnail_status",prefix+(sessionEntry.art==null?"_unavailable":"_matched"));
+            if(sessionEntry.art!=null)put(s,"artwork_source",exactId?"SmartTube video ID URL":"SmartTube session URL");
             return sessionEntry.art;
         }
-        put(s,"thumbnail_status","session_uri_pending");
+        put(s,"thumbnail_status",prefix+"_pending");
         if(closed||!pending.isEmpty())return null;
         pending=uri;long epoch=sessionEpoch;
         worker.execute(()->{
@@ -113,39 +114,36 @@ final class YoutubeMetadata {
         });
         return null;
     }
+    // The direct thumbnail option is independent of title/metadata API consent.
     synchronized byte[] artwork(JSONObject s,byte[] local,SharedPreferences prefs,String sessionUrl){
-        boolean eligible="SmartTube".equals(str(s,"app"))&&("playing".equals(str(s,"state"))||"paused".equals(str(s,"state")))&&ProviderConsent.enabled(prefs,"smarttube_session_thumbnail",false);
-        String uri=eligible?SmartTubeArtworkUri.canonical(sessionUrl,str(s,"video_id")):"";
-        if(local!=null||uri.isEmpty())clearSessionUri();
-        else return sessionUriArtwork(s,uri);
-        if(!YoutubeLookup.externalLookupsAllowed()){
-            cache.clear();
-            put(s,"metadata_status","local_only");
-            put(s,"thumbnail_status",local!=null?"session_artwork":"external_lookup_paused");
-            return local;
-        }
-        lookup.enrich(s,prefs);
-        if(local!=null){put(s,"thumbnail_status","session_artwork");return local;}
+        boolean eligible="SmartTube".equals(str(s,"app"))&&"identified".equals(str(s,"video_id_status"))&&("playing".equals(str(s,"state"))||"paused".equals(str(s,"state")));
         String id=str(s,"video_id");
-        if(!id.matches(ID)){put(s,"thumbnail_status","video_id_unavailable");return null;}
-        if(!prefs.getBoolean("youtube_thumbnail_enabled",false)){put(s,"thumbnail_status","disabled");return null;}
-        Entry e=cache.get(id);
-        if(e!=null&&e.expires>System.currentTimeMillis()){
-            put(s,"thumbnail_status",e.art==null?"unavailable":"matched");
-            if(e.art!=null)put(s,"artwork_source","YouTube thumbnail");
-            return e.art;
-        }
-        put(s,"thumbnail_status","lookup_pending");
-        if(closed||!pending.isEmpty())return null;
-        pending=id;
-        worker.execute(()->{
-            // No user-controlled URL, redirects, cookies, or credentials.
-            byte[] art=YoutubeLookup.externalLookupsAllowed()?MetadataEnricher.art("https://i.ytimg.com/vi/"+id+"/hqdefault.jpg",null,null):null;
-            synchronized(YoutubeMetadata.this){
-                if(!closed)cache.put(id,new Entry(art));
-                pending="";
+        String uri=eligible&&ProviderConsent.enabled(prefs,"smarttube_session_thumbnail",false)?SmartTubeArtworkUri.canonical(sessionUrl,id):"";
+        String direct=eligible&&ProviderConsent.enabled(prefs,"smarttube_id_thumbnail",false)?SmartTubeArtworkUri.exactIdThumbnail(id):"";
+        if(local!=null){clearSessionUri();put(s,"thumbnail_status","session_artwork");return local;}
+        // Prefer the restored exact-ID method when selected. The independently
+        // consented session URI remains available if the direct image fails.
+        if(!direct.isEmpty()){
+            Entry cached=cache.get(direct);
+            if(cached!=null&&cached.expires>System.currentTimeMillis()){
+                if(cached.art!=null){clearSessionUri();put(s,"thumbnail_status","video_id_matched");put(s,"artwork_source","SmartTube video ID URL");return cached.art;}
+                if(!uri.isEmpty()&&!uri.equals(direct))return sessionUriArtwork(s,uri,false);
+                clearSessionUri();put(s,"thumbnail_status","video_id_unavailable");return null;
             }
-        });
+            clearSessionUri();put(s,"thumbnail_status","video_id_pending");
+            if(!closed&&pending.isEmpty()){
+                pending=direct;
+                worker.execute(()->{
+                    byte[] image=MetadataEnricher.art(direct,null,null);
+                    synchronized(YoutubeMetadata.this){if(!closed)cache.put(direct,new Entry(image));pending="";}
+                });
+            }
+            return null;
+        }
+        cache.clear();
+        if(!uri.isEmpty())return sessionUriArtwork(s,uri,false);
+        clearSessionUri();
+        put(s,"thumbnail_status","external_lookup_paused");
         return null;
     }
     synchronized void resetSessionArtwork(){clearSessionUri();}
