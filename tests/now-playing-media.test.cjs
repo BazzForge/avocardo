@@ -1,0 +1,29 @@
+// Execute the actual frontend source with minimal browser registration stubs.
+const fs = require("node:fs");
+const vm = require("node:vm");
+const assert = require("node:assert/strict");
+const source = fs.readFileSync("home-assistant-card/viewmetry-card.js","utf8");
+const context = vm.createContext({URL, console, HTMLElement:class {}, customElements:{get(){return undefined},define(){}}, window:{customCards:[]}, performance:{now:()=>0}});
+vm.runInContext(source,context);
+vm.runInContext(`
+const testNow = 1700000000000;
+const settings = config({entity:"sensor.test"});
+function sample(app,content_type,extra={}){
+ return mediaData({states:{"sensor.test":{state:"playing",attributes:{app,content_type,state:"playing",title:"Example",artist:"Creator",album:"Collection",captured_at_ms:testNow,...extra}}}},settings,testNow);
+}
+for(const [app,type] of [["Spotify","music"],["AntennaPod","podcast"],["Smart AudioBook Player","audiobook"],["org.example.player","music"]]){
+ const d=sample(app,type);
+ check(d.category,type);check(d.artist,"Creator");check(d.album,"Collection");
+ check(posterRatio(settings,d),"1/1");check(posterFit(settings,d),"contain");
+}
+const video=sample("Grayjay","video");
+check(video.artist,"");check(posterRatio(settings,video),"16/9");check(posterFit(settings,video),"contain");
+check(posterRatio(settings,sample("Plex","film")),"2/3");
+check(sample("AntennaPod","podcast",{album:"Creator"}).album,"");
+check(mediaCategory("constructor","unknown"),"");
+check(categoryLabel("constructor"),"");
+check(categoryLabel("audiobook"),"Audiobook");
+check(posterRatio(config({poster_ratio:"portrait"}),sample("Spotify","music")),"2/3");
+check(posterFit(config({poster_fit:"cover"}),sample("Spotify","music")),"cover");
+`,Object.assign(context,{check:assert.equal}));
+console.log("Now Playing media parity checks passed");
