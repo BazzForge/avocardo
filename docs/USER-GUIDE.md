@@ -58,6 +58,8 @@ The existing documentation targets Android 8 or newer; the final signed release 
 
 **Welcome menu:** View current media/connection information and reopen **Setup guide** at any time. The guide does not require an AvoCARDo account. Save any draft settings before leaving a screen.
 
+**Updates on the Welcome page:** When Buddy detects an applicable newer release, an **Update available** panel appears on Welcome, showing version information and a **Download & install** button. You can also check manually under **About and licences → Software updates → Check for updates**. Review the release and Android's installation confirmation; the absence of a banner does not guarantee that a check succeeded.
+
 ## 3. Monitoring and permissions
 
 Open **Navigation → Monitoring**.
@@ -79,6 +81,18 @@ Open **Navigation → Monitoring**.
 | Open Android app / battery settings | Opens device settings to review battery restrictions and permissions |
 
 If sideloaded apps are restricted, Android may offer **Allow restricted settings** in the app's system information page. Only grant this for a trusted APK. Android TV paths vary. Battery optimisation and deep sleep can interrupt monitoring; do not assume continuous recording after force stop. Optional Plex and TiviMate accessibility permissions are separate and must be granted on each device.
+
+### Android TV and NVIDIA Shield — opening permissions manually
+
+On some Android TV devices, including NVIDIA Shield, buttons such as **Grant media / notification access**, **Open Plex accessibility settings**, **Open accessibility settings** and **Open Android app / battery settings** may not open the expected Android system screen. This depends on the device and firmware; it does not necessarily indicate an AvoCARDo fault.
+
+1. Press Home on the TV remote and open the normal Android TV **Settings** (gear icon).
+2. For accessibility, look under **Device Preferences → Accessibility** or **System → Accessibility**, then find the relevant AvoCARDo Plex or TiviMate reader and enable it. On some devices services appear under a separate Installed/Downloaded services menu.
+3. For notification access, look under **Apps → Special app access → Notification access**, or search Settings for Notification access if search is available. Allow AvoCARDo if the device exposes this permission.
+4. For battery settings, open **Apps → See all apps → AvoCARDo** and review any available battery or background settings.
+5. Return to Buddy, open **Monitoring → Refresh permission checks**, then test playback in the relevant media app.
+
+Exact menu names vary by Android version and manufacturer. Some TV firmware may not expose every permission or setting; do not assume that an unavailable permission has been granted.
 
 ## 4. Standalone history
 
@@ -206,7 +220,7 @@ AvoCARDo supplies no IPTV streams, playlists, subscriptions or EPG subscriptions
 1. Open **Media sources → TiviMate** and enable monitoring.
 2. Expand **Channel detection and permissions**.
 3. Enable **Enable experimental TiviMate channel reader**.
-4. Tap **Open accessibility settings** and grant its reader permission.
+4. Tap **Open accessibility settings** and grant its reader permission. If the button does not open Android settings on your TV or Shield, follow the manual accessibility steps in section 3.
 5. Tune a channel and display the TiviMate information bar. Check the observed channel and programme in Buddy.
 6. Reopen the information bar when changing channel. **Clear last observed channel** removes a stale observation when troubleshooting.
 
@@ -339,7 +353,7 @@ Review reports locally and remove private titles, addresses, credentials, IDs an
 
 ### About and licences
 
-- **Software updates → Check for updates:** check GitHub for the applicable release. An update check contacts GitHub; it is not a playback history upload.
+- **Software updates → Check for updates:** check GitHub for the applicable release. When an applicable update is found, the Welcome page displays the **Update available** panel. An update check contacts GitHub; it is not a playback history upload.
 - **Pause update checks for this session:** suspend update checks for the current process/session.
 - **Check a downloaded APK:** choose a trusted local APK and review package/signing/version/checksum information. A preliminary review does not guarantee trust; verify the published SHA-256 and let Android perform final signature/install validation. If signing information is unavailable, do not treat it as a match.
 - **Download & install:** where offered in the final update workflow, review the trusted source and version, verify integrity and follow Android's install confirmation. Exact automatic update behaviour requires release validation.

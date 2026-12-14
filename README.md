@@ -134,6 +134,10 @@ Buddy is intended to be distributed as a signed Android APK through GitHub relea
 
 The **[AvoCARDo User Guide](docs/USER-GUIDE.md)** walks you through installation, MQTT, every Buddy menu, media source setup, API credentials, EPG and channel logos, both Home Assistant components, customisation, backups and troubleshooting.
 
+**Buddy updates:** When a compatible update is detected, the Welcome page displays an **Update available** panel with a **Download & install** option. You can also check manually under **About and licences → Software updates**.
+
+**Android TV and NVIDIA Shield:** Some buttons that open Android permissions or accessibility settings may not launch the expected system menu. If this happens, grant the relevant permissions manually through your device's normal Android settings. The [user guide](docs/USER-GUIDE.md) explains the steps.
+
 AvoCARDo is free and open source, with no subscription or developer account required.
 
 ## Make it your own
