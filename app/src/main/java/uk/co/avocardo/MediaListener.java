@@ -211,6 +211,31 @@ public class MediaListener extends NotificationListenerService {
         return next;
     }
     private static Bitmap bitmap(MediaMetadata m){ if(m!=null)for(String k:new String[]{MediaMetadata.METADATA_KEY_DISPLAY_ICON,MediaMetadata.METADATA_KEY_ART,MediaMetadata.METADATA_KEY_ALBUM_ART})try{Bitmap b=m.getBitmap(k);if(b!=null)return b;}catch(Exception ignored){}return null; }
+    // Local SmartTube notification artwork only, tied to the same session and title.
+    // Do not fetch remote URLs, inspect unrelated notifications or substitute app icons.
+    private Bitmap smartTubeNotificationArt(MediaController controller,MediaMetadata metadata){
+        try{
+            String title=first(metadata,MediaMetadata.METADATA_KEY_TITLE,MediaMetadata.METADATA_KEY_DISPLAY_TITLE);
+            if(title==null||title.isEmpty())return null;
+            android.service.notification.StatusBarNotification[] notices=getActiveNotifications();
+            if(notices==null||notices.length>64)return null;
+            Bitmap found=null;
+            for(android.service.notification.StatusBarNotification notice:notices){
+                if(notice==null||!controller.getPackageName().equals(notice.getPackageName()))continue;
+                android.app.Notification n=notice.getNotification();
+                if(n==null||n.extras==null||!controller.getSessionToken().equals(n.extras.get(android.app.Notification.EXTRA_MEDIA_SESSION)))continue;
+                CharSequence text=n.extras.getCharSequence(android.app.Notification.EXTRA_TITLE);
+                if(text==null||!title.equals(text.toString().trim()))continue;
+                Object raw=n.extras.get(android.app.Notification.EXTRA_LARGE_ICON);
+                if(!(raw instanceof Bitmap))continue;
+                Bitmap b=(Bitmap)raw;
+                if(b.isRecycled()||b.getWidth()<96||b.getHeight()<54||b.getWidth()<1.25*b.getHeight())continue;
+                if(found!=null&&found!=b)return null;
+                found=b;
+            }
+            return found;
+        }catch(Exception ignored){return null;}
+    }
     // Inspect only current Plex notifications; never retain or export a session token.
     // An active native session always wins. A notification alone is not playback evidence.
     private MediaController notificationPlexController(PlexNoticeCheck check){
@@ -307,7 +332,13 @@ public class MediaListener extends NotificationListenerService {
             }else if(YoutubeMetadata.supported(current.optString("app")))YoutubeMetadata.normalize(current,c,m,p);
             if(p!=null){long pos=p.getPosition();if(pos>=0&&p.getState()==PlaybackState.STATE_PLAYING&&p.getLastPositionUpdateTime()>0)pos+=(long)(Math.max(0,SystemClock.elapsedRealtime()-p.getLastPositionUpdateTime())*(double)p.getPlaybackSpeed());
                 if(pos>=0&&duration!=null)pos=Math.min(pos,duration);put(current,"position_ms",pos<0?null:pos);put(current,"remaining_ms",pos>=0&&duration!=null?Math.max(0,duration-pos):null);put(current,"buffered_position_ms",p.getBufferedPosition()>=0?p.getBufferedPosition():null);put(current,"state",state(p.getState()));put(current,"speed",p.getPlaybackSpeed());put(current,"supported_actions",p.getActions());put(current,"progress_pct",pos>=0&&duration!=null?Math.round(1000.0*pos/duration)/10.0:null);}
-            art=sessionArtwork(bitmap(m));put(current,"artwork_available",art!=null);if(art!=null)put(current,"artwork_source","Android media session");
+            Bitmap sessionBitmap=bitmap(m);
+            boolean notificationArt=false;
+            if(sessionBitmap==null&&"SmartTube".equals(current.optString("app"))){
+                sessionBitmap=smartTubeNotificationArt(c,m);notificationArt=sessionBitmap!=null;
+            }
+            art=sessionArtwork(sessionBitmap);put(current,"artwork_available",art!=null);
+            if(art!=null)put(current,"artwork_source",notificationArt?"Android media notification":"Android media session");
         }
         if(sessions.isEmpty()){clearArtworkCache();put(current,"artwork_available",false);}
         if(enricher!=null&&"Plex".equals(current.optString("app"))) art=enricher.enrich(current,art,plexId);
