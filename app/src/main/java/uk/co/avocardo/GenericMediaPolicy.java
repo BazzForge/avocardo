@@ -15,7 +15,7 @@ final class GenericMediaPolicy {
         if(!validPackage(name))return false;
         android.content.SharedPreferences.Editor edit=prefs.edit();
         if(enabled)edit.putBoolean(key(name,"monitor"),true).putInt(key(name,"monitor_revision"),CONSENT_REVISION);
-        else edit.remove(key(name,"monitor")).remove(key(name,"monitor_revision")).remove(key(name,"history")).remove(key(name,"history_revision"));
+        else edit.remove(key(name,"monitor")).remove(key(name,"monitor_revision")).remove(key(name,"history")).remove(key(name,"history_revision")).remove(key(name,"category"));
         return edit.commit();
     }
     static boolean setHistory(android.content.SharedPreferences prefs,String name,boolean enabled) {
@@ -36,6 +36,22 @@ final class GenericMediaPolicy {
             case "video": return "video";
             default: return "other";
         }
+    }
+    static final String[] CATEGORIES={"auto","film","episode","video","live_tv","music","podcast","audiobook","other"};
+    static String category(android.content.SharedPreferences prefs,String name){
+        if(!validPackage(name))return "auto";
+        String value=prefs.getString(key(name,"category"),"auto");
+        for(String allowed:CATEGORIES)if(allowed.equals(value))return value;
+        return "auto";
+    }
+    static boolean setCategory(android.content.SharedPreferences prefs,String name,String value){
+        if(!validPackage(name)||!enabled(prefs,name))return false;
+        for(String allowed:CATEGORIES)if(allowed.equals(value))return prefs.edit().putString(key(name,"category"),value).commit();
+        return false;
+    }
+    static String classify(android.content.SharedPreferences prefs,String name,String genre){
+        String value=category(prefs,name);
+        return "auto".equals(value)?classify(genre):value;
     }
     static boolean validPackage(String name) {
         return name != null && name.length() <= 255
