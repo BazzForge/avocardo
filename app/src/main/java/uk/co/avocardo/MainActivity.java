@@ -730,6 +730,7 @@ public class MainActivity extends Activity {
         LinearLayout ytPanel=appPanel(root,"YouTube","youtube",false,Color.rgb(255,83,83));
         LinearLayout sharedVideo=settingsSection(root,"Shared SmartTube / YouTube settings");
         sharedVideo.addView(label("Local media sessions remain available for SmartTube and YouTube. External YouTube Data API and guessed thumbnail requests remain paused. The separate SmartTube session URL artwork option is off by default.",14,WHITE));
+        toggle(smartPanel,"Use public thumbnail by video ID (no API key)","smarttube_id_thumbnail",false);
         toggle(smartPanel,"Use SmartTube session thumbnail URL","smarttube_session_thumbnail",false);
         smartPanel.addView(label("Optional: fetch the matching artwork URL supplied by SmartTube when a local bitmap is missing. Live artwork only; externally fetched images are not saved in History.",13,MUTED));
         toggle(smartPanel,"Keep local SmartTube thumbnails in History","smarttube_history_artwork",false);
