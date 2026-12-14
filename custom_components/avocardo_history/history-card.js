@@ -592,7 +592,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       const body=element("div",event);
       element("p",body,activity.display_title||activity.title||this.displayLabel("type",activity.type)||"Media activity").className="event-title";
       const date=new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short",timeZone:data.zone}).format(new Date(activity.last_seen*1000));
-      element("p",body,[activity.provider,this.deviceLabel(activity.device),date,activity.display_title_source==="YouTube Data API"?"Title: YouTube":null,activity.display_thumbnail_source==="YouTube"?"Thumbnail: YouTube":null].filter(Boolean).join(" · ")).className="event-meta";
+      element("p",body,[activity.provider,this.deviceLabel(activity.device),date].filter(Boolean).join(" · ")).className="event-meta";
       element("span",event,this.duration(activity.seconds)+"  ›").className="duration";
       const detail=element("div",feed);detail.className="event-detail";detail.hidden=true;
       event.addEventListener("click",()=>{
