@@ -82,7 +82,42 @@ final class YoutubeMetadata {
             put(s,"video_id_status","identified");
         }else put(s,"video_id_status",ids.isEmpty()?"not_exposed":"conflicting_ids");
     }
-    synchronized byte[] artwork(JSONObject s,byte[] local,SharedPreferences prefs){
+    static String sessionArtworkUri(JSONObject s,MediaMetadata m){
+        if(!"SmartTube".equals(str(s,"app"))||!"identified".equals(str(s,"video_id_status")))return "";
+        for(String key:new String[]{MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI,MediaMetadata.METADATA_KEY_ALBUM_ART_URI,MediaMetadata.METADATA_KEY_ART_URI}){
+            String uri=SmartTubeArtworkUri.canonical(metadata(m,key),str(s,"video_id"));
+            if(!uri.isEmpty())return uri;
+        }
+        return "";
+    }
+    private long sessionEpoch=0;
+    private String sessionUri="";
+    private Entry sessionEntry;
+    private void clearSessionUri(){if(!sessionUri.isEmpty()){sessionEpoch++;sessionUri="";sessionEntry=null;}}
+    private byte[] sessionUriArtwork(JSONObject s,String uri){
+        if(!uri.equals(sessionUri)){clearSessionUri();sessionUri=uri;}
+        if(sessionEntry!=null&&sessionEntry.expires>System.currentTimeMillis()){
+            put(s,"thumbnail_status",sessionEntry.art==null?"session_uri_unavailable":"session_uri_matched");
+            if(sessionEntry.art!=null)put(s,"artwork_source","SmartTube session URL");
+            return sessionEntry.art;
+        }
+        put(s,"thumbnail_status","session_uri_pending");
+        if(closed||!pending.isEmpty())return null;
+        pending=uri;long epoch=sessionEpoch;
+        worker.execute(()->{
+            byte[] image=MetadataEnricher.art(uri,null,null);
+            synchronized(YoutubeMetadata.this){
+                if(!closed&&epoch==sessionEpoch&&uri.equals(sessionUri))sessionEntry=new Entry(image);
+                pending="";
+            }
+        });
+        return null;
+    }
+    synchronized byte[] artwork(JSONObject s,byte[] local,SharedPreferences prefs,String sessionUrl){
+        boolean eligible="SmartTube".equals(str(s,"app"))&&("playing".equals(str(s,"state"))||"paused".equals(str(s,"state")))&&ProviderConsent.enabled(prefs,"smarttube_session_thumbnail",false);
+        String uri=eligible?SmartTubeArtworkUri.canonical(sessionUrl,str(s,"video_id")):"";
+        if(local!=null||uri.isEmpty())clearSessionUri();
+        else return sessionUriArtwork(s,uri);
         if(!YoutubeLookup.externalLookupsAllowed()){
             cache.clear();
             put(s,"metadata_status","local_only");
@@ -113,5 +148,6 @@ final class YoutubeMetadata {
         });
         return null;
     }
-    synchronized void close(){closed=true;lookup.close();cache.clear();worker.shutdownNow();}
+    synchronized void resetSessionArtwork(){clearSessionUri();}
+    synchronized void close(){closed=true;clearSessionUri();lookup.close();cache.clear();worker.shutdownNow();}
 }
