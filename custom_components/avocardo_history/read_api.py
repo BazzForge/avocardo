@@ -28,6 +28,12 @@ async def dashboard_overview(hass, connection, message):
         return
     # Apply external titles only to the response, never to history accounting/storage.
     recent = result.get("recent",[])
+    if runtime.titles and runtime.youtube_history_thumbnails:
+        for item in recent:
+            video_id = item.get("details",{}).get("history_video_id")
+            if item.get("provider") == "SmartTube" and valid_id(video_id):
+                item["display_thumbnail"] = "https://i.ytimg.com/vi/"+video_id+"/mqdefault.jpg"
+                item["display_thumbnail_source"] = "YouTube"
     candidates = [item for item in recent if item.get("provider") == "SmartTube" and needs_title(item.get("title")) and valid_id(item.get("details",{}).get("history_video_id"))]
     if runtime.video_titles.enabled and runtime.titles and candidates:
         ids = [item["details"]["history_video_id"] for item in candidates]
