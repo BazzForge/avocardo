@@ -131,7 +131,8 @@ final class HistoryReport {
         if(titles&&!title.trim().isEmpty()&&(videoKind(type)||"music".equals(type)||"podcast".equals(type)||"audiobook".equals(type))){
             rankedTitles.computeIfAbsent(type,k->new TreeMap<>()).merge(title,duration,Long::sum);
         }
-        String identity=new JSONArray(java.util.Arrays.asList(provider,point.optString("title"),point.optString("series_name"),point.optString("artist"),point.opt("season_number"),point.opt("episode_number"))).toString();
+        String videoId=point.optString("history_video_id","");
+        String identity="SmartTube".equals(provider)&&videoId.matches("[A-Za-z0-9_-]{11}")?new JSONArray(java.util.Arrays.asList(provider,"video_id_v1",videoId)).toString():new JSONArray(java.util.Arrays.asList(provider,point.optString("title"),point.optString("series_name"),point.optString("artist"),point.opt("season_number"),point.opt("episode_number"))).toString();
         if("film".equals(type)||"episode".equals(type)||"video".equals(type)){
             String raw=point.optString("title","").trim();
             if(titles&&!raw.isEmpty()){
