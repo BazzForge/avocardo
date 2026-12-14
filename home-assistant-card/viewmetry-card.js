@@ -81,6 +81,8 @@ function mediaData(h,c,now=Date.now()){
  if(remaining!==null&&(remaining<0||duration!==null&&remaining>duration))remaining=null;
  if(duration!==null&&position!==null&&remaining===null)remaining=duration-position;
  if(live&&["observation_stale","estimated_end_reached","unavailable"].includes(timing)){position=null;remaining=null}
+ const age=now-num(a.captured_at_ms),speed=num(a.speed);
+ if(session&&!live&&!vod&&(str(a.state)||e.state)==="playing"&&position!==null&&speed!==null&&speed>0&&speed<=4&&age>=0&&age<=45000){position+=age*speed;if(duration!==null){position=Math.min(duration,position);remaining=duration-position;}else if(remaining!==null)remaining=Math.max(0,remaining-age*speed);}
  let pct=duration&&position!==null?position/duration*100:null;
  const series=str(a.series_name),season=num(a.season_number),episode=num(a.episode_number);
  const date=str(a.release_date),year=str(a.release_year)||(/^\d{4}/.test(date)?date.slice(0,4):"");
@@ -90,7 +92,7 @@ function mediaData(h,c,now=Date.now()){
  const externalThumbnail=!image&&!live?smartTubeThumbnail(a,c,session):"";
  if(externalThumbnail)image=externalThumbnail;
  if(live&&c.channel_logos&&typeof a.tivimate_channel_logo_url==="string"){try{const u=new URL(a.tivimate_channel_logo_url);if(u.protocol==="https:"&&["i.imgur.com","upload.wikimedia.org"].includes(u.hostname)&&!u.username&&!u.password&&!u.search&&!u.hash&&!u.port)image=u.href}catch{}}
- return {plexHint:online&&!active?plexActivityHint(e,a,now):"",videoId:str(a.video_id),videoIdStatus:str(a.video_id_status),metadataSource:str(a.metadata_source),metadataLicense:str(a.metadata_license),metadataUrl:str(a.metadata_url),artworkSource:externalThumbnail?"YouTube display thumbnail":str(a.artwork_source),online,active,live,vod,source:live?"TiviMate":source,category:live?"live_tv":category,title:live?str(a.tivimate_programme_title)||str(a.tivimate_last_channel):str(a.episode_title)||str(a.film_title)||str(a.title),series:!live?[series,season!==null&&episode!==null?"S"+String(season).padStart(2,"0")+"E"+String(episode).padStart(2,"0"):""].filter(Boolean).join(" · "):"",year:live?"":year,runtime:clock(duration),genre:live?"":str(a.genre),artist:!live&&audioCategory(category)?str(a.artist):"",album:!live&&audioCategory(category)&&![str(a.title),str(a.artist)].some(v=>v.toLowerCase()===str(a.album).toLowerCase())?str(a.album):"",rating:live?"":str(a.rating),director:live?"":str(a.director),cast:live?"":str(a.cast),channel:live?str(a.tivimate_last_channel):"",schedule:live?[str(a.tivimate_programme_start_display)||str(a.tivimate_programme_start),str(a.tivimate_programme_end_display)||str(a.tivimate_programme_end)].filter(Boolean).join(" – "):"",next_programme:live?str(a.tivimate_next_programme):"",synopsis:live?str(a.tivimate_programme_description):str(a.synopsis)||str(a.description),duration,position,remaining,pct,timing_status:timing.includes("estimated")?"Estimated progress · playback not verified":timing.includes("last")||timing.includes("stale")?"Last observed · not live":timing.includes("observed")?"Observed timing · playback not verified":live?"Channel observed · playback not verified":"",image,playing:session&&str(a.state)==="playing",device:str(e?.attributes?.friendly_name).replace(/ state$/i,"")||"AvoCARDo",state:online?(active?"Active":"Idle"):"Offline"};
+ return {plexHint:online&&!active?plexActivityHint(e,a,now):"",videoId:str(a.video_id),videoIdStatus:str(a.video_id_status),metadataSource:str(a.metadata_source),metadataLicense:str(a.metadata_license),metadataUrl:str(a.metadata_url),artworkSource:externalThumbnail?"YouTube display thumbnail":str(a.artwork_source),online,active,live,vod,source:live?"TiviMate":source,category:live?"live_tv":category,title:live?str(a.tivimate_programme_title)||str(a.tivimate_last_channel):str(a.episode_title)||str(a.film_title)||str(a.title),series:!live?[series,season!==null&&episode!==null?"S"+String(season).padStart(2,"0")+"E"+String(episode).padStart(2,"0"):""].filter(Boolean).join(" · "):"",year:live?"":year,runtime:clock(duration),genre:live?"":str(a.genre),artist:!live&&audioCategory(category)?str(a.artist):"",album:!live&&audioCategory(category)&&![str(a.title),str(a.artist)].some(v=>v.toLowerCase()===str(a.album).toLowerCase())?str(a.album):"",rating:live?"":str(a.rating),director:live?"":str(a.director),cast:live?"":str(a.cast),channel:live?str(a.tivimate_last_channel):"",schedule:live?[str(a.tivimate_programme_start_display)||str(a.tivimate_programme_start),str(a.tivimate_programme_end_display)||str(a.tivimate_programme_end)].filter(Boolean).join(" – "):"",next_programme:live?str(a.tivimate_next_programme):"",synopsis:live?str(a.tivimate_programme_description):str(a.synopsis)||str(a.description),duration,position,remaining,pct,timing_status:timing.includes("estimated")?"Estimated progress · playback not verified":timing.includes("last")||timing.includes("stale")?"Last observed · not live":timing.includes("observed")?"Observed timing · playback not verified":live?"Channel observed · playback not verified":"",image,playing:session&&(str(a.state)||e.state)==="playing",device:str(e?.attributes?.friendly_name).replace(/ state$/i,"")||"AvoCARDo",state:online?(active?"Active":"Idle"):"Offline"};
 }
 
 function demoData(source="Plex"){
@@ -248,7 +250,7 @@ class MediaBridgeCard extends HTMLElement {
  _liveSignature(now=Date.now()){
   const c=this._c,player=this._target(c.player),volume=this._target(c.volume_entity||c.player);
   const capabilities=["previous","next","rewind","forward","seek","volume","mute","volume_up","volume_down","play","power","back","home","menu","up","down","left","right","ok","find"].map(key=>this._cap(key));
-  return JSON.stringify([mediaData(this._h,c,now),player?.state,volume?.attributes?.volume_level,volume?.attributes?.is_volume_muted,this._canEdit(),capabilities]);
+  const d=mediaData(this._h,c,now),sample=mediaData(this._h,c,num(this._h?.states?.[c.entity]?.attributes?.captured_at_ms)??now);return JSON.stringify([{...d,position:sample.position,remaining:sample.remaining,pct:sample.pct},player?.state,volume?.attributes?.volume_level,volume?.attributes?.is_volume_muted,this._canEdit(),capabilities]);
  }
  _refreshLive(){
   if(!this._c||this._preview)return;
@@ -257,10 +259,17 @@ class MediaBridgeCard extends HTMLElement {
   const signature=this._liveSignature();if(signature===this._signature)return;
   this.render();this._signature=signature;
  }
+ _tickPlaybackClock(){
+  if(!this._c||this._preview||this._editor||this._dragging||this._hold||!this.isConnected||document.hidden)return;
+  const d=mediaData(this._h,this._c);if(!d.active||!d.playing||d.live||d.vod)return;
+  for(const n of this.shadowRoot.querySelectorAll("[data-playback-clock]")){const k=n.dataset.playbackClock;const value=k==="elapsed"?clock(d.position):k==="remaining"?(d.remaining===null?"":"−"+clock(d.remaining)):(d.pct===null?"":Math.round(d.pct)+"%");if(n.textContent!==value)n.textContent=value;}
+  const bar=this.shadowRoot.querySelector(".bar[role=progressbar]");if(bar&&d.pct!==null){bar.setAttribute("aria-valuenow",Math.round(d.pct));bar.firstElementChild.style.width=clamp(d.pct,0,100)+"%";}
+  const seek=this.shadowRoot.querySelector("input[aria-label=\"Seek playback\"]");if(seek&&d.position!==null&&this.shadowRoot.activeElement!==seek)seek.value=Math.floor(d.position/1000);
+ }
  getCardSize(){return 5}
  getGridOptions(){return {columns:clamp(this._c?.columns,2,12,6),min_columns:2,rows:"auto",min_rows:2}}
- connectedCallback(){clearInterval(this._ageTimer);this._refreshLive();this._ageTimer=setInterval(()=>this._refreshLive(),30000)}
- disconnectedCallback(){this._clearYoutubePreview();this._cancelHold();clearInterval(this._ageTimer);clearTimeout(this._timer);clearTimeout(this._dragTimer)}
+ connectedCallback(){clearInterval(this._clockTimer);this._clockTimer=setInterval(()=>this._tickPlaybackClock(),1000);clearInterval(this._ageTimer);this._refreshLive();this._ageTimer=setInterval(()=>this._refreshLive(),30000)}
+ disconnectedCallback(){clearInterval(this._clockTimer);this._clearYoutubePreview();this._cancelHold();clearInterval(this._ageTimer);clearTimeout(this._timer);clearTimeout(this._dragTimer)}
  set preview(v){this._preview=!!v;this._signature="";this.render()}
  _clearYoutubePreview(){
   const p=this._ytPreview;if(!p)return;this._ytPreview=null;
@@ -381,7 +390,7 @@ class MediaBridgeCard extends HTMLElement {
   const wrap=el("div",{class:"wrap",style:{padding:clamp(c.padding,0,48)+"px",gap:clamp(c.gap,0,40)+"px"}});
   if(!this._preview&&!display&&c.idle==="hidden"){this.style.display="none";this.style.padding="0";this.shadowRoot.replaceChildren();return}this.style.display="block";const spacing=cardSpacing(c);this.style.boxSizing="border-box";this.style.padding=spacing.top+"px "+spacing.side+"px "+spacing.bottom+"px";root.style.marginInlineStart=c.card_alignment==="left"?"0":"auto";root.style.marginInlineEnd=c.card_alignment==="right"?"0":"auto";
   const holdTargets=[];
-  const item=(key,value,cls="muted")=>{if(!c.visible[key]||!str(value))return null;const n=styleItem(el("div",{class:cls,text:str(value)}),c,key);if(key==="source"&&appColours.label)n.style.color=appColours.label;if(["source","title","series","device"].includes(key))holdTargets.push(n);return n};
+  const item=(key,value,cls="muted")=>{if(!c.visible[key]||!str(value))return null;const n=styleItem(el("div",{class:cls,text:str(value)}),c,key);if(["elapsed","remaining","percent"].includes(key))n.dataset.playbackClock=key;if(key==="source"&&appColours.label)n.style.color=appColours.label;if(["source","title","series","device"].includes(key))holdTargets.push(n);return n};
   const editButton=(this._canEdit()&&["cog","both"].includes(c.editor_access))?el("button",{type:"button",class:"control icons",title:"Edit AvoCARDo card","aria-label":"Edit AvoCARDo card",onclick:()=>this._editHomeCard()},icon("cog-outline")):null;
   const path=historyPath(c.history_path);
   const historyButton=c.history_button&&path?styleItem(el("button",{type:"button",class:"control "+c.button_style,title:"View playback history","aria-label":"View playback history",onclick:()=>{if(this._editor||this._preview){this._message="Preview: History shortcut";this.render();return}history.pushState(null,"",path);window.dispatchEvent(new CustomEvent("location-changed",{detail:{replace:false}}))}},icon("chart-box-outline"),c.history_label?el("span",{text:"History"}):null),c,"history"):null;
