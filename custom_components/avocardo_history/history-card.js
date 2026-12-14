@@ -68,6 +68,8 @@ function localSmartTubeArtwork(activity){
 function historyArtwork(activity){
  const local=localSmartTubeArtwork(activity);
  if(local)return local;
+ const id=activity?.details?.history_video_id;
+ if(activity?.provider==="SmartTube"&&typeof id==="string"&&/^[A-Za-z0-9_-]{11}$/.test(id)&&activity.display_thumbnail_source==="YouTube"&&activity.display_thumbnail==="https://i.ytimg.com/vi/"+id+"/mqdefault.jpg")return activity.display_thumbnail;
  const url=activity?.details?.poster_url;
  return validPoster(url)?url:"";
 }
@@ -590,7 +592,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       const body=element("div",event);
       element("p",body,activity.display_title||activity.title||this.displayLabel("type",activity.type)||"Media activity").className="event-title";
       const date=new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short",timeZone:data.zone}).format(new Date(activity.last_seen*1000));
-      element("p",body,[activity.provider,this.deviceLabel(activity.device),date].filter(Boolean).join(" · ")).className="event-meta";
+      element("p",body,[activity.provider,this.deviceLabel(activity.device),date,activity.display_title_source==="YouTube Data API"?"Title: YouTube":null,activity.display_thumbnail_source==="YouTube"?"Thumbnail: YouTube":null].filter(Boolean).join(" · ")).className="event-meta";
       element("span",event,this.duration(activity.seconds)+"  ›").className="duration";
       const detail=element("div",feed);detail.className="event-detail";detail.hidden=true;
       event.addEventListener("click",()=>{
@@ -1031,6 +1033,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
     element("p",copy,detail.synopsis||"Synopsis was not retained for this activity.");
     if(detail.director)element("p",copy,"Director: "+detail.director);
     if(detail.cast)element("p",copy,"Cast: "+detail.cast);
+    if(activity.display_thumbnail_source==="YouTube")element("p",copy,"Thumbnail: YouTube (live display)").className="muted";
     if(activity.display_title_source==="YouTube Data API")element("p",copy,"Title: YouTube Data API (live lookup)").className="muted";
     if(detail.source==="TMDB")element("p",copy,"This product uses the TMDB API but is not endorsed or certified by TMDB.").className="muted";
     if(detail.source==="TVmaze")element("p",copy,"Metadata: TVmaze · CC BY-SA").className="muted";
