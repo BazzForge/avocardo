@@ -24,6 +24,10 @@ jobs:
         run: |
           node --check custom_components/avocardo_history/history-card.js
           node --check app/src/main/assets/history-dashboard/history-card.js
+      - name: Check Now Playing renderer and media parity
+        run: |
+          node --check home-assistant-card/viewmetry-card.js
+          node tests/now-playing-media.test.cjs
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 30
