@@ -153,7 +153,10 @@ final class MqttBridge {
                         byte[] data=message.getPayload();
                         if(message.isRetained()||data.length>1048576||result.isDone())return;
                         JSONObject body=new JSONObject(new String(data,StandardCharsets.UTF_8));
-                        if(!"household".equals(body.optString("scope"))||body.optJSONObject("daily")==null
+                        if(query.size()==1&&query.containsKey("display_ids")){
+                            if(!"video_display".equals(body.optString("scope"))||body.optJSONObject("titles")==null)
+                                throw new java.io.IOException("Invalid display response");
+                        }else if(!"household".equals(body.optString("scope"))||body.optJSONObject("daily")==null
                             ||body.optJSONObject("breakdowns")==null||body.optJSONArray("recent")==null)
                             throw new java.io.IOException("Invalid household response");
                         result.complete(body);
