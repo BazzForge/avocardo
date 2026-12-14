@@ -48,6 +48,7 @@ class Runtime:
         self.queries = HistoryQueries(hass, self.history)
         self.youtube_history_thumbnails = config.get("youtube_history_thumbnails",False) is True
         self.video_titles = VideoTitles(config.get("youtube_title_api_key",""), config.get("youtube_title_recovery",False))
+        self.queries.runtime = self
 
     @callback
     def enqueue(self, item):
