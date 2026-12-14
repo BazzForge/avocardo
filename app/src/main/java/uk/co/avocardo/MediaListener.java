@@ -291,7 +291,7 @@ public class MediaListener extends NotificationListenerService {
             if(i!=0)continue;
             if(recoveredPlex&&"Plex".equals(app(c.getPackageName())))put(current,"playback_evidence","plex_notification_session");
             put(current,"app",providerName(c.getPackageName())); put(current,"package",c.getPackageName());
-            if(app(c.getPackageName())==null){put(current,"generic_media_provider",true);put(current,"content_type",GenericMediaPolicy.classify(first(m,MediaMetadata.METADATA_KEY_GENRE)));put(current,"metadata_source","Android media session");}
+            if(app(c.getPackageName())==null){put(current,"generic_media_provider",true);put(current,"content_type",GenericMediaPolicy.classify(prefs,c.getPackageName(),first(m,MediaMetadata.METADATA_KEY_GENRE)));put(current,"metadata_source","Android media session");}
             put(current,"title",first(m,MediaMetadata.METADATA_KEY_TITLE,MediaMetadata.METADATA_KEY_DISPLAY_TITLE));
             put(current,"subtitle",first(m,MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)); put(current,"description",first(m,MediaMetadata.METADATA_KEY_DISPLAY_DESCRIPTION));
             if("Spotify".equals(current.optString("app")))put(current,"content_type","music");
