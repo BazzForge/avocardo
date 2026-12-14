@@ -1,8 +1,13 @@
-name: History development validation
+name: AvoCARDo development validation
 on:
   push:
     branches:
       - dev/v0.5.0-history-parity
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -14,8 +19,26 @@ jobs:
         with:
           persist-credentials: false
       - name: History regression tests
-        run: python3 -m unittest discover -s tests -p test_avocardo_overview.py -v
+        run: python3 -m unittest discover -s tests -v
       - name: Check both History renderers
         run: |
           node --check custom_components/avocardo_history/history-card.js
           node --check app/src/main/assets/history-dashboard/history-card.js
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify build environment
+        run: |
+          java -version
+          gradle --version
+          test -d "$ANDROID_HOME/platforms/android-35"
+      - name: Android tests and unsigned release build
+        run: gradle --no-daemon testReleaseUnitTest assembleRelease
+      - name: Verify APK exists
+        run: |
+          test -s app/build/outputs/apk/release/app-release-unsigned.apk
+          sha256sum app/build/outputs/apk/release/app-release-unsigned.apk
