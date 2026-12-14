@@ -2,6 +2,8 @@
 import json
 import re
 import sqlite3
+import time
+from .video_titles import valid_id, needs_title
 from homeassistant.core import callback
 from homeassistant.components import mqtt
 from .overview import overview
@@ -22,6 +24,7 @@ class HistoryQueries:
         self.hass, self.history = hass, history
         self.tasks = set()
         self.closed = False
+        self.runtime = None
 
     @callback
     def receive(self, message):
@@ -40,6 +43,12 @@ class HistoryQueries:
             # Include only the requesting device's committed boundary, atomically
             # with its household totals, to reconcile its offline queue.
             device = response.split("/")[1]
+            if set(query) == {"display_ids"}:
+                result = await self.display_titles(query["display_ids"])
+                payload = json.dumps(result, separators=(",",":"), ensure_ascii=True).encode("utf-8")
+                if not self.closed:
+                    await mqtt.async_publish(self.hass, response, payload, qos=1, retain=False, encoding=None)
+                return
             result = await self.hass.async_add_executor_job(overview, self.history, query, None, device)
             # Resolve friendly names only for entities already returned by History.
             # Keep raw IDs as stable query keys, not UI labels.
@@ -61,6 +70,36 @@ class HistoryQueries:
             payload = b'{"error":"invalid_query"}'
         if not self.closed:
             await mqtt.async_publish(self.hass, response, payload, qos=1, retain=False, encoding=None)
+
+    async def display_titles(self, raw):
+        # Same household read boundary as the existing broker endpoint.
+        # Never offer a general-purpose Google proxy; only match IDs already
+        # observed on configured active sessions or in retained recent history.
+        ids = list(dict.fromkeys(raw.split(",")))
+        result = {"scope":"video_display","titles":{}}
+        runtime = self.runtime
+        if not runtime or not runtime.video_titles.enabled or not ids or len(ids)>10 or not all(valid_id(i) for i in ids):
+            return result
+        allowed = set()
+        for entity in runtime.devices:
+            state = self.hass.states.get(entity)
+            if state is None or state.state not in ("playing","paused"):
+                continue
+            attrs = state.attributes
+            stamp = attrs.get("captured_at_ms")
+            if (attrs.get("app")=="SmartTube" and attrs.get("video_id_status")=="identified"
+                    and needs_title(attrs.get("title")) and isinstance(stamp,(int,float))
+                    and -5<=time.time()-stamp/1000<=90 and attrs.get("video_id") in ids):
+                allowed.add(attrs["video_id"])
+        if runtime.titles and any(i not in allowed for i in ids):
+            report = await self.hass.async_add_executor_job(overview,self.history,{"period":"all","provider":"SmartTube"})
+            for item in report.get("recent",[]):
+                details = item.get("details",{})
+                video = details.get("history_video_id")
+                if item.get("provider")=="SmartTube" and needs_title(item.get("title")) and video in ids:
+                    allowed.add(video)
+        result["titles"] = await self.hass.async_add_executor_job(runtime.video_titles.resolve,[i for i in ids if i in allowed])
+        return result
 
     def close(self):
         self.closed = True
