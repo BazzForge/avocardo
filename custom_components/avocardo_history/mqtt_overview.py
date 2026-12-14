@@ -3,6 +3,7 @@ import json
 import re
 import sqlite3
 import time
+from contextlib import closing
 from .video_titles import valid_id, needs_title
 from homeassistant.core import callback
 from homeassistant.components import mqtt
@@ -18,6 +19,22 @@ def parse_request(topic, payload, retained=False):
     if not isinstance(query, dict) or len(query) > 7 or not all(isinstance(value,str) for value in query.values()):
         raise ValueError("Invalid query")
     return "avocardo/" + match[1] + "/history/result/" + match[2], query
+
+def retained_video_ids(history, requested):
+    # recent_details is bounded by the local history retention policy.
+    # history_video_id is written only for validated SmartTube observations.
+    allowed = set()
+    with closing(history.connect()) as db:
+        for (raw,) in db.execute("SELECT details FROM recent_details ORDER BY last_seen DESC LIMIT 20"):
+            try:
+                item = json.loads(raw)
+                video = item.get("history_video_id") if isinstance(item,dict) else None
+            except (TypeError,ValueError):
+                continue
+            if valid_id(video) and video in requested:
+                allowed.add(video)
+    return allowed
+
 
 class HistoryQueries:
     def __init__(self, hass, history):
@@ -92,12 +109,7 @@ class HistoryQueries:
                     and -5<=time.time()-stamp/1000<=90 and attrs.get("video_id") in ids):
                 allowed.add(attrs["video_id"])
         if runtime.titles and any(i not in allowed for i in ids):
-            report = await self.hass.async_add_executor_job(overview,self.history,{"period":"all","provider":"SmartTube"})
-            for item in report.get("recent",[]):
-                details = item.get("details",{})
-                video = details.get("history_video_id")
-                if item.get("provider")=="SmartTube" and needs_title(item.get("title")) and video in ids:
-                    allowed.add(video)
+            allowed.update(await self.hass.async_add_executor_job(retained_video_ids,self.history,ids))
         result["titles"] = await self.hass.async_add_executor_job(runtime.video_titles.resolve,[i for i in ids if i in allowed])
         return result
 
