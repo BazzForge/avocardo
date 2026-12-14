@@ -740,11 +740,41 @@ public class MainActivity extends Activity {
         button(sharedVideo,"YouTube API developer policies",()->openProvider("https://developers.google.com/youtube/terms/developer-policies"));
         LinearLayout discovered=settingsSection(root,"Discover other media apps");
         discovered.addView(label("Play something in another app, then return here to see compatible Android media sessions. Discovery is local only and does not enable monitoring or History.",13,MUTED));
-        button(discovered,"Show discovered apps",()->{
-            java.util.List<String> packages=MediaListener.discoveredGenericPackages();
-            String message=packages.isEmpty()?"No compatible additional media sessions currently detected. Start playback in another app and try again.":android.text.TextUtils.join("\n",packages);
-            new android.app.AlertDialog.Builder(this).setTitle("Discovered media apps").setMessage(message).setPositiveButton("Close",null).show();
-            MediaListener.refreshCapture();
+        button(discovered,"Manage discovered apps",()->{
+            java.util.Set<String> packages=new java.util.TreeSet<>(MediaListener.discoveredGenericPackages());
+            for(String key:prefs.getAll().keySet()){
+                if(key.startsWith("generic_media_")&&key.endsWith("_monitor")){
+                    String name=key.substring("generic_media_".length(),key.length()-"_monitor".length());
+                    if(GenericMediaPolicy.validPackage(name)&&MediaListener.app(name)==null&&GenericMediaPolicy.enabled(prefs,name))packages.add(name);
+                }
+            }
+            if(packages.isEmpty()){
+                new android.app.AlertDialog.Builder(this).setTitle("Discovered media apps").setMessage("No compatible additional media sessions currently detected. Start playback in another app and try again.").setPositiveButton("Close",null).show();
+                MediaListener.refreshCapture();return;
+            }
+            String[] names=packages.toArray(new String[0]);
+            String[] rows=new String[names.length];
+            for(int i=0;i<names.length;i++)rows[i]=names[i]+(GenericMediaPolicy.enabled(prefs,names[i])?" — enabled":" — disabled");
+            new android.app.AlertDialog.Builder(this).setTitle("Manage media apps").setItems(rows,(dialog,index)->{
+                String name=names[index];
+                boolean monitor=GenericMediaPolicy.enabled(prefs,name);
+                boolean history=GenericMediaPolicy.historyEnabled(prefs,name);
+                String[] choices={monitor?"Disable monitoring":"Enable monitoring",history?"Disable History":"Enable History"};
+                new android.app.AlertDialog.Builder(this).setTitle(name).setItems(choices,(d,which)->{
+                    if(which==1&&!monitor){Toast.makeText(this,"Enable monitoring first",Toast.LENGTH_SHORT).show();return;}
+                    boolean enable=which==0?!monitor:!history;
+                    Runnable save=()->{
+                        boolean ok=which==0?GenericMediaPolicy.setMonitoring(prefs,name,enable):GenericMediaPolicy.setHistory(prefs,name,enable);
+                        if(!ok){credentialSaveFailed();return;}
+                        MediaListener.refreshCapture();
+                        Toast.makeText(this,"Media permissions saved",Toast.LENGTH_SHORT).show();
+                    };
+                    if(!enable){save.run();return;}
+                    new android.app.AlertDialog.Builder(this).setTitle(choices[which]+"?")
+                        .setMessage(which==0?"Allow local Android session metadata and artwork from this app to be sent to your configured MQTT broker and Home Assistant. This does not enable AvoCARDo History.":"Allow recording playback activity from this app locally and synchronising it to Home Assistant. Previously recorded data is not erased by disabling permission.")
+                        .setNegativeButton("Cancel",null).setPositiveButton("Allow",(a,w)->save.run()).show();
+                }).setNegativeButton("Close",null).show();
+            }).setNegativeButton("Close",null).show();
         });
         finishPage("Media sources");
         LinearLayout mqttPanel=visibleSection(root,null);
