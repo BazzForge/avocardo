@@ -36,6 +36,40 @@ class Overview(unittest.TestCase):
                     ('2026-01-01','Plex','sensor.tv','film','a','expired',90,0,'s3');
             """)
 
+    def test_smarttube_video_identity_preserves_legacy_and_separates_same_titles(self):
+        import sys
+        root = Path(__file__).resolve().parents[1] / "custom_components/avocardo_history"
+        spec = importlib.util.spec_from_file_location("avocardo_video_identity_test", root / "history.py")
+        core = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = core
+        spec.loader.exec_module(core)
+        now = datetime.now(timezone.utc).timestamp()
+        attrs = dict(schema_version=2, session_count=1, app="SmartTube", title="OK",
+                     artist="Creator", content_type="video", captured_at_ms=now*1000,
+                     position_ms=1000, speed=1, metadata_source="Android media session")
+        secret = b"test-secret"
+        def sample(**extra):
+            return core.sample("sensor.tv","playing",dict(attrs,**extra),now,secret)
+        legacy = sample()
+        first = sample(history_video_id="AbCdEf123_-")
+        second = sample(history_video_id="ZyXwVu987_-")
+        self.assertNotEqual(first.key,second.key)
+        self.assertNotEqual(first.key,legacy.key)
+        self.assertEqual(first.key,sample(history_video_id="AbCdEf123_-",title="A better title").key)
+        self.assertEqual(sample(history_video_id="invalid").key,legacy.key)
+        self.assertEqual(first.title,"OK — Creator")
+        self.assertEqual(legacy.title,"OK")
+        store = core.History(Path(self.tmp.name)/"video-id.sqlite","Europe/London",30,True)
+        store.initialize()
+        for offset,video_id,pos in [(0,"AbCdEf123_-",0),(10,"AbCdEf123_-",10000),
+                                    (20,"ZyXwVu987_-",0),(30,"ZyXwVu987_-",10000)]:
+            point=dict(attrs, history_video_id=video_id,captured_at_ms=(now-30+offset)*1000,position_ms=pos)
+            store.observe("sensor.tv","playing",point,now-30+offset)
+        result=module.overview(store,{"period":"all"})
+        self.assertEqual(result["seconds"],20)
+        self.assertEqual(result["insights"]["viewing_stats"]["videos"],2)
+        self.assertEqual(len(result["recent"]),2)
+
     def test_full_range_viewing_stats_and_consent(self):
         self.history.titles = True
         with sqlite3.connect(self.path) as db:
