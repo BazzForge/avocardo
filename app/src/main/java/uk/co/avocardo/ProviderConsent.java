@@ -82,7 +82,9 @@ final class ProviderConsent {
     }
     static boolean revoke(SharedPreferences prefs, String key) {
         if (!managed(key)) throw new IllegalArgumentException("Unknown provider");
-        return prefs.edit().remove(revisionKey(key)).putBoolean(key, false).commit();
+        boolean saved=prefs.edit().remove(revisionKey(key)).putBoolean(key, false).commit();
+        if(saved&&"smarttube_id_thumbnail".equals(key))HistoryThumbnailCache.shared.clear();
+        return saved;
     }
     static void invalidateRestored(SharedPreferences.Editor editor, String key) {
         if (!managed(key)) return;
