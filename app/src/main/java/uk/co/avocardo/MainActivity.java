@@ -730,6 +730,8 @@ public class MainActivity extends Activity {
         LinearLayout ytPanel=appPanel(root,"YouTube","youtube",false,Color.rgb(255,83,83));
         LinearLayout sharedVideo=settingsSection(root,"Shared SmartTube / YouTube settings");
         sharedVideo.addView(label("Local media sessions remain available for SmartTube and YouTube. External YouTube Data API and direct thumbnail requests are paused in this candidate until the provider terms and downstream data retention checks are complete.",14,WHITE));
+        toggle(smartPanel,"Keep local SmartTube thumbnails in History","smarttube_history_artwork",false);
+        smartPanel.addView(label("Optional: keep a small landscape thumbnail from the currently playing local session in Home Assistant history. Older images may be unavailable. External requests remain disabled.",13,MUTED));
         button(smartPanel,"Open shared video privacy settings",()->openSection(sharedVideo));
         button(ytPanel,"Open shared video privacy settings",()->openSection(sharedVideo));
         sharedVideo.addView(label("Titles, channel, timing, video IDs and available artwork reported by Android can be sent to your chosen MQTT broker. No Google sign-in or API request is needed. Your broker, Home Assistant Recorder and backups may retain viewing information.",13,MUTED));
