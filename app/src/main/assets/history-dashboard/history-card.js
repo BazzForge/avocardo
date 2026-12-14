@@ -1,6 +1,6 @@
 /* Optional, local Lovelace card for the History overview API. */
 // Modified 2026-12-14: private standalone History panels.
-const frontendVersion="0.1.23-studio.10";
+const frontendVersion="0.4.2";
 const panelModes=[["overview","Full overview"],["totals","Total playback"],["trend","Viewing over time"],["habits","Viewing habits"],["provider","Apps used"],["device","Devices used"],["type","Content types"],["genre","All genres"],["recent","Recent activity"],["heatmap","Viewing heatmap"],["ranked","Most watched"],["comparison","Period comparison"],["insights","Viewing insights"],["music","Music statistics"],["film_genres","Film genres"],["tv_genres","TV show genres"]];
 // Share only in-flight requests within the same authenticated HA connection.
 // Never retain household history after a request completes; Refresh stays fresh.
@@ -304,6 +304,33 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       :host([studio-standalone]) ha-card{padding:8px}:host([studio-standalone]) .bottom-clearance{height:0}:host([studio-standalone]) .topline{grid-template-columns:minmax(0,1fr)}:host([studio-standalone]) .mark{display:none}:host([studio-standalone]) .header h2{font-size:19px;overflow-wrap:normal}:host([studio-standalone]) .quick-periods{grid-row:2;grid-column:1/-1;flex-wrap:wrap}:host([studio-standalone]) .version-line{white-space:normal}
 
       @media(max-width:350px){.grid{grid-template-columns:minmax(0,1fr)}}
+
+      /* Buddy Android: content-driven rows, compact editor, accessible focus. */
+      :host{ -webkit-text-size-adjust:100%; text-size-adjust:100% }
+      .layout-tile>.activity .feed,.activity .feed{display:flex;flex-direction:column;align-items:stretch;flex:0 0 auto;gap:0;height:auto;min-height:0;max-height:none;overflow:visible}
+      .feed>button.event{display:grid;grid-template-columns:28px minmax(0,1fr) max-content;align-items:start;gap:9px;flex:0 0 auto;height:auto;min-height:56px;max-height:none;padding:12px 0;line-height:1.4;overflow:visible}
+      .feed>button.event.has-thumbnail{grid-template-columns:auto minmax(0,1fr) max-content}
+      .feed>button.event>.glyph,.feed>button.event>.duration{align-self:center}
+      .event-body{display:flex;flex-direction:column;gap:4px;min-width:0;min-height:0;max-height:none;overflow:visible}
+      .event-body .event-title,.event-body .event-meta{display:block;position:static;white-space:normal;overflow-wrap:anywhere;word-break:normal;line-height:1.45;margin:0;max-height:none}
+      .event-body .event-title{font-size:13px;font-weight:650}.event-body .event-meta{font-size:11px}
+      .feed>.event-detail{flex:0 0 auto;min-height:0;height:auto}
+      .layout-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:10px;background:var(--av-panel);border:1px solid var(--av-line);border-radius:12px}
+      .editor-primary,.editor-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+      .layout-controls .layout-finish-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.4fr);gap:6px;margin:0;width:100%}
+      .layout-controls button,.layout-controls select{width:100%;min-width:0;min-height:40px;padding:7px 6px;font-size:12px;white-space:normal;border-radius:8px}
+      .layout-controls button:not(.layout-discard):not(:last-child),.layout-tile-tools button{background:transparent;border:1px solid var(--av-line);color:var(--av-text)}
+      :host([history-theme]) .layout-controls .editor-primary button,:host([history-theme]) .layout-controls .editor-presets button,:host([history-theme]) .layout-controls .layout-finish-actions button:first-child,:host([history-theme]) .layout-tile-tools button{background:var(--av-panel);border:1px solid var(--av-line);color:var(--av-text)}
+      .layout-controls .layout-finish-actions .layout-discard{background:transparent;border:1px solid #b32632;color:#ef8b94}
+      .layout-controls .layout-finish-actions button:last-child{background:var(--av-accent);color:var(--ht-ink,#152513)}
+      .layout-tile-tools{display:grid;grid-template-columns:38px 38px 38px minmax(56px,1fr) 38px;gap:5px;padding:6px;margin:0 0 6px;background:var(--av-panel);border:1px solid var(--av-line);border-radius:10px}
+      .layout-tile-tools button,.layout-tile-tools select{width:100%;min-width:0;min-height:38px;max-width:100%;font-size:12px;white-space:normal;padding:5px 3px;border-radius:7px}
+      .layout-tile-tools select{grid-column:1/-1;padding:5px 8px}
+      .layout-tile-tools .remove-card{color:#ef8b94!important}
+      .layout-tile-tools .move-handle{font-size:20px}
+      .layout-tile-tools:has(>button:nth-of-type(4):last-of-type){grid-template-columns:38px 38px 38px 38px minmax(0,1fr)}
+      @container history-tile (max-width:245px){.layout-tile-tools{grid-template-columns:repeat(3,minmax(0,1fr))}.layout-tile-tools select{grid-column:1/-1}}
+      .version-line{white-space:normal}
     `);
     const card = element("ha-card", root);
     const topline=element("div",card);topline.className="topline";
@@ -410,7 +437,11 @@ class AvocardoHistoryQueryCard extends HTMLElement {
   }
 
   deviceLabel(key) {
-    return this.connection?.states?.[key]?.attributes?.friendly_name?.replace(/\s+(?:AvoCARDo\s+(?:Bridge\s+)?state)$/i,"") || key;
+    const supplied=this.connection?.states?.[key]?.attributes?.friendly_name;
+    const raw=String(supplied||key||"Device");
+    const name=raw.replace(/\s+(?:AvoCARDo\s+(?:Bridge\s+)?|Media\s+Bridge\s+)state$/i,"").trim();
+    if(!/^sensor\./i.test(name))return name||"Device";
+    return name.replace(/^sensor\./i,"").replace(/_(?:avocardo_(?:bridge_)?|media_bridge_)state$/i,"").replace(/_state$/i,"").split("_").filter(Boolean).map(s=>s.charAt(0).toUpperCase()+s.slice(1)).join(" ")||"Device";
   }
 
   duration(seconds) {
@@ -518,7 +549,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       const event=element("button",feed);event.className="event";event.type="button";event.setAttribute("aria-expanded","false");
       element("span",event,activity.type==="music"?"♫":"▶").className="glyph";
       this.activityThumbnail(event,activity);
-      const body=element("div",event);
+      const body=element("div",event);body.className="event-body";
       element("p",body,activity.title||this.displayLabel("type",activity.type)||"Media activity").className="event-title";
       const date=new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short",timeZone:data.zone}).format(new Date(activity.last_seen*1000));
       element("p",body,[activity.provider,this.deviceLabel(activity.device),date].filter(Boolean).join(" · ")).className="event-meta";
@@ -672,15 +703,14 @@ class AvocardoHistoryQueryCard extends HTMLElement {
     const box=this.layoutControls;box.replaceChildren();box.hidden=!this.layoutDraft;
     if(!this.layoutDraft)return;
     const button=(label,action,parent=box)=>{const b=element("button",parent,label);b.type="button";b.title=label;b.setAttribute("aria-label",label);b.addEventListener("click",action);return b;};
-    const add=button("Add card ▾",()=>this.openCardLibrary());add.title="Browse cards with descriptions and previews";add.setAttribute("aria-haspopup","dialog");
-    button("Theme",()=>this.openThemeSettings()).classList.add("theme-settings-button");
-    const preset=element("select",box);preset.setAttribute("aria-label","Layout preset");for(const [id,label] of [["overview","Overview"],["analytics","Analytics"],["compact","Compact"],["media","Media focused"]])element("option",preset,label).value=id;
-    button("Apply preset",()=>{const ids={overview:defaultLayout().map(x=>x.panel),analytics:["totals","trend","habits","provider","device","type"],compact:["totals","provider","device","recent"],media:["recent","totals","type","film_genres","tv_genres","genre"]}[preset.value];this.layoutDraft=ids.map(panel=>({panel,size:preset.value==="compact"?"half":["totals","trend","habits","recent"].includes(panel)?"full":"half"}));this.show(this.latestData);});
-    const exportLayout=button("Export layout",()=>{});exportLayout.disabled=true;exportLayout.title="Android file export integration pending";
-    const importButton=button("Import layout",()=>{});importButton.disabled=true;importButton.title="Android file picker integration pending";
-    const exportCsv=button("Export CSV",()=>{});exportCsv.disabled=true;exportCsv.title="Android file export integration pending";
+    const primary=element("div",box);primary.className="editor-primary";
+    const add=button("＋ Add card",()=>this.openCardLibrary(),primary);add.title="Browse cards with descriptions and previews";add.setAttribute("aria-haspopup","dialog");
+    button("Theme",()=>this.openThemeSettings(),primary).classList.add("theme-settings-button");
+    const presets=element("div",box);presets.className="editor-presets";
+    const preset=element("select",presets);preset.setAttribute("aria-label","Layout preset");for(const [id,label] of [["overview","Overview"],["analytics","Analytics"],["compact","Compact"],["media","Media focused"]])element("option",preset,label).value=id;
+    button("Apply preset",()=>{const ids={overview:defaultLayout().map(x=>x.panel),analytics:["totals","trend","habits","provider","device","type"],compact:["totals","provider","device","recent"],media:["recent","totals","type","film_genres","tv_genres","genre"]}[preset.value];this.layoutDraft=ids.map(panel=>({panel,size:preset.value==="compact"?"half":["totals","trend","habits","recent"].includes(panel)?"full":"half"}));this.show(this.latestData);},presets);
     const right=element("div",box);right.className="layout-finish-actions";
-    button("Restore defaults",()=>{this.layoutDraft=defaultLayout();this.show(this.latestData);},right);
+    button("Reset",()=>{this.layoutDraft=defaultLayout();this.show(this.latestData);},right).setAttribute("aria-label","Restore default layout");
     button("Discard",()=>{this.layoutDraft=null;this.layoutButton.setAttribute("aria-pressed","false");this.layoutStatus.textContent="Changes discarded";this.showLayoutControls();this.show(this.latestData);},right).classList.add("layout-discard");
     button("Save layout",async()=>{const key=this.layoutKey();try{if(!key)throw Error("User not available");const layout=cleanLayout(this.layoutDraft);let synced=false;if(this.layoutRevision!==null){const result=await this.connection.callWS({type:"avocardo_history/layout/save",layout_id:this.config.layout_id||"studio",revision:this.layoutRevision,layout});this.layoutRevision=result.revision;synced=true;}localStorage.setItem(key,JSON.stringify(layout));this.savedLayout=layout;this.layoutDraft=null;this.layoutButton.setAttribute("aria-pressed","false");this.layoutStatus.textContent=synced?"Layout saved across devices":"Layout saved on this device";this.showLayoutControls();this.show(this.latestData);}catch(e){this.layoutStatus.textContent=e?.code==="layout_conflict"?"Layout changed on another device; reload before saving":"Unable to save layout";}},right);
   }
@@ -791,7 +821,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       const tile=element("div",grid);tile.className="layout-tile size-"+fitted[index];tile.dataset.layoutIndex=String(index);tile.dataset.preferredSize=item.size;if(item.rowStart&&index>0){tile.classList.add("row-start");const spacer=element("div",grid);spacer.className="layout-row-break";spacer.setAttribute("aria-hidden","true");grid.insertBefore(spacer,tile);}
       if(editing){
         const bar=element("div",tile);bar.className="layout-tile-tools";
-        const handle=element("button",bar,"⠿ Move");handle.type="button";handle.title="Click and hold, then drag to another card";handle.setAttribute("aria-label","Drag to move "+item.panel);
+        const handle=element("button",bar,"⠿");handle.className="move-handle";handle.type="button";handle.title="Click and hold, then drag to another card";handle.setAttribute("aria-label","Drag to move "+item.panel);
         let pointer=null, target=null, startY=0, startX=0;
         const clear=()=>{grid.querySelectorAll(".drop-target,.drag-source").forEach(n=>n.classList.remove("drop-target","drag-source"));indicator.hidden=true;};
         const locate=(x,y)=>[...grid.querySelectorAll(".layout-tile")].find(n=>{const r=n.getBoundingClientRect();return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;});
@@ -802,7 +832,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
         const action=(label,fn,description=label)=>{const b=element("button",bar,label);b.type="button";b.title=description;b.setAttribute("aria-label",description);b.addEventListener("click",fn);return b;};
         action("↑",()=>move(index,index-1),"Move card earlier");action("↓",()=>move(index,index+1),"Move card later");
         if(index>0)action(item.rowStart?"Join row":"New row",()=>{this.layoutDraft[index].rowStart=!item.rowStart;this.show(this.latestData);},"Toggle the forced row break before this card");
-        action("Remove",()=>{this.layoutDraft.splice(index,1);this.show(this.latestData);},"Remove card from dashboard");
+        action("✕",()=>{this.layoutDraft.splice(index,1);this.show(this.latestData);},"Remove card from dashboard").classList.add("remove-card");
         const size=element("select",bar);size.setAttribute("aria-label","Card width");size.title="Choose card width: Extra small, Small, Medium or Full width";for(const [v,label] of [["xs","Extra small"],["small","Small"],["half","Medium"],["full","Full width"]])element("option",size,label).value=v;size.value=item.size;if(fitted[index]!==item.size){size.title="Preferred "+item.size+" · automatically fitted to Extra small in this row";size.setAttribute("aria-label","Preferred card width; automatically fitted to Extra small");}size.addEventListener("change",()=>{this.layoutDraft[index].size=size.value;this.show(this.latestData);});
       }
       const original=originals.get(item.panel);

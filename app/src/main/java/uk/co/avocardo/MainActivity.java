@@ -128,6 +128,16 @@ public class MainActivity extends Activity {
     private HistoryPage historyPage;
 
     private void showPage(String name){
+        if("History".equals(name)){
+            if(!pages.containsKey(currentPage)||"History".equals(currentPage))showNativePage("Welcome");
+            Intent dashboard=new Intent(this,HistoryDashboardActivity.class);
+            startActivityForResult(dashboard,HISTORY_DASHBOARD);
+            return;
+        }
+        showNativePage(name);
+    }
+
+    private void showNativePage(String name){
         LinearLayout selected=pages.get(name);
         if(selected==null)return;
         dismissFieldKeyboard();
@@ -222,7 +232,7 @@ public class MainActivity extends Activity {
     private Button epgRefreshButton;
     private TextView details;
     private Switch monitorSwitch;
-    private static final int SETUP_GUIDE=78, EXPORT_SETTINGS=71, IMPORT_SETTINGS=72, VERIFY_SETTINGS=73, IMPORT_GUIDE=74, TRANSFER_SETTINGS=75, SCAN_PAIRING=76, QR_CAMERA_PERMISSION=77, REVIEW_APK=79;
+    private static final int SETUP_GUIDE=78, EXPORT_SETTINGS=71, IMPORT_SETTINGS=72, VERIFY_SETTINGS=73, IMPORT_GUIDE=74, TRANSFER_SETTINGS=75, SCAN_PAIRING=76, QR_CAMERA_PERMISSION=77, REVIEW_APK=79, HISTORY_DASHBOARD=80;
     private final java.util.concurrent.ExecutorService backupWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
     private boolean backupBusy=false;
     private PendingBackup pendingBackup;
@@ -779,7 +789,7 @@ public class MainActivity extends Activity {
         buildDrawer();
         styleTvControls(shell);
         String destination=saved==null?"Welcome":saved.getString(STATE_PAGE,"Welcome");
-        showPage(pages.containsKey(destination)?destination:"Welcome");
+        showNativePage(pages.containsKey(destination)?destination:"Welcome");
         updateDashboard();
     }
     private void confirmIdentityRestore(EditText identity){
@@ -1164,6 +1174,10 @@ public class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==HISTORY_DASHBOARD){
+            if(result==HistoryDashboardActivity.RESULT_HISTORY_SETTINGS)showNativePage("History");
+            return;
+        }
         if(request==REVIEW_APK){if(result==RESULT_OK&&data!=null&&data.getData()!=null)reviewApk(data.getData());return;}
         if(request==SETUP_GUIDE){if(result==RESULT_OK)recreate();return;}
         if(request==SCAN_PAIRING){

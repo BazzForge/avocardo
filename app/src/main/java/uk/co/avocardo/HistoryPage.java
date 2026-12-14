@@ -125,7 +125,7 @@ final class HistoryPage {
         }
         filterToggle=quickButton("Filters ▾");quickRow.addView(filterToggle,new LinearLayout.LayoutParams(0,dp(48),1.1f));
         paintQuickPeriods();
-        button(parent,"Open History dashboard (preview)",()->{
+        button(parent,"Open History dashboard",()->{
             android.content.Intent intent=new android.content.Intent(activity,HistoryDashboardActivity.class);
             intent.putExtra("household",scopeSelection==1);activity.startActivity(intent);
         });

@@ -28,9 +28,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ArrayBlockingQueue;
 import org.json.JSONObject;
 
-/** Private preview of the shared HA History renderer. Only bounded read-only reports
+/** Main History dashboard using the shared HA renderer. Only bounded read-only reports
  * cross the native bridge. No credentials, external navigation or network requests. */
 public final class HistoryDashboardActivity extends Activity {
+    static final int RESULT_HISTORY_SETTINGS=Activity.RESULT_FIRST_USER+42;
+    private static final String SCOPE_PREF="history_dashboard_household";
     private WebView web;
     private LinearLayout root;
     private TextView scopeLabel;
@@ -45,19 +47,30 @@ public final class HistoryDashboardActivity extends Activity {
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
         ScreenshotPolicy.apply(this,getWindow(),false);
-        household=getIntent().getBooleanExtra("household",true);
+        household=getIntent().hasExtra("household")?getIntent().getBooleanExtra("household",true):getPreferences(MODE_PRIVATE).getBoolean(SCOPE_PREF,true);
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xff17201b);setContentView(root);
-        LinearLayout bar=new LinearLayout(this);
-        Button back=new Button(this);back.setText("Back");back.setAllCaps(false);bar.addView(back);back.setOnClickListener(v->finish());
-        scopeLabel=new TextView(this);scopeLabel.setTextColor(Color.WHITE);scopeLabel.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        LinearLayout bar=new LinearLayout(this);bar.setGravity(android.view.Gravity.CENTER_VERTICAL);bar.setPadding(dp(8),dp(6),dp(8),dp(6));
+        Button back=toolbarButton("‹","Back");bar.addView(back,new LinearLayout.LayoutParams(dp(44),dp(44)));back.setOnClickListener(v->finish());
+        scopeLabel=new TextView(this);scopeLabel.setTextColor(0xffe0eee0);scopeLabel.setTextSize(13);scopeLabel.setGravity(android.view.Gravity.CENTER);scopeLabel.setMaxLines(2);scopeLabel.setPadding(dp(5),0,dp(5),0);
         bar.addView(scopeLabel,new LinearLayout.LayoutParams(0,-1,1));
-        Button switchScope=new Button(this);switchScope.setAllCaps(false);switchScope.setText("Change source");
-        bar.addView(switchScope);switchScope.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("History source")
+        Button switchScope=toolbarButton("Source ▾","Choose history source");bar.addView(switchScope,new LinearLayout.LayoutParams(dp(86),dp(44)));
+        switchScope.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("History source")
             .setSingleChoiceItems(new String[]{"This device only","Household · all devices"},household?1:0,(d,n)->{
-                d.dismiss();if(household!=(n==1)){household=n==1;openPage();}
+                d.dismiss();if(household!=(n==1)){household=n==1;getPreferences(MODE_PRIVATE).edit().putBoolean(SCOPE_PREF,household).apply();openPage();}
             }).setNegativeButton("Cancel",null).show());
+        Button more=toolbarButton("⋯","History settings and recovery");LinearLayout.LayoutParams extra=new LinearLayout.LayoutParams(dp(44),dp(44));extra.leftMargin=dp(5);bar.addView(more,extra);
+        more.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("History options")
+            .setItems(new String[]{"History settings and recovery","Refresh dashboard"},(d,n)->{if(n==0){setResult(RESULT_HISTORY_SETTINGS);finish();}else openPage();}).setNegativeButton("Cancel",null).show());
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));
+    }
+    private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    private Button toolbarButton(String text,String description){
+        Button button=new Button(this);button.setText(text);button.setContentDescription(description);button.setAllCaps(false);button.setTextSize(13);button.setTextColor(0xffe3efdf);button.setPadding(dp(4),0,dp(4),0);button.setMinWidth(0);button.setMinimumWidth(0);button.setMinHeight(0);button.setMinimumHeight(0);
+        android.graphics.drawable.GradientDrawable normal=new android.graphics.drawable.GradientDrawable();normal.setColor(0xff202d24);normal.setCornerRadius(dp(10));normal.setStroke(dp(1),0xff405546);
+        android.graphics.drawable.GradientDrawable focused=new android.graphics.drawable.GradientDrawable();focused.setColor(0xff304638);focused.setCornerRadius(dp(10));focused.setStroke(dp(2),0xffa4d86b);
+        android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();states.addState(new int[]{android.R.attr.state_focused},focused);states.addState(new int[]{android.R.attr.state_pressed},focused);states.addState(new int[]{},normal);button.setBackground(states);
+        return button;
     }
     @Override protected void onResume(){super.onResume();active=true;openPage();}
     @Override protected void onPause(){active=false;closePage();super.onPause();}
@@ -133,7 +146,7 @@ public final class HistoryDashboardActivity extends Activity {
             String html=asset("index.html").replace("/* SHARED_CARD */",asset("history-card.js")).replace("/* ANDROID_ADAPTER */",asset("adapter.js"));
             web.loadDataWithBaseURL(ORIGIN,html,"text/html","UTF-8",null);
         }catch(Exception e){
-            closePage();scopeLabel.setText("Dashboard unavailable · use the existing History page");
+            closePage();scopeLabel.setText("Dashboard unavailable");new android.app.AlertDialog.Builder(this).setTitle("History dashboard unavailable").setMessage("Open History settings and recovery to continue using recorded history.").setPositiveButton("Open settings",(d,w)->{setResult(RESULT_HISTORY_SETTINGS);finish();}).setNegativeButton("Back",(d,w)->finish()).show();
         }
     }
     static Map<String,String> validateQuery(JSONObject json)throws Exception{
