@@ -17,7 +17,7 @@ final class JournalCodec {
     static final long MAX_AGE_MS=30L*86400000,MAX_GAP_MS=35000;
     private static final Pattern PRIVATE_TEXT=Pattern.compile("https?://|content://|file://|rtsp://|bearer\\s|x-plex-token",Pattern.CASE_INSENSITIVE);
     private static final String[] TEXT={"app","title","artist","series_name","content_type","genre","state"};
-    private static final String[] IDENTITY={"app","title","artist","series_name","season_number","episode_number","content_type","speed"};
+    private static final String[] IDENTITY={"app","title","artist","series_name","season_number","episode_number","content_type","speed","history_video_id"};
     private static final char[] HEX="0123456789abcdef".toCharArray();
     static String hex(byte[] bytes){
         char[] out=new char[bytes.length*2];
@@ -97,6 +97,10 @@ final class JournalCodec {
                 String v=(String)raw;
                 if(v.length()>300||PRIVATE_TEXT.matcher(v).find())return null;
                 p.put(k,v);
+            }
+            if("SmartTube".equals(app)&&"identified".equals(s.optString("video_id_status"))){
+                String id=s.optString("history_video_id","");
+                if(id.matches("[A-Za-z0-9_-]{11}")&&id.equals(s.optString("video_id")))p.put("history_video_id",id);
             }
             long stamp=s.optLong("captured_at_ms",-1),position=s.optLong("position_ms",-1);
             double speed=s.optDouble("speed",Double.NaN);
