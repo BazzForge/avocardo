@@ -1,9 +1,9 @@
 > [!WARNING]
-> **WORK IN PROGRESS — UNSTABLE / EXPERIMENTAL**
+> **WORK IN PROGRESS — EXTREMELY EXPERIMENTAL — DO NOT INSTALL ON PRODUCTION SYSTEMS**
 >
 > AvoCARDo is under active development and is not ready for general use. Features may be incomplete, unreliable or change without notice. This documentation describes both current functionality and the intended release; planned features are not yet available. **Do not install on a production system.** Use an isolated test environment and back up your data.
 >
-> **Latest development source: v0.4.1 (experimental).** The Android History dashboard preview is under development; compilation and device verification are pending. The latest available APK remains v0.4.0.
+> **Experimental Android History preview (v0.4.1 onwards).** Compilation, testing and APK verification must pass before a new version is distributed. Device acceptance may still be pending. See [GitHub releases](https://github.com/BazzForge/avocardo/releases) for the available versions and verification information.
 
 <p align="center"><img src="docs/assets/avocado/now-playing.png" width="150" alt="AvoCARDo avocado logo"></p>
 
