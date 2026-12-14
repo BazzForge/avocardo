@@ -920,7 +920,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
     if(!activity.title||!url)return;
     const img=document.createElement("img");
     img.className="event-thumbnail";img.hidden=true;img.alt="";
-    img.loading="lazy";img.decoding="async";img.referrerPolicy="no-referrer";
+    img.loading=activity.android_display_jpeg?"eager":"lazy";img.decoding="async";img.referrerPolicy="no-referrer";
     img.addEventListener("load",()=>{
       if(img.parentNode===event&&img.naturalWidth>0&&img.naturalHeight>0){
         img.hidden=false;event.classList.add("has-thumbnail");
