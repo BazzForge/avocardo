@@ -24,7 +24,7 @@ final class ProviderConsent {
     static int revision() { return REVISION; }
     static boolean managed(String key) {
         switch (key) {
-            case "metadata_enabled": case "tvmaze_enabled": case "plex_enabled": case "smarttube_history_artwork": case "smarttube_session_thumbnail":
+            case "metadata_enabled": case "tvmaze_enabled": case "plex_enabled": case "smarttube_history_artwork": case "smarttube_session_thumbnail": case "smarttube_id_thumbnail":
             case "monitor_spotify": case "spotify_history_enabled":
             case "monitor_antennapod": case "antennapod_history_enabled": case "monitor_audiobook": case "audiobook_history_enabled":
             case "tivimate_public_catalogue_enabled": case "tivimate_reader_enabled": case "plex_reader_enabled": case "plex_companion_enabled":
@@ -35,6 +35,8 @@ final class ProviderConsent {
     static String disclosure(String key) {
         String detail;
         switch (key) {
+            case "smarttube_id_thumbnail":
+                detail="Fetches a public HTTPS YouTube thumbnail using the exact video ID exposed by SmartTube. No API key or title search is used. YouTube receives your device IP and video ID. The image is sent to your configured MQTT broker; retained messages and backups may keep it. Enable only if authorised. External images are not stored in the History thumbnail database.\nhttps://www.youtube.com/t/terms\nhttps://policies.google.com/privacy"; break;
             case "smarttube_session_thumbnail":
                 detail="Fetches only the HTTPS thumbnail URL provided by the currently playing SmartTube session and matched to its video ID. YouTube receives your device IP and video ID. The image is displayed and sent to your configured MQTT broker; retained messages and backups may keep it. External artwork is not added to the History thumbnail database. No API key or title search is used. Enable only if authorised.\nhttps://www.youtube.com/t/terms\nhttps://policies.google.com/privacy"; break;
             case "smarttube_history_artwork":
