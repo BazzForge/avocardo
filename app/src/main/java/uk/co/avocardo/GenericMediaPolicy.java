@@ -25,6 +25,18 @@ final class GenericMediaPolicy {
         else edit.remove(key(name,"history")).remove(key(name,"history_revision"));
         return edit.commit();
     }
+    // Explicit genre labels only. Artist, duration and package names are not evidence of media type.
+    static String classify(String genre) {
+        if(genre==null)return "other";
+        switch(genre.trim().toLowerCase(java.util.Locale.ROOT)){
+            case "podcast": case "podcasts": return "podcast";
+            case "audiobook": case "audiobooks": case "audio book": return "audiobook";
+            case "music": return "music";
+            case "movie": case "film": return "film";
+            case "video": return "video";
+            default: return "other";
+        }
+    }
     static boolean validPackage(String name) {
         return name != null && name.length() <= 255
             && name.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
