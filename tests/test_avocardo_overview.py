@@ -386,14 +386,16 @@ class Overview(unittest.TestCase):
         self.assertEqual(len(result["recent"]),2)
         self.assertAlmostEqual(result["recent"][0]["seconds"],250,places=3)
         self.assertEqual(result["recent"][1]["details"]["synopsis"],"Story Earlier film")
-        # Discontinuities and intervening content cannot be merged.
+        # Consecutive same-media display sessions may regroup after interruption;
+        # intervening content still splits the activity. Ledger receipts stay separate.
         upload(27,260000,"Long film",999000)
         upload(28,280000,"Long film",1009000)
         upload(29,290000,"Different film",0)
         upload(30,300000,"Long film",1019000)
         result=module.overview(store,{"period":"all"},instant,device)
         self.assertAlmostEqual(result["seconds"],300,places=3)
-        self.assertEqual(len(result["recent"]),6)
+        self.assertEqual(len(result["recent"]),4)
+        self.assertAlmostEqual(sum(item["seconds"] for item in result["recent"]),300,places=3)
         with store.connect() as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM journal_receipts").fetchone()[0],30)
             self.assertAlmostEqual(db.execute("SELECT SUM(seconds) FROM daily").fetchone()[0],300,places=3)
