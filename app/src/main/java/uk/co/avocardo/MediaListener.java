@@ -21,6 +21,23 @@ import java.util.*;
 public class MediaListener extends NotificationListenerService {
     static volatile String status = "Waiting for notification access";
     static volatile String mqttStatus = "Disabled";
+    // Package names only; never publish or persist unapproved session metadata.
+    private static volatile List<String> genericCandidates=Collections.emptyList();
+    static List<String> discoveredGenericPackages(){return new ArrayList<>(genericCandidates);}
+    private static void discoverGenericSessions(List<MediaController> sessions){
+        Set<String> candidates=new TreeSet<>();
+        for(MediaController c:sessions)try{
+            String name=c.getPackageName();
+            if(!GenericMediaPolicy.validPackage(name)||app(name)!=null)continue;
+            PlaybackState p=c.getPlaybackState();
+            if(p==null)continue;
+            int state=p.getState();
+            MediaMetadata m=c.getMetadata();
+            String title=first(m,MediaMetadata.METADATA_KEY_TITLE,MediaMetadata.METADATA_KEY_DISPLAY_TITLE);
+            if(GenericMediaPolicy.discoverable(name,false,title!=null&&!title.trim().isEmpty(),state==PlaybackState.STATE_PLAYING,state==PlaybackState.STATE_PAUSED,state==PlaybackState.STATE_BUFFERING))candidates.add(name);
+        }catch(RuntimeException ignored){}
+        genericCandidates=Collections.unmodifiableList(new ArrayList<>(candidates));
+    }
     private final Runnable rebind=()->{try{requestRebind(new ComponentName(this,MediaListener.class));}catch(Exception ignored){}};
     static volatile Snapshot latest = new Snapshot(new JSONObject(), new JSONArray(), null);
     // Bound retained diagnostic text, independently of the encrypted viewing journal.
@@ -106,7 +123,7 @@ public class MediaListener extends NotificationListenerService {
     }
     @Override public void onListenerDisconnected() { stop(); status="Notification access disconnected"; super.onListenerDisconnected(); if(SecureSettings.open(this).getBoolean("monitor",true))handler.postDelayed(rebind,5000); }
     @Override public void onDestroy() { handler.removeCallbacksAndMessages(null); stop(); super.onDestroy(); }
-    private void stop() { connected=false; cancelRefresh(); handler.removeCallbacks(rebind); if(sessionEventsRegistered&&sessionManager!=null)try{sessionManager.removeOnActiveSessionsChangedListener(sessionEvents);}catch(Exception ignored){} sessionEventsRegistered=false;sessionManager=null; clearArtworkCache(); if(deviceHistory!=null){deviceHistory.breakCapture();deviceHistory=null;} if(activeListener==this){activeListener=null;listenerReady=false;lastCaptureElapsed=-1;} handler.removeCallbacks(tick); if(mqtt!=null){mqtt.close(); mqtt=null;} if(enricher!=null){enricher.close();enricher=null;} if(youtube!=null){youtube.close();youtube=null;} if(companion!=null){companion.close();companion=null;} plexMusicObserved=false;plexTransitionUntil=0;plexMissingSince=-1;plexThemeWarning=false; latest=new Snapshot(new JSONObject(),new JSONArray(),null); }
+    private void stop() { connected=false; genericCandidates=Collections.emptyList(); cancelRefresh(); handler.removeCallbacks(rebind); if(sessionEventsRegistered&&sessionManager!=null)try{sessionManager.removeOnActiveSessionsChangedListener(sessionEvents);}catch(Exception ignored){} sessionEventsRegistered=false;sessionManager=null; clearArtworkCache(); if(deviceHistory!=null){deviceHistory.breakCapture();deviceHistory=null;} if(activeListener==this){activeListener=null;listenerReady=false;lastCaptureElapsed=-1;} handler.removeCallbacks(tick); if(mqtt!=null){mqtt.close(); mqtt=null;} if(enricher!=null){enricher.close();enricher=null;} if(youtube!=null){youtube.close();youtube=null;} if(companion!=null){companion.close();companion=null;} plexMusicObserved=false;plexTransitionUntil=0;plexMissingSince=-1;plexThemeWarning=false; latest=new Snapshot(new JSONObject(),new JSONArray(),null); }
     static String app(String p) {
         if(p.equals("com.plexapp.android")) return "Plex";
         if("com.futo.platformplayer".equals(p)||"com.futo.platformplayer.d".equals(p)||"com.futo.platformplayer.playstore".equals(p))return "Grayjay";
@@ -233,9 +250,10 @@ public class MediaListener extends NotificationListenerService {
         SharedPreferences prefs=SecureSettings.open(this);
         boolean enabled=prefs.getBoolean("monitor",true);
         if(mqtt==null||!mqtt.identity().equals(MqttBridge.deviceId(prefs))){if(mqtt!=null)mqtt.close();mqtt=new MqttBridge(this);}
-        if(!enabled){ if(companion!=null)companion.observe(false,SystemClock.elapsedRealtime());plexMusicObserved=false;plexTransitionUntil=0;plexMissingSince=-1;plexThemeWarning=false; nextCaptureDelay=MonitoringPolicy.captureDelay(true,false,0,false,sessionEventsRegistered); clearArtworkCache(); if(deviceHistory!=null)deviceHistory.breakCapture(); status="Monitoring paused"; latest=new Snapshot(new JSONObject(),new JSONArray(),null); if(mqtt!=null)mqtt.offer(latest,false);return; }
+        if(!enabled){ genericCandidates=Collections.emptyList(); if(companion!=null)companion.observe(false,SystemClock.elapsedRealtime());plexMusicObserved=false;plexTransitionUntil=0;plexMissingSince=-1;plexThemeWarning=false; nextCaptureDelay=MonitoringPolicy.captureDelay(true,false,0,false,sessionEventsRegistered); clearArtworkCache(); if(deviceHistory!=null)deviceHistory.breakCapture(); status="Monitoring paused"; latest=new Snapshot(new JSONObject(),new JSONArray(),null); if(mqtt!=null)mqtt.offer(latest,false);return; }
         MediaSessionManager manager=(MediaSessionManager)getSystemService(MEDIA_SESSION_SERVICE);
         List<MediaController> sessions=new ArrayList<>(manager.getActiveSessions(new ComponentName(this,MediaListener.class)));
+        discoverGenericSessions(sessions);
         int observedSessionCount=sessions.size();
         int observedPlexSessions=0;
         for(MediaController controller:sessions)if("Plex".equals(app(controller.getPackageName())))observedPlexSessions++;
