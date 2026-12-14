@@ -44,7 +44,7 @@ async def dashboard_overview(hass, connection, message):
 @websocket_api.async_response
 async def live_video_title(hass,connection,message):
     entity = message["entity_id"]
-    runtime = next((r for r in hass.data.get(DOMAIN,{}).values() if entity in r.devices),None)
+    runtime = next((r for r in hass.data.get(DOMAIN,{}).values() if entity in r.devices or any(source in r.devices and target == entity for source,target in r.history.aliases.items())),None)
     state = hass.states.get(entity)
     def candidate(value):
         if not value or value.state not in ("playing","paused"):
