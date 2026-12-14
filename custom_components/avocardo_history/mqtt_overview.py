@@ -66,7 +66,13 @@ class HistoryQueries:
                 if not self.closed:
                     await mqtt.async_publish(self.hass, response, payload, qos=1, retain=False, encoding=None)
                 return
-            result = await self.hass.async_add_executor_job(overview, self.history, query, None, device)
+            # Legacy clients save the unfiltered weekly report to disk. Keep
+            # that exact request raw; interactive clients can opt in separately.
+            decorate = query.get("display_titles") == "1" or query != {"period":"week"}
+            params = {k:v for k,v in query.items() if k != "display_titles"}
+            result = await self.hass.async_add_executor_job(overview, self.history, params, None, device)
+            if decorate:
+                await self.decorate_titles(result)
             # Resolve friendly names only for entities already returned by History.
             # Keep raw IDs as stable query keys, not UI labels.
             names = {}
@@ -87,6 +93,24 @@ class HistoryQueries:
             payload = b'{"error":"invalid_query"}'
         if not self.closed:
             await mqtt.async_publish(self.hass, response, payload, qos=1, retain=False, encoding=None)
+
+    async def decorate_titles(self, result):
+        runtime = self.runtime
+        if not runtime or not runtime.titles or not runtime.video_titles.enabled:
+            return
+        candidates = []
+        for item in result.get("recent", []):
+            details = item.get("details") or {}
+            video = details.get("history_video_id")
+            if item.get("provider") == "SmartTube" and needs_title(item.get("title")) and valid_id(video):
+                candidates.append((item,video))
+        if not candidates:
+            return
+        names = await self.hass.async_add_executor_job(runtime.video_titles.resolve,[video for _,video in candidates])
+        for item,video in candidates:
+            if names.get(video):
+                item["display_title"] = names[video]
+                item["display_title_source"] = "YouTube Data API"
 
     async def display_titles(self, raw):
         # Same household read boundary as the existing broker endpoint.
