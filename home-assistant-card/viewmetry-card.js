@@ -39,9 +39,9 @@ function plexActivityHint(e,a,now){
  if(a.plex_audio_media_count===0&&a.plex_audio_movie_count===0)return "Plex open · No media audio detected";
  return "";
 }
-function mediaCategory(source,type){const t=str(type).toLowerCase();if(["film","episode","video","live_tv","music","podcast","audiobook"].includes(t))return t;return ({Spotify:"music",AntennaPod:"podcast","Smart AudioBook Player":"audiobook",Grayjay:"video",SmartTube:"video",YouTube:"video","YouTube (test)":"video"})[source]||""}
+function mediaCategory(source,type){const t=str(type).toLowerCase();if(["film","episode","video","live_tv","music","podcast","audiobook"].includes(t))return t;const known={Spotify:"music",AntennaPod:"podcast","Smart AudioBook Player":"audiobook",Grayjay:"video",SmartTube:"video",YouTube:"video","YouTube (test)":"video"};return Object.hasOwn(known,source)?known[source]:""}
 function audioCategory(type){return ["music","podcast","audiobook"].includes(type)}
-function categoryLabel(type){return ({film:"Film",episode:"TV episode",video:"Video",live_tv:"Live TV",music:"Music",podcast:"Podcast",audiobook:"Audiobook"})[type]||""}
+function categoryLabel(type){const labels={film:"Film",episode:"TV episode",video:"Video",live_tv:"Live TV",music:"Music",podcast:"Podcast",audiobook:"Audiobook"};return Object.hasOwn(labels,type)?labels[type]:""}
 function mediaData(h,c,now=Date.now()){
  const e=h?.states?.[c.entity],a=e?.attributes||{},p=h?.states?.[c.player],pa=p?.attributes||{};
  const online=!!e&&e.state!=="unavailable"&&num(a.captured_at_ms)!==null&&now-num(a.captured_at_ms)<180000&&now-num(a.captured_at_ms)>-60000;
