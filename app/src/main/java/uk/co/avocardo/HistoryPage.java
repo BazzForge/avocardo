@@ -72,6 +72,31 @@ final class HistoryPage {
         final android.widget.ImageView image;
         ArtworkRow(String url,android.widget.ImageView image){this.url=url;this.image=image;}
     }
+    private static android.graphics.Bitmap localHistoryThumbnail(JSONObject row){
+        if(row==null||row.isNull("title")||!"SmartTube".equals(row.optString("provider")))return null;
+        JSONObject details=row.optJSONObject("details");
+        if(details==null||!"Local SmartTube artwork".equals(details.optString("source")))return null;
+        String data=details.optString("thumbnail_jpeg","");
+        if(data.length()<4||data.length()>10924||!data.startsWith("/9j/")||!data.matches("[A-Za-z0-9+/]+={0,2}"))return null;
+        try{
+            byte[] bytes=android.util.Base64.decode(data,android.util.Base64.NO_WRAP);
+            if(bytes.length<4||bytes.length>8192)return null;
+            android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();
+            options.inJustDecodeBounds=true;
+            android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
+            if(!"image/jpeg".equals(options.outMimeType)||options.outWidth<1||options.outWidth>192||options.outHeight<1||options.outHeight>153||options.outWidth<1.25*options.outHeight)return null;
+            return android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length);
+        }catch(Exception ignored){return null;}
+    }
+    private void showLocalHistoryThumbnail(LinearLayout parent,android.graphics.Bitmap bitmap,int maxDp){
+        android.widget.ImageView image=new android.widget.ImageView(activity);
+        image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        image.setContentDescription("Recorded SmartTube thumbnail");
+        int[] fit=MetadataEnricher.fittedSize(bitmap.getWidth(),bitmap.getHeight(),dp(maxDp));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(fit[0],fit[1]);
+        lp.setMargins(0,0,dp(10),0);
+        parent.addView(image,lp);image.setImageBitmap(bitmap);
+    }
     private boolean posterAllowed(String url){
         SecureSettings prefs=SecureSettings.open(activity);
         if(!prefs.ready())return false;
@@ -423,7 +448,9 @@ final class HistoryPage {
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(4),0,dp(4));log.addView(event,lp);
             JSONObject retained=row.optJSONObject("details");
             String poster=retained==null?"":retained.optString("poster_url","");
-            if(allowArtwork&&!row.isNull("title")&&MetadataEnricher.validHistoryPoster(poster)&&posterAllowed(poster)){
+            android.graphics.Bitmap local=shared?localHistoryThumbnail(row):null;
+            if(local!=null)showLocalHistoryThumbnail(event,local,104);
+            else if(allowArtwork&&!row.isNull("title")&&MetadataEnricher.validHistoryPoster(poster)&&posterAllowed(poster)){
                 android.widget.ImageView image=new android.widget.ImageView(activity);
                 image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
                 image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -448,7 +475,13 @@ final class HistoryPage {
                     else if("TVmaze".equals(source))message.append("\n\nMetadata: TVmaze · CC BY-SA");
                     else if(!source.isEmpty())message.append("\n\nMetadata: ").append(source);
                 }else message.append("\n\nSynopsis was not retained for this activity.");
-                new AlertDialog.Builder(activity).setTitle(selectedTitle).setMessage(message.toString()).setPositiveButton("Close",null).show();});
+                AlertDialog.Builder dialog=new AlertDialog.Builder(activity).setTitle(selectedTitle).setPositiveButton("Close",null);
+                if(local!=null){
+                    LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(8),dp(16),dp(8));
+                    showLocalHistoryThumbnail(body,local,192);text(body,message.toString(),false);
+                    android.widget.ScrollView scroll=new android.widget.ScrollView(activity);scroll.addView(body);dialog.setView(scroll);
+                }else dialog.setMessage(message.toString());
+                dialog.show();});
         }
         if(shown==0)text(log,"No matching activity",false);
         loadArtwork(artwork,generation);
