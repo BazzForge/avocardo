@@ -181,7 +181,8 @@ function providerCredits(d){
   credit("tvmaze",dataFromMaze?"Data: TVmaze":"Artwork: TVmaze",target("www.tvmaze.com",/^\/(shows|episodes)\/[0-9]+(?:[-/][A-Za-z0-9-]+)*\/?$/,"https://www.tvmaze.com/"));
   if(dataFromMaze)credit("tvmaze-license","CC BY-SA 4.0 (data)","https://creativecommons.org/licenses/by-sa/4.0/");
  }
- if(d.artworkSource==="YouTube display thumbnail")credit("youtube","Thumbnail: YouTube",localYoutubeId(d)?"https://www.youtube.com/watch?v="+localYoutubeId(d):"https://www.youtube.com/");
+ if(d.metadataSource==="YouTube Data API")credit("youtube","Title: YouTube Data API",localYoutubeId(d)?"https://www.youtube.com/watch?v="+localYoutubeId(d):"https://www.youtube.com/");
+ else if(d.artworkSource==="YouTube display thumbnail")credit("youtube","Thumbnail: YouTube",localYoutubeId(d)?"https://www.youtube.com/watch?v="+localYoutubeId(d):"https://www.youtube.com/");
  else if(sources.some(x=>x.includes("youtube")))credit("youtube","Content / metadata: YouTube (legacy external data)","https://www.youtube.com/");
  else if(["smarttube","youtube","youtube (test)"].includes(str(d.source).toLowerCase()))credit("youtube","YouTube content · local Android media session",localYoutubeId(d)?"https://www.youtube.com/watch?v="+localYoutubeId(d):"https://www.youtube.com/");
  return nodes.length?el("div",{style:{display:"flex",flexWrap:"wrap",gap:"4px 12px",fontSize:"11px",lineHeight:"1.4",paddingTop:"2px"}},nodes):null;
@@ -245,19 +246,42 @@ class MediaBridgeCard extends HTMLElement {
  constructor(){super();this.attachShadow({mode:"open"});this._syn=null;this._remote=null;this._volumeOpen=false;this._demoVolume=65;this._demoMute=false}
  static getConfigElement(){return document.createElement("media-bridge-card-editor")}
  static getStubConfig(hass){const match=Object.entries(hass?.states||{}).find(([id,e])=>id.startsWith("sensor.")&&Object.hasOwn(e.attributes||{},"captured_at_ms")&&Object.hasOwn(e.attributes||{},"app"));return {type:"custom:media-bridge-card",entity:match?.[0]||""}}
- setConfig(c){this._clearYoutubePreview();this._c=config(c);this._signature="";this.render()}
+ setConfig(c){this._recoveredTitle=null;this._titleRequest=null;this._clearYoutubePreview();this._c=config(c);this._signature="";this.render()}
  set hass(h){this._h=h;this._refreshLive()}
  _liveSignature(now=Date.now()){
   const c=this._c,player=this._target(c.player),volume=this._target(c.volume_entity||c.player);
   const capabilities=["previous","next","rewind","forward","seek","volume","mute","volume_up","volume_down","play","power","back","home","menu","up","down","left","right","ok","find"].map(key=>this._cap(key));
-  const d=mediaData(this._h,c,now),sample=mediaData(this._h,c,num(this._h?.states?.[c.entity]?.attributes?.captured_at_ms)??now);return JSON.stringify([{...d,position:sample.position,remaining:sample.remaining,pct:sample.pct},player?.state,volume?.attributes?.volume_level,volume?.attributes?.is_volume_muted,this._canEdit(),capabilities]);
+  const d=mediaData(this._h,c,now),sample=mediaData(this._h,c,num(this._h?.states?.[c.entity]?.attributes?.captured_at_ms)??now);return JSON.stringify([{...this._displayRecoveredTitle(d),position:sample.position,remaining:sample.remaining,pct:sample.pct},player?.state,volume?.attributes?.volume_level,volume?.attributes?.is_volume_muted,this._canEdit(),capabilities]);
  }
  _refreshLive(){
   if(!this._c||this._preview)return;
   if(this._ytPreview&&!previewIsCurrent(this._ytPreview,mediaData(this._h,this._c)))this._clearYoutubePreview();
   if(this._dragging||this._hold)return;
+  this._syncRecoveredTitle();
   const signature=this._liveSignature();if(signature===this._signature)return;
   this.render();this._signature=signature;
+ }
+ _titleCandidate(){
+  if(!this._c||!this.isConnected||this._preview||this._editor||!this._h?.user?.is_admin||!this._h?.callWS)return "";
+  const d=mediaData(this._h,this._c);return d.active&&d.source==="SmartTube"&&d.videoIdStatus==="identified"&&/^[A-Za-z0-9_-]{11}$/.test(d.videoId)&&/^(ok|unknown|unavailable|none|\.\.\.)$/i.test(d.title.trim())?this._c.entity+"|"+d.videoId:"";
+ }
+ _syncRecoveredTitle(){
+  const candidate=this._titleCandidate(),now=Date.now();
+  if(this._recoveredTitle?.candidate!==candidate)this._recoveredTitle=null;
+  if(!candidate){this._titleRequest=null;return;}
+  if(this._recoveredTitle?.expires>now||this._titleRequest?.candidate===candidate)return;
+  const token={candidate};this._titleRequest=token;
+  this._h.callWS({type:"avocardo_history/live_video_title",entity_id:this._c.entity}).then(result=>{
+   if(this._titleRequest!==token||this._titleCandidate()!==candidate)return;
+   const title=typeof result?.title==="string"&&result.title.length<=300&&result.video_id===candidate.split("|")[1]&&result.source==="YouTube Data API"?result.title:"";
+   this._recoveredTitle={candidate,title,expires:Date.now()+Math.min(60000,Math.max(1000,(Number(result?.ttl_seconds)||30)*1000))};
+   if(!this._dragging&&!this._hold){this._signature="";this.render();}
+  }).catch(()=>{if(this._titleRequest===token)this._recoveredTitle={candidate,title:"",expires:Date.now()+60000};}).finally(()=>{if(this._titleRequest===token)this._titleRequest=null;});
+ }
+ _displayRecoveredTitle(d){
+  const r=this._recoveredTitle;
+  if(r?.title&&r.expires>Date.now()&&r.candidate===this._titleCandidate())return {...d,title:r.title,metadataSource:"YouTube Data API",metadataUrl:"https://www.youtube.com/watch?v="+d.videoId};
+  return d;
  }
  _tickPlaybackClock(){
   if(!this._c||this._preview||this._editor||this._dragging||this._hold||!this.isConnected||document.hidden)return;
@@ -269,7 +293,7 @@ class MediaBridgeCard extends HTMLElement {
  getCardSize(){return 5}
  getGridOptions(){return {columns:clamp(this._c?.columns,2,12,6),min_columns:2,rows:"auto",min_rows:2}}
  connectedCallback(){clearInterval(this._clockTimer);this._clockTimer=setInterval(()=>this._tickPlaybackClock(),1000);clearInterval(this._ageTimer);this._refreshLive();this._ageTimer=setInterval(()=>this._refreshLive(),30000)}
- disconnectedCallback(){clearInterval(this._clockTimer);this._clearYoutubePreview();this._cancelHold();clearInterval(this._ageTimer);clearTimeout(this._timer);clearTimeout(this._dragTimer)}
+ disconnectedCallback(){this._recoveredTitle=null;this._titleRequest=null;clearInterval(this._clockTimer);this._clearYoutubePreview();this._cancelHold();clearInterval(this._ageTimer);clearTimeout(this._timer);clearTimeout(this._dragTimer)}
  set preview(v){this._preview=!!v;this._signature="";this.render()}
  _clearYoutubePreview(){
   const p=this._ytPreview;if(!p)return;this._ytPreview=null;
@@ -383,7 +407,7 @@ class MediaBridgeCard extends HTMLElement {
   finally{this._editOpening=false}
  }
  render(){
-  if(!this.shadowRoot||!this._c||this._hold)return;if(this._ytPreview&&!previewIsCurrent(this._ytPreview,mediaData(this._h,this._c)))this._clearYoutubePreview();let c=this._c;let d=this._preview?demoData(this._demoSource||"Plex"):mediaData(this._h,c);if(!this._preview){if(this._lastEntity!==c.entity){this._lastEntity=c.entity;this._lastMedia=null}if(d.active)this._lastMedia={...d};if(!d.active&&this._lastMedia?.artworkSource==="YouTube display thumbnail"){this._lastMedia={...this._lastMedia,image:"",artworkSource:""}}if(!d.active&&!d.plexHint&&d.online&&c.idle==="last"&&this._lastMedia){d={...this._lastMedia,active:true,playing:false,online:true,timing_status:"Last played · not live",state:"Idle",position:null,remaining:null,pct:null}}if(!d.online)this._lastMedia=null}if(this._preview){d.source=this._demoSource||d.source;d.playing=this._demoPlaying??true;if(this._demoPosition!=null){d.position=clamp(this._demoPosition,0,d.duration);d.remaining=d.duration-d.position;d.pct=d.position/d.duration*100}}c={...c,visible:appVisibility(c,d.active||this._preview?d.source:"")};const display=d.active||this._preview,appColours=sourceColors(c,d);if(c.card_border_mode==="app"&&d.online&&d.active)appColours.border=appColor(d.source,c.app_colors);const borderColour=appColours.border||(hex(c.border_color)||"#52606d"),accentColour=appColours.progress||(hex(c.accent)||"#38bdf8");
+  if(!this.shadowRoot||!this._c||this._hold)return;if(this._ytPreview&&!previewIsCurrent(this._ytPreview,mediaData(this._h,this._c)))this._clearYoutubePreview();let c=this._c;let d=this._preview?demoData(this._demoSource||"Plex"):mediaData(this._h,c);if(!this._preview){if(this._lastEntity!==c.entity){this._lastEntity=c.entity;this._lastMedia=null}if(d.active)this._lastMedia={...d};if(!d.active&&this._lastMedia?.artworkSource==="YouTube display thumbnail"){this._lastMedia={...this._lastMedia,image:"",artworkSource:""}}if(!d.active&&!d.plexHint&&d.online&&c.idle==="last"&&this._lastMedia){d={...this._lastMedia,active:true,playing:false,online:true,timing_status:"Last played · not live",state:"Idle",position:null,remaining:null,pct:null}}if(!d.online)this._lastMedia=null}if(this._preview){d.source=this._demoSource||d.source;d.playing=this._demoPlaying??true;if(this._demoPosition!=null){d.position=clamp(this._demoPosition,0,d.duration);d.remaining=d.duration-d.position;d.pct=d.position/d.duration*100}}if(!this._preview)d=this._displayRecoveredTitle(d);c={...c,visible:appVisibility(c,d.active||this._preview?d.source:"")};const display=d.active||this._preview,appColours=sourceColors(c,d);if(c.card_border_mode==="app"&&d.online&&d.active)appColours.border=appColor(d.source,c.app_colors);const borderColour=appColours.border||(hex(c.border_color)||"#52606d"),accentColour=appColours.progress||(hex(c.accent)||"#38bdf8");
   const root=el("ha-card",{style:{width:c.width>0?"min(100%,"+clamp(c.width,100,1800)+"px)":"100%",minHeight:clamp(c.min_height,0,1000)+"px",borderRadius:clamp(c.radius,0,60)+"px",background:rgba(c.background,c.background_opacity)||"var(--ha-card-background,var(--card-background-color))",border:cardFrame(c,appColours),color:hex(c.text_color)||"var(--primary-text-color)","--mb-accent":hex(c.accent)||"#38bdf8","--mb-secondary":hex(c.secondary_color)||"var(--secondary-text-color)","--mb-button":clamp(c.button_size,24,80)+"px"}});
   // CSS custom properties need setProperty, not a style object assignment.
   root.style.setProperty("--mb-accent",accentColour);root.style.setProperty("--mb-secondary",hex(c.secondary_color)||"var(--secondary-text-color)");root.style.setProperty("--mb-button",clamp(c.button_size,24,80)+"px");
