@@ -100,22 +100,24 @@ def media_details(attrs, current):
     # another playback session. No private artwork URLs or credentials retained.
     source = clean(attrs.get("metadata_source"), 40)
     if current.kind == "video" and current.app == "SmartTube":
+        video_id = smarttube_history_id(attrs)
+        result = {"history_video_id":video_id} if video_id and source == "Android media session" and attrs.get("history_recording_allowed") is True else {}
         # Accept only a bounded local image explicitly attached to this sample.
         if (source != "Android media session" or attrs.get("history_recording_allowed") is not True
                 or attrs.get("artwork_source") not in ("Android media session", "Android media notification")):
-            return {}
+            return result
         value = attrs.get("history_thumbnail_jpeg")
         if not isinstance(value, str) or not 4 <= len(value) <= 10924:
-            return {}
+            return result
         try:
             image = base64.b64decode(value, validate=True)
         except (ValueError, binascii.Error):
-            return {}
+            return result
         if not 4 <= len(image) <= 8192 or not image.startswith(b"\xff\xd8\xff") or not image.endswith(b"\xff\xd9"):
-            return {}
+            return result
         if not small_landscape_jpeg(image):
-            return {}
-        return {"source": "Local SmartTube artwork", "thumbnail_jpeg": base64.b64encode(image).decode("ascii")}
+            return result
+        return {**result,"source": "Local SmartTube artwork", "thumbnail_jpeg": base64.b64encode(image).decode("ascii")}
     if current.kind not in ("film", "episode") or attrs.get("metadata_status") != "matched" or source not in ("TMDB", "TVmaze", "Plex server"):
         return {}
     result = {"source": source}
