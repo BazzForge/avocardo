@@ -759,9 +759,17 @@ public class MainActivity extends Activity {
                 String name=names[index];
                 boolean monitor=GenericMediaPolicy.enabled(prefs,name);
                 boolean history=GenericMediaPolicy.historyEnabled(prefs,name);
-                String[] choices={monitor?"Disable monitoring":"Enable monitoring",history?"Disable History":"Enable History"};
+                String[] choices={monitor?"Disable monitoring":"Enable monitoring",history?"Disable History":"Enable History","Media category"};
                 new android.app.AlertDialog.Builder(this).setTitle(name).setItems(choices,(d,which)->{
-                    if(which==1&&!monitor){Toast.makeText(this,"Enable monitoring first",Toast.LENGTH_SHORT).show();return;}
+                    if(which!=0&&!monitor){Toast.makeText(this,"Enable monitoring first",Toast.LENGTH_SHORT).show();return;}
+                    if(which==2){
+                        String[] labels={"Automatic","Films","TV episodes","Videos","Live TV","Music","Podcasts","Audiobooks","Other"};
+                        int selected=java.util.Arrays.asList(GenericMediaPolicy.CATEGORIES).indexOf(GenericMediaPolicy.category(prefs,name));
+                        new android.app.AlertDialog.Builder(this).setTitle("Media category").setSingleChoiceItems(labels,selected,(categoryDialog,categoryIndex)->{
+                            if(!GenericMediaPolicy.setCategory(prefs,name,GenericMediaPolicy.CATEGORIES[categoryIndex])){credentialSaveFailed();return;}
+                            categoryDialog.dismiss();MediaListener.refreshCapture();
+                        }).setNegativeButton("Cancel",null).show();return;
+                    }
                     boolean enable=which==0?!monitor:!history;
                     Runnable save=()->{
                         boolean ok=which==0?GenericMediaPolicy.setMonitoring(prefs,name,enable):GenericMediaPolicy.setHistory(prefs,name,enable);
