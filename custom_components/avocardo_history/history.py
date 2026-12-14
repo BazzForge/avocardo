@@ -60,6 +60,41 @@ DETAIL_LINKS = {
     "TVmaze": re.compile(r"https://www\.tvmaze\.com/(?:episodes|shows)/[0-9]+(?:/[A-Za-z0-9_-]+)?"),
 }
 
+def small_landscape_jpeg(data):
+    """Bound the JPEG frame header; actual decoding is delegated to the browser."""
+    if not isinstance(data, bytes) or not 4 <= len(data) <= 8192 or not data.startswith(b"\xff\xd8\xff") or not data.endswith(b"\xff\xd9"):
+        return False
+    i = 2
+    frame = None
+    while i < len(data)-2:
+        if data[i] != 255:
+            return False
+        while i < len(data) and data[i] == 255:
+            i += 1
+        if i >= len(data):
+            return False
+        marker = data[i]
+        i += 1
+        if marker in (0, 1, 216, 217) or 208 <= marker <= 215 or i+2 > len(data):
+            return False
+        length = int.from_bytes(data[i:i+2], "big")
+        if length < 2 or i+length > len(data)-2:
+            return False
+        if marker in (192, 193, 194):
+            if frame is not None or length < 8 or data[i+2] != 8:
+                return False
+            h = int.from_bytes(data[i+3:i+5], "big")
+            w = int.from_bytes(data[i+5:i+7], "big")
+            if not (1 <= w <= 192 and 1 <= h <= 153 and w >= 1.25*h):
+                return False
+            frame = (w, h)
+        elif marker in (195, 197, 198, 199, 201, 202, 203, 205, 206, 207):
+            return False
+        if marker == 218:
+            return frame is not None and length >= 6 and i+length < len(data)-2
+        i += length
+    return False
+
 def media_details(attrs, current):
     # The details belong to the same credited media identity; never guess from
     # another playback session. No private artwork URLs or credentials retained.
@@ -78,18 +113,7 @@ def media_details(attrs, current):
             return {}
         if not 4 <= len(image) <= 8192 or not image.startswith(b"\xff\xd8\xff") or not image.endswith(b"\xff\xd9"):
             return {}
-        # Require a complete, decodable landscape JPEG with bounded dimensions.
-        try:
-            from PIL import Image
-            from io import BytesIO
-            with Image.open(BytesIO(image), formats=("JPEG",)) as decoded:
-                w, h = decoded.size
-                if not (1 <= w <= 192 and 1 <= h <= 153 and w >= 1.25*h):
-                    return {}
-                decoded.verify()
-            with Image.open(BytesIO(image), formats=("JPEG",)) as decoded:
-                decoded.load()
-        except Exception:
+        if not small_landscape_jpeg(image):
             return {}
         return {"source": "Local SmartTube artwork", "thumbnail_jpeg": base64.b64encode(image).decode("ascii")}
     if current.kind not in ("film", "episode") or attrs.get("metadata_status") != "matched" or source not in ("TMDB", "TVmaze", "Plex server"):
