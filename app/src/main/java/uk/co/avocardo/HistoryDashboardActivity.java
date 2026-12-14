@@ -42,6 +42,7 @@ public final class HistoryDashboardActivity extends Activity {
     private ThreadPoolExecutor executor,displayExecutor,artworkExecutor;
     private final Map<String,Set<String>> allowedReports=new LinkedHashMap<>();
     private volatile long artworkToken=-1;
+    private final Set<String> artworkInFlight=java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final HistoryThumbnailCache thumbnails=HistoryThumbnailCache.shared;
     private static final String ORIGIN="https://avocardo.invalid/history/";
     private static final Set<String> PERIODS=new java.util.HashSet<>(java.util.Arrays.asList("today","yesterday","week","month","year","all","custom"));
@@ -90,7 +91,7 @@ public final class HistoryDashboardActivity extends Activity {
     @Override protected void onDestroy(){active=false;closePage();super.onDestroy();}
     private void closePage(){
         generation++;
-        artworkToken=-1;thumbnails.invalidate();
+        artworkToken=-1;thumbnails.invalidate();artworkInFlight.clear();
         synchronized(allowedReports){allowedReports.clear();}
         if(artworkExecutor!=null){artworkExecutor.shutdownNow();artworkExecutor=null;}
         if(executor!=null){executor.shutdownNow();executor=null;}
@@ -186,13 +187,18 @@ public final class HistoryDashboardActivity extends Activity {
                         thumbnails.clear();return "{}";
                     }
                     String binding=artworkBinding(shared);
-                    long token=thumbnails.select(binding,ids);artworkToken=token;
-                    artworkJobs.getQueue().clear();
+                    long token=thumbnails.select(binding,ids);
+                    if(token!=artworkToken){artworkJobs.getQueue().clear();artworkInFlight.clear();artworkToken=token;}
                     JSONObject cached=new JSONObject();
                     for(String id:ids){
                         String jpeg=thumbnails.get(token,id);
                         if(!jpeg.isEmpty())cached.put(id,jpeg);
-                        else artworkJobs.execute(()->loadArtwork(owner,token,shared,binding,id));
+                        else {
+                            String job=token+":"+id;
+                            if(artworkInFlight.add(job))artworkJobs.execute(()->{
+                                try{loadArtwork(owner,token,shared,binding,id);}finally{artworkInFlight.remove(job);}
+                            });
+                        }
                     }
                     return new JSONObject().put("token",String.valueOf(token)).put("images",cached).toString();
                 }catch(Exception ignored){thumbnails.clear();return "{}";}
