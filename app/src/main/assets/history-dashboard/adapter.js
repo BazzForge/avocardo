@@ -1,8 +1,22 @@
 "use strict";
 (function(){
-  const pending=new Map(),reports=new Map();let next=1,card;
+  const pending=new Map(),reports=new Map(),reportIds=new WeakMap();let next=1,card,visible=[],artworkToken="";
   const bridge={
     user:{id:"buddy-device"},connection:{},states:Object.create(null),
+    prepareRecent(data,recent){
+      // Remove every previously attached transient thumbnail before the next
+      // list is rendered. Only the current visible rows may carry a JPEG.
+      for(const activity of visible){delete activity.android_display_jpeg;delete activity.display_thumbnail_source;}
+      visible=recent;artworkToken="";
+      const ids=[...new Set(recent.map(videoId).filter(Boolean))].slice(0,10);
+      const report=reportIds.get(data);
+      if(!report)return;
+      try{
+        const result=JSON.parse(BuddyHistory.visible(report,JSON.stringify(ids)));
+        artworkToken=typeof result.token==="string"?result.token:"";
+        applyImages(result.images||{});
+      }catch(e){}
+    },
     callWS(args){
       if(args.type!=="avocardo_history/overview")return Promise.reject(new Error("Local preferences only"));
       if(pending.size>=8)return Promise.reject(new Error("Too many requests"));
@@ -26,7 +40,7 @@
       if(Array.isArray(data.video_week_hours))data.insights=Object.assign({},data.insights,{heatmap:data.video_week_hours});
       if(Number(data.pending_seconds)>0&&data.insights)delete data.insights.ranked;
       if(data.scope==="local"&&data.coverage_start===undefined)data.coverage_start=Object.keys(data.daily||{}).sort().find(k=>Number(data.daily[k])>0)||null;
-      reports.set(id,data);while(reports.size>8)reports.delete(reports.keys().next().value);
+      reportIds.set(data,id);reports.set(id,data);while(reports.size>8)reports.delete(reports.keys().next().value);
       p.resolve(data);
       const messages=[];
       if(data.cached_ms)messages.push("Offline household snapshot");
@@ -36,16 +50,31 @@
       document.getElementById("notice").textContent=messages.join(" · ");
     }catch(e){p.reject(e);}
   };
+  function videoId(activity){
+    const video=activity?.details?.history_video_id;
+    return activity?.provider==="SmartTube"&&activity.title&&typeof video==="string"&&/^[A-Za-z0-9_-]{11}$/.test(video)?video:"";
+  }
+  function applyImages(images){
+    for(const activity of visible){
+      const video=videoId(activity),image=video&&images[video];
+      if(typeof image==="string"&&image.length<=43692&&image.startsWith("/9j/")&&/^[A-Za-z0-9+/]+={0,2}$/.test(image)){
+        activity.android_display_jpeg=image;activity.display_thumbnail_source="YouTube";
+      }
+    }
+  }
+  window.buddyHistoryArtwork=function(token,payload){
+    if(!artworkToken||token!==artworkToken)return;
+    try{applyImages(JSON.parse(payload));card.refreshAndroidDisplay();}catch(e){}
+  };
   window.buddyHistoryDisplay=function(id,namesPayload,imagesPayload){
     const report=reports.get(id);if(!report||!Array.isArray(report.recent))return;
     try{
-      const names=JSON.parse(namesPayload),images=JSON.parse(imagesPayload);
+      const names=JSON.parse(namesPayload);
       for(const activity of report.recent){
         const video=activity?.details?.history_video_id;
         if(activity?.provider!=="SmartTube"||!activity.title||typeof video!=="string"||!/^[A-Za-z0-9_-]{11}$/.test(video))continue;
-        const title=names[video],image=images[video];
+        const title=names[video];
         if(typeof title==="string"&&title.trim()&&title.length<=300){activity.display_title=title;activity.display_title_source="YouTube Data API";}
-        if(typeof image==="string"&&image.length<=43692&&image.startsWith("/9j/")&&/^[A-Za-z0-9+/]+={0,2}$/.test(image)){activity.android_display_jpeg=image;activity.display_thumbnail_source="YouTube";}
       }
       card.refreshAndroidDisplay();
     }catch(e){}
