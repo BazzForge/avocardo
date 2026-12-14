@@ -38,3 +38,5 @@ for(const path of ["custom_components/avocardo_history/history-card.js","app/src
  `,context);
 }
 console.log("SmartTube local artwork renderer regression checks passed");
+
+require('./android-history-display.test.cjs');
