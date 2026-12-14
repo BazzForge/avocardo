@@ -45,6 +45,10 @@ An Android and Android TV app that helps bridge the gap between media applicatio
 
 You may think this whole project looks like it's been created by AI. That's because it has! I have no coding skills, but I've spent considerable time designing, testing and fine-tuning AvoCARDo to suit my own needs. It's a personal project that I've decided to share with the community. **— B**
 
+If you enjoy AvoCARDo and would like to buy me a coffee, you can support the project through GitHub Sponsors. It's entirely optional — AvoCARDo will remain free and open source.
+
+[![Buy me a coffee — GitHub Sponsors](https://img.shields.io/badge/Buy%20me%20a%20coffee-GitHub%20Sponsors-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/BazzForge)
+
 ## Key features
 
 The feature list below includes planned release functionality. In particular, universal app detection, podcast and audiobook support, new music and podcast metadata enrichment, and the latest History Studio layout and theme controls are still being developed or verified.
