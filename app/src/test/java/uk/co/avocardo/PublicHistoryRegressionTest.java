@@ -5,6 +5,16 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 
 public class PublicHistoryRegressionTest {
+ @Test public void nowPlayingUsesReadableMediaCategories() {
+  assertEquals("Film",MainActivity.nowPlayingCategory("film"));
+  assertEquals("TV episode",MainActivity.nowPlayingCategory("episode"));
+  assertEquals("Live TV",MainActivity.nowPlayingCategory("live_tv"));
+  assertEquals("Music",MainActivity.nowPlayingCategory("music"));
+  assertEquals("Podcast",MainActivity.nowPlayingCategory("podcast"));
+  assertEquals("Audiobook",MainActivity.nowPlayingCategory("audiobook"));
+  assertEquals("",MainActivity.nowPlayingCategory("other"));
+ }
+
  @Test public void resumeWindowIncludesTwoMinutesAndExactBoundary() {
   assertTrue(HistoryReport.resumeGap(0));
   assertTrue(HistoryReport.resumeGap(120000));
