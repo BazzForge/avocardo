@@ -237,7 +237,9 @@ The four proposed music and podcast services below are planned, not currently av
 
 AvoCARDo's experimental online-video detection uses locally available playback information to identify videos. When a valid YouTube video ID is available, public YouTube thumbnail images can be loaded directly without a YouTube API key. Thumbnails may appear after a short delay; availability depends on the detected ID, network connection and YouTube.
 
-An optional YouTube Data API v3 key is intended for additional video metadata, such as the actual video title. It is not required for basic monitoring or public thumbnail retrieval. A channel name or generic playback label is not necessarily the video title; title recovery and consistency between Buddy and Home Assistant History are still being refined.
+**Device-tested — NVIDIA Shield (14 December 2026):** Correct video titles and thumbnails are now working in the tested Shield setup. This is a confirmed improvement over the earlier behaviour where channel names could appear instead of video titles. Compatibility with other devices, app versions and configurations is not yet guaranteed.
+
+An optional YouTube Data API v3 key supports additional video metadata, including actual video titles, where supported by the installed build. It is not required for basic monitoring or public thumbnail retrieval. A valid video ID and network access are needed for direct thumbnail retrieval; unavailable metadata may still result in fallback information.
 
 To obtain your own API key for a build that exposes YouTube metadata settings:
 
