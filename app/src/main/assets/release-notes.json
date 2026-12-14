@@ -5,7 +5,9 @@
     "Discover compatible additional Android media-session apps and explicitly choose which to monitor or record.",
     "Now Playing shows clearer media categories, friendly names for additional apps and improved audio metadata.",
     "Home Assistant Now Playing supports the additional audio and video types, adapts artwork proportions, and offers more representative editor previews.",
-    "Home Assistant card rendering avoids redundant updates; appearance import, export and reset preserve local device connections and dashboard settings."
+    "Home Assistant card rendering avoids redundant updates; appearance import, export and reset preserve local device connections and dashboard settings.",
+    "SmartTube can recover matching locally exposed notification artwork. Optional, bounded local thumbnails can appear in household History without external requests.",
+    "Home Assistant History supports moving entire rows and expanding long Recent Activity entries without overlapping. Standalone cards show update time beside the title."
   ],
   "0.4.5": [
     "Android History cards now automatically fill the available screen width.",
