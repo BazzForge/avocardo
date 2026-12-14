@@ -1,6 +1,6 @@
 /* Optional, local Lovelace card for the History overview API. */
 // Modified 2026-12-14: private standalone History panels.
-const frontendVersion="0.5.4";
+const frontendVersion="0.5.5";
 const panelModes=[["overview","Full overview"],["totals","Total playback"],["trend","Viewing over time"],["habits","Viewing habits"],["provider","Apps used"],["device","Devices used"],["type","Content types"],["genre","All genres"],["recent","Recent activity"],["heatmap","Viewing heatmap"],["ranked","Viewing statistics"],["comparison","Period comparison"],["insights","Viewing insights"],["music","Listening statistics"],["film_genres","Film genres"],["tv_genres","TV show genres"]];
 // Share only in-flight requests within the same authenticated HA connection.
 // Never retain household history after a request completes; Refresh stays fresh.
@@ -573,6 +573,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
     const reset=element("button",panel,"Reset");reset.type="button";reset.addEventListener("click",()=>{for(const select of Object.values(controls))select.value="";draw();});
     const feed=element("div",log);feed.className="feed";
     const draw=()=>{feed.replaceChildren();const recent=allRecent.filter(r=>Object.entries(controls).every(([k,v])=>!v.value||r[k]===v.value)).slice(0,recentLimit);
+    this.connection?.prepareRecent?.(data,recent);
     toggle.textContent="Filters"+(Object.values(controls).some(v=>v.value)?" •":"")+" ▾";
     if(!recent.length)element("p",feed,"No matching activity").className="empty";
     for(const activity of recent){
