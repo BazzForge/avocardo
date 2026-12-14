@@ -20,7 +20,7 @@ MAX_BYTES = 8192
 MAX_GAP_MS = 35000
 RECEIPT_GRACE_MS = 86400000
 FIELDS = {"app", "title", "artist", "series_name", "season_number", "episode_number", "content_type",
-          "genre", "captured_at_ms", "position_ms", "speed", "state"}
+          "genre", "captured_at_ms", "position_ms", "speed", "state", "history_video_id"}
 STRINGS = {"app", "title", "artist", "series_name", "content_type", "genre", "state"}
 ALLOWED_APPS = {"Plex", "Spotify", "SmartTube", "YouTube (test)", "YouTube", "Grayjay", "TiviMate", "AntennaPod", "Smart AudioBook Player"}
 
@@ -58,6 +58,8 @@ def parse(raw):
         for field in STRINGS & point.keys():
             value=point[field]
             require(isinstance(value,str) and len(value)<=300 and not re.search(r"https?://|content://|file://|rtsp://|bearer\s|x-plex-token",value,re.I), "invalid observation text")
+        if "history_video_id" in point:
+            require(point["app"] == "SmartTube" and isinstance(point["history_video_id"],str) and re.fullmatch(r"[A-Za-z0-9_-]{11}",point["history_video_id"]), "invalid SmartTube video identity")
         require(point["app"] in ALLOWED_APPS and point["state"]=="playing" and bool(point["title"].strip()), "unsupported playback")
         require(integer(point["captured_at_ms"]) and 0<point["captured_at_ms"]<10**14, "invalid timestamp")
         require(integer(point["position_ms"]) and 0<=point["position_ms"]<=10**10, "invalid position")
@@ -67,6 +69,7 @@ def parse(raw):
     a,b=data["before"],data["after"]
     gap=b["captured_at_ms"]-a["captured_at_ms"]
     require(integer(data["elapsed_ms"]) and 0<data["elapsed_ms"]<=MAX_GAP_MS and 0<gap<=MAX_GAP_MS and abs(gap-data["elapsed_ms"])<=1500,"clock change or gap")
+    require(a.get("history_video_id")==b.get("history_video_id"), "video identity changed")
     require(a["app"]==b["app"] and a["title"]==b["title"] and a.get("artist")==b.get("artist") and a.get("series_name")==b.get("series_name") and a.get("season_number")==b.get("season_number") and a.get("episode_number")==b.get("episode_number") and a.get("content_type")==b.get("content_type") and a["speed"]==b["speed"],"media or speed changed")
     return data
 
