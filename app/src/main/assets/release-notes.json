@@ -1,4 +1,9 @@
 {
+  "0.9.5": [
+    "The standalone Period comparison card now offers Yearly instead of All time. Other statistics retain All time.",
+    "Friendlier comparison messages distinguish missing earlier records from a recorded zero, loading and offline availability. The current period's total stays visible when earlier history is unavailable.",
+    "Exported comparisons no longer present missing earlier records as a zero-duration period."
+  ],
   "0.9.4": [
     "Period comparison now uses meaningful labels such as Today and Yesterday, This week and Last week, and This month and Last month.",
     "Compares the corresponding elapsed calendar dates in the previous period, with exact dates and a note when the previous period is shorter. Custom dates retain generic labels; all-time reports have no preceding retained period.",
