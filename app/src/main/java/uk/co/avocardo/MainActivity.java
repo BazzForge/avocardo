@@ -1273,24 +1273,106 @@ public class MainActivity extends Activity {
             else lanMessage("Camera permission denied","Allow camera access in Android settings, or use Send settings manually.");
         }
     }
+    private boolean deviceImportBusy;
+    private void findKnownDevices(Runnable after){
+        if(deviceImportBusy)return;
+        final String broker,user,password;
+        try{
+            synchronized(prefs){
+                broker=prefs.getString("broker","").trim();
+                user=prefs.getString("username","");
+                password=prefs.getString("password","");
+            }
+        }catch(Exception failure){lanMessage("Saved MQTT settings unavailable","Check secure settings and try again.");return;}
+        if(!ConnectionChecks.validBroker(broker)){lanMessage("Connect MQTT first","Save your household MQTT broker details before looking for devices.");return;}
+        Runnable search=()->{
+            if(deviceImportBusy||isFinishing()||isDestroyed())return;
+            deviceImportBusy=true;
+            Toast.makeText(this,"Finding registered AvoCARDo devices…",Toast.LENGTH_SHORT).show();
+            connectionWorker.execute(()->{
+                java.util.List<DeviceDirectory.Entry> matches=null;
+                try{matches=DeviceDiscovery.find(broker,user,password);}catch(Exception ignored){}
+                final java.util.List<DeviceDirectory.Entry> found=matches;
+                runOnUiThread(()->{
+                    deviceImportBusy=false;
+                    if(isFinishing()||isDestroyed())return;
+                    if(found==null){lanMessage("Could not find devices","Check your MQTT connection and whether your broker account can read Home Assistant discovery topics.");return;}
+                    if(!broker.equals(prefs.getString("broker","").trim())||!user.equals(prefs.getString("username",""))){
+                        lanMessage("MQTT settings changed","Search again using your current broker.");return;
+                    }
+                    final String own=MqttBridge.deviceId(prefs);
+                    java.util.List<DeviceDirectory.Entry> candidates=new java.util.ArrayList<>();
+                    for(DeviceDirectory.Entry e:found)if(!own.equals(e.id))candidates.add(e);
+                    if(candidates.isEmpty()){lanMessage("No other devices found","The broker did not return retained AvoCARDo discovery records for other devices. Add a saved identity manually or try from a connected installation.");return;}
+                    String[] rows=new String[candidates.size()];boolean[] checked=new boolean[candidates.size()];
+                    for(int i=0;i<rows.length;i++){rows[i]=candidates.get(i).toString();checked[i]=true;}
+                    new android.app.AlertDialog.Builder(this).setTitle("Import registered devices")
+                        .setMultiChoiceItems(rows,checked,(d,w,on)->checked[w]=on)
+                        .setNegativeButton("Cancel",null).setPositiveButton("Save selected",(d,w)->{
+                            try{
+                                java.util.Map<String,DeviceDirectory.Entry> incoming=new java.util.LinkedHashMap<>();
+                                for(int i=0;i<checked.length;i++)if(checked[i])incoming.put(candidates.get(i).id,candidates.get(i));
+                                if(incoming.isEmpty())return;
+                                synchronized(prefs){
+                                    if(!broker.equals(prefs.getString("broker","").trim())||!user.equals(prefs.getString("username","")))throw new IllegalStateException();
+                                    String merged=DeviceDirectory.merge(prefs,DeviceDirectory.encode(incoming));
+                                    if(!prefs.edit().putString(DeviceDirectory.KEY,merged).commit())throw new IllegalStateException();
+                                }
+                                Toast.makeText(this,"Saved "+incoming.size()+" selected device identities",Toast.LENGTH_LONG).show();
+                                after.run();
+                            }catch(Exception failure){lanMessage("Devices not saved","Check secure settings and saved list capacity, then try again.");}
+                        }).show();
+                });
+            });
+        };
+        if(MqttTransportPolicy.isPlain(broker)){
+            new android.app.AlertDialog.Builder(this).setTitle("Find devices over MQTT?")
+                .setMessage(MqttTransportPolicy.WARNING).setNegativeButton("Cancel",null)
+                .setPositiveButton("Trust this network and find", (d,w)->search.run()).show();
+        }else search.run();
+    }
     private java.util.List<DeviceDirectory.Entry> recipientOptions(LinearLayout fields,DeviceDirectory.Entry scanned){
-        java.util.List<DeviceDirectory.Entry> choices=new java.util.ArrayList<>();choices.add(null);
-        try{choices.addAll(DeviceDirectory.recipients(prefs));}catch(Exception ignored){}
-        if(scanned!=null&&!scanned.id.equals(MqttBridge.deviceId(prefs))&&choices.stream().noneMatch(e->e!=null&&e.id.equals(scanned.id)))choices.add(scanned);
-        java.util.List<String> names=new java.util.ArrayList<>();names.add("Keep recipient identity / new device");
-        for(int i=1;i<choices.size();i++)names.add(choices.get(i).toString());
+        java.util.List<DeviceDirectory.Entry> choices=new java.util.ArrayList<>();
         fields.addView(label("Send to",14,WHITE));
-        Spinner spinner=new Spinner(this);spinner.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,names));
-        fields.addView(spinner);return choices;
+        Spinner spinner=new Spinner(this);spinner.setMinimumHeight(dp(48));
+        spinner.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
+        Runnable refresh=()->{
+            DeviceDirectory.Entry selected=spinner.getSelectedItemPosition()>=0&&spinner.getSelectedItemPosition()<choices.size()?choices.get(spinner.getSelectedItemPosition()):null;
+            choices.clear();choices.add(null);
+            try{choices.addAll(DeviceDirectory.recipients(prefs));}catch(Exception ignored){}
+            if(scanned!=null&&!scanned.id.equals(MqttBridge.deviceId(prefs))&&choices.stream().noneMatch(e->e!=null&&e.id.equals(scanned.id)))choices.add(scanned);
+            java.util.List<String> names=new java.util.ArrayList<>();names.add("New device / keep recipient ID");
+            int selection=0;
+            for(int i=1;i<choices.size();i++){names.add(choices.get(i).toString());if(selected!=null&&selected.id.equals(choices.get(i).id))selection=i;}
+            ArrayAdapter<String> adapter=new ArrayAdapter<String>(this,android.R.layout.simple_spinner_item,names){
+                @Override public View getView(int position,View convert,android.view.ViewGroup parent){
+                    View view=super.getView(position,convert,parent);
+                    if(view instanceof TextView){TextView text=(TextView)view;text.setTextColor(WHITE);text.setMinHeight(dp(48));text.setGravity(Gravity.CENTER_VERTICAL);text.setSingleLine(false);text.setMaxLines(3);}
+                    return view;
+                }
+                @Override public View getDropDownView(int position,View convert,android.view.ViewGroup parent){
+                    View view=super.getDropDownView(position,convert,parent);
+                    view.setBackgroundColor(Appearance.surface(MainActivity.this));
+                    if(view instanceof TextView){TextView text=(TextView)view;text.setTextColor(WHITE);text.setMinHeight(dp(48));text.setSingleLine(false);text.setMaxLines(3);}
+                    return view;
+                }
+            };
+            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            spinner.setAdapter(adapter);spinner.setSelection(selection);
+        };
+        button(fields,"Find registered devices",()->findKnownDevices(refresh));
+        fields.addView(spinner);refresh.run();return choices;
     }
     private void showSavedDevices(){
         java.util.List<DeviceDirectory.Entry> entries;
         try{entries=DeviceDirectory.recipients(prefs);}catch(Exception e){lanMessage("Saved devices unavailable","Check secure settings.");return;}
         java.util.List<String> rows=new java.util.ArrayList<>();
         for(DeviceDirectory.Entry e:entries)rows.add(e.toString());
+        rows.add("Find registered devices");
         rows.add("Add saved device");
         new android.app.AlertDialog.Builder(this).setTitle("Saved devices").setItems(rows.toArray(new String[0]),(d,index)->{
-            if(index==entries.size()){editSavedDevice(null);return;}
+            if(index==entries.size()){findKnownDevices(this::showSavedDevices);return;}
+            if(index==entries.size()+1){editSavedDevice(null);return;}
             DeviceDirectory.Entry entry=entries.get(index);
             new android.app.AlertDialog.Builder(this).setTitle(entry.name).setItems(new String[]{"Edit name / ID","Recover this identity","Remove from saved devices"},(dd,w)->{
                 if(w==0)editSavedDevice(entry);

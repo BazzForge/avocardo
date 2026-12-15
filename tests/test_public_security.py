@@ -97,6 +97,20 @@ class PublicSecurity(unittest.TestCase):
         integration = MAIN.parents[2] / "custom_components/avocardo_history"
         self.assertFalse((integration / "device_recovery.py").exists())
 
+    def test_device_discovery_reads_only_configuration(self):
+        root = MAIN / "java/uk/co/avocardo"
+        discovery = (root / "DeviceDiscovery.java").read_text()
+        activity = (root / "MainActivity.java").read_text()
+        self.assertIn('FILTER="homeassistant/sensor/+/state/config"', discovery)
+        self.assertIn("message.isRetained()", discovery)
+        self.assertIn("client.subscribe(FILTER", discovery)
+        self.assertNotIn(".publish(", discovery)
+        self.assertIn("setHttpsHostnameVerificationEnabled(true)", discovery)
+        self.assertIn("client.close()", discovery)
+        self.assertIn("DeviceDirectory.merge(prefs,DeviceDirectory.encode(incoming))", activity)
+        self.assertIn("adapter.setDropDownViewResource", activity)
+        self.assertIn("Find registered devices", activity)
+
     def test_automatic_backup_excludes_app_storage(self):
         rules = ET.parse(MAIN / "res/xml/data_extraction_rules.xml").getroot()
         self.assertEqual([n.tag for n in rules], ["cloud-backup","device-transfer"])

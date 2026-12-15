@@ -1,4 +1,9 @@
 {
+  "0.9.12": [
+    "Find registered devices from the existing Home Assistant MQTT discovery records. Review and save the detected device names and exact IDs locally; legacy IDs are supported.",
+    "Fixed recipient selection visibility in both app themes and added Find registered devices directly to the file and QR transfer dialogs.",
+    "Read-only temporary MQTT discovery connection; no playback data subscription, no HA recovery endpoint or new credentials. Broker read permissions and retained discovery records are required."
+  ],
   "0.9.11": [
     "Saved devices is a local encrypted address book shared in approved settings backups and QR transfers. Choose a recipient before sending and explicitly confirm identity restoration on the receiving device.",
     "QR pairing learns the recipient's name and ID after authenticated receipt. The sender's own identity is never assigned automatically.",
