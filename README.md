@@ -230,6 +230,8 @@ Start with the **[quick-start guide](docs/quick-start.md)**. See [media sources]
 
 **Setting up a Shield or Android TV?** Configure Buddy on your phone first, then use [phone-to-TV QR pairing](docs/phone-to-tv.md) to avoid entering the same credentials with your remote.
 
+**Experimental Shield Find remote:** On a compatible NVIDIA Shield, open **Diagnostics & updates → Shield remote locator**, test locally, then enable Find remote in Home Assistant. Buddy registers a button via MQTT while monitoring and MQTT are enabled. The updated Now Playing card can use this button automatically on the same device; existing script overrides are retained. Background activity launches may be blocked by Android, so a launch request does not confirm that the remote beeped. No ADB or additional integration is intended.
+
 **Buddy updates:** When a compatible update is detected, the Welcome page displays an **Update available** panel with a **Download & install** option. You can also check manually under **Diagnostics & updates → Software updates**.
 
 Enable **Notify me when an update is available** in that section for optional Android background alerts. No Home Assistant or MQTT is needed; checks are approximately every six hours when Android permits. Installation remains manual.

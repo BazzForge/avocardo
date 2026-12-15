@@ -39,7 +39,7 @@ type: custom:media-bridge-card
 | Colours and background | Change the card's appearance. |
 | History shortcut | Turn on the optional history button and enter the path of your History dashboard. |
 
-Use the preview to see changes before saving. The preview never sends playback commands. Remote actions are optional, and **Find remote** needs a working Home Assistant script.
+Use the preview to see changes before saving. The preview never sends playback commands. Remote actions are optional. **Find remote** can use an experimental MQTT button exposed by a compatible NVIDIA Shield running Buddy v0.9.19 or later with the feature enabled. The card matches the media sensor's device, or you can select the button explicitly. A configured script override takes priority. Background activation is subject to device testing.
 
 For quick access to settings outside dashboard edit mode, use the optional **Settings access** section. Enter the storage dashboard's URL slug and a unique card ID, then choose the cog or hold gesture. This is administrator-only; standard Home Assistant editing remains available. Skip this advanced option if you prefer editing in the normal dashboard editor.
 
