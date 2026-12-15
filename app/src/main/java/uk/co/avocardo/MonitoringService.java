@@ -55,6 +55,7 @@ public class MonitoringService extends Service {
     }
     private void check(){
         if(!allowed()){stopSelf();return;}
+        if(!MediaListener.recoveryAllowed(this))return;
         long now=SystemClock.elapsedRealtime(),captured=MediaListener.lastCaptureElapsed;
         boolean stale=!MonitoringPolicy.freshCapture(captured>=0,captured,now);
         boolean attempted=lastAttemptCapture!=-2&&lastAttemptCapture==captured;
@@ -63,12 +64,10 @@ public class MonitoringService extends Service {
             lastAttemptCapture=captured;
         }else if(!stale)lastAttemptCapture=-2;
         if(MonitoringPolicy.watchdogRebind(MediaListener.listenerReady,stale,attempted,now,lastRebind)){
-            lastRebind=now;rebindRequests++;
-            try{
-                // Rebind only with existing notification access. Never grant or bypass permissions.
-                if(MediaListener.listenerReady&&stale)MediaListener.recoverStaleListener();
-                else android.service.notification.NotificationListenerService.requestRebind(new ComponentName(this,MediaListener.class));
-            }catch(Exception ignored){}
+            lastRebind=now;
+            // Rebind only with existing notification access. Never grant or bypass permissions.
+            boolean requested=MediaListener.listenerReady&&stale?MediaListener.recoverStaleListener():MediaListener.requestRecovery(this);
+            if(requested)rebindRequests++;
         }
         TivimateRefresh.tick(this);
     }

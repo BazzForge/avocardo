@@ -28,7 +28,7 @@ Review [YouTube terms](https://www.youtube.com/t/terms), [Google privacy](https:
 
 ## Stop recording or remove information
 
-1. Turn off Background monitoring and any optional media readers you no longer want. Revoke Android permissions if desired. Stopping only the persistent service does not necessarily stop the independent listener.
+1. Turn off Background monitoring and any optional media readers you no longer want. Revoke Android permissions if desired. Stopping only the persistent service does not necessarily stop the independent listener. Recovery requests require existing media access and enabled monitoring, are rate-limited, and do not bypass Android restrictions.
 2. Turn off MQTT to stop future publication. Pause optional offline recording separately.
 3. Use History settings to clear local history and downloaded household reports. Review queued offline playback separately before discarding it.
 4. Review retained MQTT messages, Home Assistant Recorder, household History and independent backups on your own systems. Disabling the app or removing a key does not automatically remove copies already retained.

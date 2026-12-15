@@ -1,4 +1,9 @@
 {
+  "0.6.5": [
+    "Improved media monitoring recovery when reopening the app, without repeatedly requesting access that has been revoked.",
+    "Prevented an old media listener from clearing a newer listener’s playback state.",
+    "Clearer guidance for stopping background monitoring and granting media access."
+  ],
   "0.6.4": [
     "MQTT settings now explain whether the connection uses TLS. Testing or saving an unencrypted MQTT address requires an explicit acknowledgement, reset when the address changes.",
     "Existing saved connections are preserved, including trusted LAN and encrypted tunnel setups. TLS certificate and hostname verification are unchanged."

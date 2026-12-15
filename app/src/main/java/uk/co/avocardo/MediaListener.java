@@ -38,7 +38,31 @@ public class MediaListener extends NotificationListenerService {
         }catch(RuntimeException ignored){}
         genericCandidates=Collections.unmodifiableList(new ArrayList<>(candidates));
     }
-    private final Runnable rebind=()->{try{requestRebind(new ComponentName(this,MediaListener.class));}catch(Exception ignored){}};
+    private final Runnable rebind=()->requestRecovery(this);
+    private static long lastRecovery=-1;
+    static boolean accessGranted(android.content.Context context){
+        try{
+            String list=android.provider.Settings.Secure.getString(context.getContentResolver(),"enabled_notification_listeners");
+            if(list==null)return false;
+            ComponentName wanted=new ComponentName(context,MediaListener.class);
+            for(String entry:list.split(":"))if(wanted.equals(ComponentName.unflattenFromString(entry)))return true;
+        }catch(RuntimeException unavailable){}
+        return false;
+    }
+    static boolean recoveryAllowed(android.content.Context context){
+        try{
+            SecureSettings prefs=SecureSettings.open(context);
+            return MonitoringPolicy.recoveryAllowed(accessGranted(context),prefs.getBoolean("monitor",true),prefs.ready());
+        }catch(RuntimeException unavailable){return false;}
+    }
+    static synchronized boolean requestRecovery(android.content.Context context){
+        if(listenerReady||!recoveryAllowed(context))return false;
+        long now=SystemClock.elapsedRealtime();
+        if(!MonitoringPolicy.due(now,lastRecovery,MonitoringPolicy.REBIND_MIN_MS))return false;
+        lastRecovery=now;
+        try{requestRebind(new ComponentName(context,MediaListener.class));return true;}
+        catch(RuntimeException unavailable){return false;}
+    }
     static volatile Snapshot latest = new Snapshot(new JSONObject(), new JSONArray(), null);
     // Bound retained diagnostic text, independently of the encrypted viewing journal.
     static final class DiagnosticHistory {
@@ -93,7 +117,11 @@ public class MediaListener extends NotificationListenerService {
     private static volatile MediaListener activeListener;
     private static volatile int captureFailures=0;
     static void refreshCapture(){MediaListener a=activeListener;if(a!=null)a.requestCapture();}
-    static void recoverStaleListener(){MediaListener a=activeListener;if(a!=null&&a.connected)try{a.requestUnbind();}catch(Exception ignored){}}
+    static boolean recoverStaleListener(){
+        MediaListener a=activeListener;
+        if(a==null||!a.connected||!recoveryAllowed(a))return false;
+        try{a.requestUnbind();return true;}catch(RuntimeException unavailable){return false;}
+    }
     private final Runnable tick = new Runnable() { public void run() {
         if (!connected) return;
         nextCaptureDelay=MonitoringPolicy.ACTIVE_CAPTURE_MS;
@@ -121,9 +149,15 @@ public class MediaListener extends NotificationListenerService {
         }
         handler.removeCallbacks(tick); handler.post(tick);
     }
-    @Override public void onListenerDisconnected() { stop(); status="Notification access disconnected"; super.onListenerDisconnected(); if(SecureSettings.open(this).getBoolean("monitor",true))handler.postDelayed(rebind,5000); }
+    @Override public void onListenerDisconnected() {
+        boolean owner=MonitoringPolicy.ownsCapture(activeListener,this);
+        stop();
+        if(owner){status="Notification access disconnected";mqttStatus="Waiting for fresh media capture";}
+        super.onListenerDisconnected();
+        if(!listenerReady&&recoveryAllowed(this))handler.postDelayed(rebind,5000);
+    }
     @Override public void onDestroy() { handler.removeCallbacksAndMessages(null); stop(); super.onDestroy(); }
-    private void stop() { connected=false; genericCandidates=Collections.emptyList(); cancelRefresh(); handler.removeCallbacks(rebind); if(sessionEventsRegistered&&sessionManager!=null)try{sessionManager.removeOnActiveSessionsChangedListener(sessionEvents);}catch(Exception ignored){} sessionEventsRegistered=false;sessionManager=null; clearArtworkCache(); if(deviceHistory!=null){deviceHistory.breakCapture();deviceHistory=null;} if(activeListener==this){activeListener=null;listenerReady=false;lastCaptureElapsed=-1;} handler.removeCallbacks(tick); if(mqtt!=null){mqtt.close(); mqtt=null;} if(enricher!=null){enricher.close();enricher=null;} if(youtube!=null){youtube.close();youtube=null;} if(companion!=null){companion.close();companion=null;} plexMusicObserved=false;plexTransitionUntil=0;plexMissingSince=-1;plexThemeWarning=false; latest=new Snapshot(new JSONObject(),new JSONArray(),null); }
+    private void stop() { connected=false; cancelRefresh(); handler.removeCallbacks(rebind); if(sessionEventsRegistered&&sessionManager!=null)try{sessionManager.removeOnActiveSessionsChangedListener(sessionEvents);}catch(Exception ignored){} sessionEventsRegistered=false;sessionManager=null; clearArtworkCache(); if(deviceHistory!=null){deviceHistory.breakCapture();deviceHistory=null;} if(MonitoringPolicy.ownsCapture(activeListener,this)){activeListener=null;listenerReady=false;lastCaptureElapsed=-1;genericCandidates=Collections.emptyList();latest=new Snapshot(new JSONObject(),new JSONArray(),null);} handler.removeCallbacks(tick); if(mqtt!=null){mqtt.close(); mqtt=null;} if(enricher!=null){enricher.close();enricher=null;} if(youtube!=null){youtube.close();youtube=null;} if(companion!=null){companion.close();companion=null;} plexMusicObserved=false;plexTransitionUntil=0;plexMissingSince=-1;plexThemeWarning=false; }
     static String app(String p) {
         if(p==null)return null;
         if(p.equals("com.plexapp.android")) return "Plex";
