@@ -1,4 +1,9 @@
 {
+  "0.9.1": [
+    "Added an automated inventory of exact Android release-runtime dependencies and embedded licence notices, including artifact fingerprints for review.",
+    "Added tests to ensure dependency evidence omits local build paths and explicitly identifies missing notices.",
+    "Release remains experimental pending physical-device acceptance, complete licensing and privacy review, and Marketplace validation."
+  ],
   "0.9.0": [
     "Added release APK integrity checks that compare the embedded History dashboard, legal notices and release notes against the exact candidate source.",
     "Expanded automated frontend checks for Android History display, provider attribution and Plex status hints.",

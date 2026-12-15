@@ -188,3 +188,14 @@ jobs:
           test -s app/build/outputs/apk/release/app-release-unsigned.apk
           sha256sum app/build/outputs/apk/release/app-release-unsigned.apk
           python3 tools/check_release_apk.py app/build/outputs/apk/release/app-release-unsigned.apk
+      - name: Inventory exact resolved runtime dependencies
+        run: |
+          gradle --no-daemon --stacktrace :app:writeReleaseArtifactIndex
+          python3 tools/collect_dependency_notices.py app/build/dependency-review/artifact-index.json "$RUNNER_TEMP/avocardo-dependency-review"
+      - name: Retain dependency review evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: avocardo-dependency-review
+          path: ${{ runner.temp }}/avocardo-dependency-review/
+          if-no-files-found: error
+          retention-days: 14

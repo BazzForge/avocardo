@@ -1,10 +1,12 @@
 # Licensing and attribution — release preparation
 
-Reviewed 8 December 2026. This is a preliminary engineering review, not legal clearance.
+Reviewed 8 December 2026; release evidence collection updated 15 December 2026. This is a preliminary engineering review, not legal clearance.
+
+Starting with the v0.9.1 candidate, release CI collects the resolved Android runtime artifact inventory with SHA-256 hashes, sizes and embedded notice files into a review artifact. The local artifact index, which contains absolute runner paths, is not uploaded. An inventory is evidence for review, not a completed third-party licence bundle; upstream notices and provider terms still require assessment.
 
 ## AvoCARDo's own code
 
-BazzForge approved Apache-2.0 for the original Android, dashboard and integration software on 8 December 2026. The full [licence](../LICENSE) and [project notice](../NOTICE) are committed. Apache-2.0 allows use, modification and redistribution with copyright/licence/notice obligations and an express patent grant. Contribution ownership and third-party obligations still need review. Licence approval does not authorise publication; the development repository remains private.
+BazzForge approved Apache-2.0 for the original Android, dashboard and integration software on 8 December 2026. The full [licence](../LICENSE) and [project notice](../NOTICE) are committed. Apache-2.0 allows use, modification and redistribution with copyright/licence/notice obligations and an express patent grant. Contribution ownership and third-party obligations still need review. Licence approval alone does not authorise publication. The development repository is now public and experimental releases are published; the full rights review remains outstanding.
 
 The licence covers original software only, not external metadata, images, logos, API credentials, streaming services or trademarks. Project branding and promotional artwork need a separate rights review. Do not imply endorsement by Home Assistant or supported media apps.
 
@@ -38,7 +40,7 @@ The Home Assistant integration declares no additional pip requirements. Review i
 3. Review actual provider attribution in Android and Home Assistant UI. The current metadata labels and provider URLs do not prove compliance. Ensure required attribution remains visible wherever provider data is displayed, regardless of optional card configuration.
 4. Add and verify appropriate privacy terms and provider-specific disclosures before enabling optional external lookup features in a public build.
 5. Confirm artwork/logo permissions and branding clearance. Review all showcase images, metadata and rights.
-6. Repeat dependency inventory and policy checks on updates. No legal clearance or public publication yet.
+6. Repeat dependency inventory and policy checks on updates. Public experimental releases exist; no legal clearance is claimed.
 
 ## 8 December 2026 — attribution implementation candidate
 
