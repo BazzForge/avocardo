@@ -6,6 +6,8 @@ Typing passwords, broker addresses and API keys with a TV remote is no fun. Set 
 
 The QR code pairs the devices; it does not contain your MQTT password or API keys. Your selected saved settings travel directly over your home network in an authenticated, encrypted transfer. No cloud account or upload is required.
 
+![Three steps: configure on your phone, scan the TV's pairing QR code, approve transfer on the TV. Encrypted local transfer; no cloud account required.](assets/phone-to-tv-qr.svg)
+
 ### 1. Get both devices ready
 
 - Install a compatible version of AvoCARDo on your phone and TV.

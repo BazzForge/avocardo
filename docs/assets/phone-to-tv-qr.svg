@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="294" viewBox="0 0 840 294" role="img" aria-labelledby="title desc">
+<title id="title">Configure, scan, transfer</title>
+<desc id="desc">Configure Buddy on your phone. Display a pairing QR code on your television and scan it with the phone. Approve the encrypted settings transfer on your TV. No cloud account required.</desc>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fcfff8"/><stop offset="1" stop-color="#edf5e3"/></linearGradient></defs>
+<rect x="2" y="2" width="836" height="290" rx="24" fill="url(#bg)" stroke="#b9cba7" stroke-width="2"/>
+<g fill="#e5f0d8"><circle cx="145" cy="91" r="51"/><circle cx="420" cy="91" r="51"/><circle cx="695" cy="91" r="51"/></g>
+<g fill="none" stroke="#567c31" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
+<rect x="124" y="55" width="42" height="72" rx="8"/><path d="M138 64h14 M142 118h6 M135 91l7 7 13-15"/>
+<path d="M261 91h43m-12-12 12 12-12 12 M536 91h43m-12-12 12 12-12 12" stroke="#8ba478"/>
+<path d="M387 71V57h14 M439 57h14v14 M453 110v14h-14 M401 124h-14v-14"/>
+<rect x="397" y="67" width="15" height="15" rx="1"/><rect x="429" y="67" width="15" height="15" rx="1"/><rect x="397" y="99" width="15" height="15" rx="1"/>
+<rect x="657" y="63" width="76" height="48" rx="6"/><path d="M695 111v12m-17 0h34 M681 87l10 10 19-20"/>
+</g>
+<g fill="#567c31"><path d="M418 88h8v8h-8z M434 90h10v9h-10z M418 104h9v10h-9z M432 105h5v9h-5z M440 102h5v12h-5z"/><rect x="402" y="72" width="5" height="5"/><rect x="434" y="72" width="5" height="5"/><rect x="402" y="104" width="5" height="5"/></g>
+<g text-anchor="middle" font-family="Arial,Helvetica,sans-serif" fill="#243c24">
+<g font-size="25" font-weight="700"><text x="145" y="168">Configure</text><text x="420" y="168">Scan</text><text x="695" y="168">Transfer</text></g>
+<g font-size="17" fill="#48603d"><text x="145" y="194">Set up on your phone</text><text x="420" y="194">Scan the TV's QR code</text><text x="695" y="194">Approve on your TV</text></g>
+<path d="M33 219h774" stroke="#c5d4b6"/>
+<g font-size="17" font-weight="600"><text x="420" y="246">Secure, encrypted transfer over your home network.</text><text x="420" y="269">No cloud account required.</text></g></g>
+</svg>
