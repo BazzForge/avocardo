@@ -1354,7 +1354,8 @@ public class MainActivity extends Activity {
         lanWorker.execute(()->{
             boolean success=false;
             try{sender.send(target,code,DeviceDirectory.target(SettingsBackup.snapshot(this,prefs,mask),recipient,prefs));success=true;
-                if(recipient==null&&scannedDevice!=null)DeviceDirectory.remember(prefs,scannedDevice);
+                if(recipient!=null)DeviceDirectory.remember(prefs,recipient);
+                else if(scannedDevice!=null)DeviceDirectory.remember(prefs,scannedDevice);
             }catch(Exception ignored){}
             final boolean ok=success;
             runOnUiThread(()->{
@@ -1458,7 +1459,7 @@ public class MainActivity extends Activity {
         final CheckBox[] categories=new CheckBox[SettingsBackup.LABELS.length];
         if(export){
             for(int k=0;k<categories.length;k++){
-                CheckBox cb=new CheckBox(this);cb.setText(SettingsBackup.LABELS[k]);cb.setChecked((SettingsBackup.DEFAULT_SELECTION&(1<<k))!=0);if((SettingsBackup.EPG&(1<<k))!=0&&!TivimateRefresh.configured(this)){cb.setEnabled(false);cb.setChecked(false);}if(transfer&&(SettingsBackup.IDENTITY&(1<<k))!=0){cb.setEnabled(false);cb.setText("Device identity comes from the Send to selector");}categories[k]=cb;fields.addView(cb);
+                CheckBox cb=new CheckBox(this);cb.setText(SettingsBackup.LABELS[k]);cb.setChecked((SettingsBackup.DEFAULT_SELECTION&(1<<k))!=0);if(transfer&&(1<<k)==SettingsBackup.DIRECTORY){cb.setChecked(true);cb.setEnabled(false);}if((SettingsBackup.EPG&(1<<k))!=0&&!TivimateRefresh.configured(this)){cb.setEnabled(false);cb.setChecked(false);}if(transfer&&(SettingsBackup.IDENTITY&(1<<k))!=0){cb.setEnabled(false);cb.setText("Device identity comes from the Send to selector");}categories[k]=cb;fields.addView(cb);
             }
         }
         TextView feedback=new TextView(this);feedback.setPadding(0,dp(8),0,dp(8));fields.addView(feedback);
