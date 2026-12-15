@@ -31,6 +31,8 @@ On your already configured phone, open:
 
 Allow camera access if Android asks, then point the phone at the code on the TV. The destination address and pairing key are filled in automatically.
 
+In **Send to**, choose **New device / keep recipient ID** for a new installation, or select the saved name and MQTT ID of the intended replacement. If the list is empty, use **Find registered devices** (v0.9.12 or newer) to read retained discovery records from the saved MQTT broker and save selected entries locally. This requires broker read permission. You can also add entries manually under **Saved devices**.
+
 Choose which saved settings you want to send and tap **Send selected**. Keep both apps open during the transfer.
 
 | What can I copy? | What's included? |
@@ -41,6 +43,8 @@ Choose which saved settings you want to send and tap **Send selected**. Keep bot
 | SmartTube and YouTube | YouTube monitoring and legacy saved lookup preferences/key; external requests remain paused in v0.2.56 |
 | App preferences | Background monitoring and Plex, SmartTube and TiviMate monitoring choices |
 | Spotify monitoring | Whether to monitor Spotify |
+| Saved devices | Encrypted address book of known names and MQTT IDs |
+| Selected recipient identity | Optional previous device name and ID for explicit recovery |
 
 Only saved values are copied. You can untick any category you do not need.
 
@@ -48,7 +52,7 @@ Only saved values are copied. You can untick any category you do not need.
 
 When the TV receives the encrypted settings, choose the categories to apply and tap **Restore selected**. Your phone's receipt confirms the TV validated the transfer, not that the settings have already been applied.
 
-Your TV retains its own device name and unique MQTT ID. AvoCARDo never copies the sending device's identity through this transfer, so the two devices can have their own Home Assistant entities.
+Your TV retains its own name and MQTT ID by default. To recover an old identity, explicitly select the intended recipient's identity category and confirm the change. Never reuse an ID while the old installation is active. Turn off MQTT and offline recording and resolve any existing journal enrollment or pending records first. AvoCARDo does not assign the sender's identity to the recipient.
 
 On the TV:
 
@@ -61,12 +65,12 @@ That's it — no retyping long credentials with your remote!
 
 ### A few useful things to know
 
-- Android permissions, the receiving device's name and ID, local viewing history, Home Assistant dashboard designs and downloaded TiviMate guide/cache files are not transferred. Saved TiviMate preferences can be selected separately; the optional encrypted EPG connection category must be explicitly selected and restored on its own. A restored EPG source remains paused until reviewed and saved; HTTP consent is not transferred.
-- This is a one-time copy, not automatic synchronisation. To update settings later, repeat the transfer.
+- Android permissions, local viewing history, Home Assistant dashboard designs and downloaded TiviMate guide/cache files are not transferred. Saved TiviMate preferences can be selected separately; the optional encrypted EPG connection category must be explicitly selected and restored on its own. A restored EPG source remains paused until reviewed and saved; HTTP consent is not transferred.
+- This is a one-time copy, not automatic synchronisation. Approving Saved devices merges the encrypted device directory into the recipient's local list. To update settings later, repeat the transfer.
 - Keep the QR and pairing key private. Anyone who obtains the live key could attempt to pair. Use a trusted network only.
-- The transfer uses AES-256-GCM encrypted settings with an authenticated receipt. The QR carries only the temporary pairing address and random key. No settings are sent to a cloud service.
+- The transfer uses AES-256-GCM encrypted settings with an authenticated receipt. Current QR codes carry a temporary pairing address and random key plus the receiving device's name and MQTT ID; MQTT passwords and API keys remain inside the encrypted transfer. No settings are sent to a cloud service.
 - If the QR expires or the transfer fails, open **Receive settings** again to create a new pairing code. If scanning is unavailable, use **Send settings manually** and enter the address and key displayed under **Manual pairing details** on the receiver.
-- You can alternatively use **Transfer to another device (encrypted file)** and import the encrypted backup on the TV. Never restore your phone's identity to another device.
+- You can alternatively use **Transfer to another device (encrypted file)** and import the encrypted backup on the TV. Choose the intended recipient in **Send to**. Never restore your phone's identity to another active device. Both installations need Buddy v0.9.11 or newer for the saved-device transfer format; use v0.9.12 or newer for discovery. Existing encrypted backups remain readable. Check Releases for availability.
 
 ### Screenshot privacy
 

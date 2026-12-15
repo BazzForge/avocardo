@@ -14,7 +14,57 @@
 
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-compatible-41BDF5) ![Android](https://img.shields.io/badge/Android-compatible-3DDC84) ![Android TV](https://img.shields.io/badge/Android%20TV-compatible-3DDC84) ![MQTT](https://img.shields.io/badge/MQTT-supported-660066) ![Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-green) ![Open Source](https://img.shields.io/badge/Open%20Source-yes-green) ![Personal Project](https://img.shields.io/badge/Personal%20Project-AvoCARDo-698b36) ![AI-Assisted Development](https://img.shields.io/badge/Development-AI%20assisted-698b36)
 
-[Getting started](#getting-started) · **[Phone-to-TV QR setup](#set-up-on-your-phone-scan-your-tv-and-youre-ready)** · [User guide](docs/quick-start.md) · [Media sources](#supported-media-sources) · [Showcase](docs/showcase.md) · [FAQ](#frequently-asked-questions)
+[Getting started](#getting-started) · **[Phone-to-TV QR setup](#set-up-on-your-phone-scan-your-tv-and-youre-ready)** · **[Saved devices & recovery](#saved-devices-and-identity-recovery)** · [User guide](docs/quick-start.md) · [Media sources](#supported-media-sources) · [Showcase](docs/showcase.md) · [FAQ](#frequently-asked-questions)
+
+<a name="easy-setup-and-device-recovery"></a>
+
+## Set up once. Take your settings with you.
+
+**One of Buddy's most useful features is getting another device ready without starting from scratch.** Configure AvoCARDo on your phone, then use encrypted QR pairing or a password-protected settings file to copy what you choose to your TV or another Android device. The saved-device list helps you set up additional devices and recover previous MQTT identities when reinstalling.
+
+<a name="set-up-on-your-phone-scan-your-tv-and-youre-ready"></a>
+
+### <img src="docs/assets/avocado/getting-started.png" width="32" alt=""> Set up on your phone, scan your TV and you're ready
+
+**Set up once. Scan, send and approve. No more typing long passwords, MQTT addresses or API keys using your TV remote.**
+
+Configure AvoCARDo Buddy on your Android phone first, then securely copy your chosen settings to your NVIDIA Shield, Android TV or another compatible device.
+
+**Configure phone → scan the TV's QR code → approve selected settings on the TV.**
+
+![Three steps: configure on your phone, scan the TV's pairing QR code, approve transfer on the TV. Encrypted local transfer; no cloud account required.](docs/assets/phone-to-tv-qr.svg)
+
+1. **Configure:** Save your MQTT connection, media sources and optional provider credentials on your phone.
+2. **Scan:** On your TV, open **Backup and restore → Transfer over home network → Receive settings**. On your phone, choose **Scan pairing QR** in the same menu and scan the code displayed on the TV.
+3. **Transfer:** In **Send to**, keep the receiving device's ID for a new installation or choose its previous saved identity for a reinstall. Choose your settings, tap **Send selected**, then review and select **Restore selected** on the TV.
+
+Your chosen settings are transferred directly over your trusted home network using encryption. No cloud account is required. By default your TV keeps its own unique device identity; restoring a previous identity requires explicit confirmation on the destination. Grant its Android permissions separately, review the settings and enable MQTT when ready.
+
+**[Follow the full phone-to-TV QR setup guide](docs/phone-to-tv.md)**
+
+<a name="saved-devices-and-identity-recovery"></a>
+
+### <img src="docs/assets/avocado/buddy.png" width="32" alt=""> Saved devices and identity recovery
+
+**New TV? Reinstalled Buddy? Keep your existing device identity.** AvoCARDo remembers device names and their exact MQTT IDs in an encrypted local address book. With v0.9.12, you can populate it using existing MQTT discovery records instead of typing IDs by hand.
+
+| Setting up a brand-new device | Reinstalling or replacing an existing device |
+|---|---|
+| Select **New device / keep recipient ID**. Your new TV or phone keeps its own identity, separate from your other devices. | Select the saved identity of the retired installation. After confirmation, your replacement can reconnect to the same existing Home Assistant entities, Now Playing cards and associated household History. |
+| Copy selected connection details, app preferences and optional provider settings. | Copy the same settings, plus the intended previous device name and MQTT ID. |
+
+**One address book, multiple devices.** Share it through encrypted QR or file transfers so another Buddy installation can help you recover your settings later.
+
+1. Open **MQTT connection → Saved devices → Find registered devices** (also available under **Backup and restore** and the transfer recipient selector).
+2. Review the detected devices and choose **Save selected**. Existing and legacy MQTT identities are supported. You can also add or edit entries manually.
+3. When exporting an encrypted settings file or scanning a pairing QR, choose **Send to** and select the intended device. Choose **New device / keep recipient ID** for an additional installation.
+4. On a reinstalled or replacement device, select and explicitly confirm the previous device identity when restoring. Review your broker settings before re-enabling MQTT.
+
+The saved list is included in encrypted settings transfers and merged when the recipient approves the Saved devices category. It remains available locally after the broker is disconnected; it is not automatically synchronised in the background. Keep another installation or an encrypted backup so you can recover the list after uninstalling.
+
+Discovery reads retained AvoCARDo MQTT configuration records, not playback data. It uses the existing broker credentials and requires read permission for the discovery topics. No additional Home Assistant integration, administrator recovery code or cloud login is required. Devices whose retained configuration was removed may need manual entry.
+
+**Important:** Retire the previous installation before reusing its ID. MQTT and offline recording must be off and outstanding offline journal records/enrollment resolved before changing identities. Recovery does not merge duplicate history or recover deleted local recordings. Both ends need the updated Buddy version for the new transfer format. The [v0.9.12 experimental release](https://github.com/BazzForge/avocardo/releases/tag/v0.9.12) includes device discovery; physical-device acceptance of this workflow is still pending.
 
 <a name="a-first-look"></a>
 
@@ -60,8 +110,10 @@ The Home Assistant editor lets you adjust the layout, colours and visible media 
 
 ## <img src="docs/assets/avocado/book.png" width="38" alt=""> Contents
 
-- [What is AvoCARDo?](#what-is-avocardo)
+- [Set up once — QR pairing and device recovery](#easy-setup-and-device-recovery)
 - [Phone-to-TV QR setup](#set-up-on-your-phone-scan-your-tv-and-youre-ready)
+- [Saved devices and identity recovery](#saved-devices-and-identity-recovery)
+- [What is AvoCARDo?](#what-is-avocardo)
 - [Key features](#key-features)
 - [Recent improvements and testing](#recent-improvements-and-testing)
 - [Supported media sources](#supported-media-sources)
@@ -97,26 +149,6 @@ An interactive Home Assistant dashboard that brings together your viewing and li
 ### <img src="docs/assets/avocado/buddy.png" width="42" alt=""> AvoCARDo Buddy
 
 An Android and Android TV app that helps bridge the gap between media applications and Home Assistant. Some media apps provide limited playback information: Home Assistant may know something is playing without knowing exactly what. Buddy reads available media sessions and, for supported apps, uses additional local detection methods. Optional metadata enrichment can add more information and artwork. It communicates directly with your MQTT broker and can keep local playback history independently of Home Assistant or MQTT.
-
-<a name="set-up-on-your-phone-scan-your-tv-and-youre-ready"></a>
-
-### <img src="docs/assets/avocado/getting-started.png" width="32" alt=""> Set up on your phone, scan your TV and you're ready
-
-**No more typing long passwords, MQTT addresses or API keys using your TV remote.**
-
-Configure AvoCARDo Buddy on your Android phone first, then securely copy your chosen settings to your NVIDIA Shield, Android TV or another compatible device.
-
-**Configure phone → scan the TV's QR code → approve selected settings on the TV.**
-
-![Three steps: configure on your phone, scan the TV's pairing QR code, approve transfer on the TV. Encrypted local transfer; no cloud account required.](docs/assets/phone-to-tv-qr.svg)
-
-1. **Configure:** Save your MQTT connection, media sources and optional provider credentials on your phone.
-2. **Scan:** On your TV, open **Backup and restore → Transfer over home network → Receive settings**. On your phone, choose **Scan pairing QR** in the same menu and scan the code displayed on the TV.
-3. **Transfer:** Choose your settings, tap **Send selected**, then review and select **Restore selected** on the TV.
-
-Your chosen settings are transferred directly over your trusted home network using encryption. No cloud account is required, and your TV keeps its own unique device identity. Grant its Android permissions separately, review the settings and enable MQTT when ready.
-
-**[Follow the full phone-to-TV QR setup guide](docs/phone-to-tv.md)**
 
 You may think this whole project looks like it's been created by AI. That's because it has! I have no coding skills, but this is far from a one-prompt AI project. I've invested a considerable amount of my own time directing the development, designing the interface, testing, troubleshooting and repeatedly refining AvoCARDo to suit my own needs. It's a personal project that I've decided to share with the community. **— B**
 
@@ -156,6 +188,7 @@ Experimental functionality is subject to device compatibility and testing. Monit
 - Optional external metadata enrichment.
 - Set up once on your phone and securely copy selected settings to your Shield or Android TV by scanning its QR code.
 - Encrypted settings backups and manual transfer alternatives.
+- Local saved-device directory, recipient selection for encrypted transfers and on-demand import of registered MQTT device names and IDs.
 - Standalone local history and optional encrypted offline recording for household synchronisation.
 - Welcome status, a dedicated navigation menu, History refresh and export icons, and optional standalone update notifications.
 
@@ -167,6 +200,8 @@ Experimental functionality is subject to device compatibility and testing. Monit
 - **Installation and updates (v0.7.3–v0.7.6):** separate experimental HA packages, clean install and restart-upgrade checks, improved retry behaviour and Marketplace packaging preparation.
 - **Security and release checks (v0.7.7–v0.9.1):** stricter MQTT request parsing, privacy regression checks, APK asset integrity and exact dependency inventory review.
 - **Interface and History (v0.9.2–v0.9.6):** persistent scrollbars, balanced Android History margins, calendar-aware comparisons, friendlier missing-history states, covered offline household comparisons and a simplified navigation menu. See the release notes for details.
+
+- **Device identity (v0.9.11–v0.9.12):** encrypted saved-device lists, targeted settings transfers, retained MQTT discovery import and improved recipient selection visibility. Physical-device validation of the discovery workflow remains outstanding.
 
 **Maintainer testing — v0.9.1:** All seven reported checks passed, covering Welcome/Now Playing, History and thumbnails, exports, settings, retained history after updating, Shield remote navigation and Samsung update checking. These results do not certify clean installations, other devices or official Marketplace availability.
 
@@ -198,7 +233,7 @@ TiviMate uses optional experimental detection methods. Results can vary dependin
 
 AvoCARDo is designed not to send your playback history to the developer. The project does not operate a cloud service or require a developer account or subscription; no advertising or usage telemetry is intended. Final privacy and network verification is pending. Your history stays within your own environment.
 
-Optional external metadata services can receive the information needed for matching films, TV shows, programme guides, music, podcasts, audiobooks and artwork. Requests go directly to the relevant service and are subject to its own privacy policy and terms. MQTT communication goes directly to your configured broker.
+Optional external metadata services can receive the information needed for matching films, TV shows, programme guides, music, podcasts, audiobooks and artwork. Requests go directly to the relevant service and are subject to its own privacy policy and terms. MQTT communication goes directly to your configured broker. Saved device names and IDs are stored locally in encrypted settings and shared only through approved encrypted transfers. The optional device search reads retained discovery configuration from that broker; it does not subscribe to viewing activity.
 
 **Your devices. Your history. Your data.**
 
@@ -388,6 +423,10 @@ Only if you want to connect Buddy to Home Assistant.
 **Can I connect multiple devices?**
 
 Yes. Each device has its own identity, allowing you to view individual or combined playback statistics.
+
+**Can I recover my previous MQTT ID after reinstalling?**
+
+Yes. Use the saved-device directory, import registered devices from your broker, or transfer an encrypted settings file from another Buddy installation. Select the old identity only on its intended replacement. See [saved devices and identity recovery](#saved-devices-and-identity-recovery).
 
 **Will Buddy work away from home?**
 
