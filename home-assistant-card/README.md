@@ -43,6 +43,12 @@ Use the preview to see changes before saving. The preview never sends playback c
 
 For quick access to settings outside dashboard edit mode, use the optional **Settings access** section. Enter the storage dashboard's URL slug and a unique card ID, then choose the cog or hold gesture. This is administrator-only; standard Home Assistant editing remains available. Skip this advanced option if you prefer editing in the normal dashboard editor.
 
+### Visual editor and live preview
+
+<p align="center"><a href="../docs/showcase/card-editor/appearance.webp"><img src="../docs/showcase/card-editor/appearance.webp" width="760" alt="Appearance settings and sample media preview in the Player editor"></a></p>
+
+[View the Setup, Layout, Appearance and Media editor screenshots](../docs/showcase.md#home-assistant-card-editor).
+
 ## 4. Add the History dashboard (optional)
 
 First [install AvoCARDo History](../home-assistant-history/README.md) and select its optional dashboard installation setting. The default path is `/avocardo-history/history`. For a manual dashboard, register the packaged `/avocardo-history-assets/history-0110.js` resource as a JavaScript module, create an administrator-only panel view and add:
