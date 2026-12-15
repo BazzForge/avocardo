@@ -2,7 +2,8 @@
   "0.9.13": [
     "Avocado Soft: warm cream and olive-green light theme, matching flat dark palette, rounded native buttons and clear focus/disabled states.",
     "Backup and restore groups file actions and presents Scan QR, Receive and Send as rounded icon tiles. Existing encrypted transfer and saved-device functionality is unchanged.",
-    "Updated setup, navigation, update controls and native dialogs, including TV focus and the History toolbar. Existing History dashboard theme choices remain independent. Visual acceptance on phone and TV is pending."
+    "Updated setup, navigation, update controls and native dialogs, including TV focus and the History toolbar. Existing History dashboard theme choices remain independent. Visual acceptance on phone and TV is pending.",
+    "Android 8.0 compatibility: version-specific navigation-bar styling retains the supported minimum Android version."
   ],
   "0.9.12": [
     "Find registered devices from the existing Home Assistant MQTT discovery records. Review and save the detected device names and exact IDs locally; legacy IDs are supported.",
