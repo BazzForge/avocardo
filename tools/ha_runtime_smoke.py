@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import time
+import sys
 
 from aiohttp import ClientSession
 from homeassistant.bootstrap import async_setup_hass
@@ -96,9 +97,73 @@ async def main():
         assert await data.dashboards[ROUTE].async_load(False) == modified
         assert sum(x["url"].split("?")[0] == RESOURCE for x in data.resources.async_items()) == 1
         print("PASS: reload preserves recorded history, dashboard edits and resource identity", flush=True)
+        resource = next(x for x in data.resources.async_items() if x["url"].split("?")[0] == RESOURCE)
+        # This fixture is written only inside the disposable configuration.
+        # It is deliberately independent of the SQLite and Lovelace stores.
+        (CONFIG / ".avocardo-upgrade-fixture.json").write_text(json.dumps({
+            "entry_id": entry.entry_id,
+            "entry_data": dict(entry.data),
+            "entry_options": dict(entry.options),
+            "seconds": after["seconds"],
+            "provider": after["breakdowns"]["provider"],
+            "title": after["recent"][0]["title"],
+            "dashboard": modified,
+            "dashboard_id": item["id"],
+            "resource_id": resource["id"],
+        }, sort_keys=True))
         print("HA_RUNTIME_SMOKE_PASS", flush=True)
     finally:
         await hass.async_stop(force=True)
 
+async def verify_upgrade():
+    assert __version__ == "2026.12.2", __version__
+    assert (CONFIG / ".avocardo-disposable-test").is_file()
+    assert (CONFIG / ".storage").is_dir(), "No prior configuration to upgrade"
+    fixture = json.loads((CONFIG / ".avocardo-upgrade-fixture.json").read_text())
+    hass = await async_setup_hass(RuntimeConfig(str(CONFIG), skip_pip=True, log_no_color=True))
+    assert hass is not None
+    try:
+        await hass.async_start()
+        await hass.async_block_till_done()
+        assert not hass.config.recovery_mode
+        entries = hass.config_entries.async_entries(DOMAIN)
+        assert len(entries) == 1, "Upgrade duplicated or lost the entry"
+        entry = entries[0]
+        assert entry.entry_id == fixture["entry_id"]
+        assert dict(entry.data) == fixture["entry_data"]
+        assert dict(entry.options) == fixture["entry_options"]
+        await eventually(lambda: entry.state == ConfigEntryState.LOADED, "Upgraded History failed to load")
+        runtime = hass.data[DOMAIN][entry.entry_id]
+        assert runtime.healthy and not runtime.video_titles.enabled
+        from custom_components.avocardo_history.dashboard_install import _collections, ROUTE, RESOURCE
+        from custom_components.avocardo_history.overview import overview
+        report = await hass.async_add_executor_job(overview, runtime.history, {"period":"all"})
+        assert abs(report["seconds"] - fixture["seconds"]) < 0.01
+        assert report["breakdowns"]["provider"] == fixture["provider"]
+        assert report["recent"][0]["title"] == fixture["title"]
+        data, collection = _collections(hass)
+        items = [x for x in collection.async_items() if x["url_path"] == ROUTE]
+        assert len(items) == 1
+        assert items[0]["id"] == fixture["dashboard_id"]
+        assert items[0]["require_admin"] and items[0]["show_in_sidebar"]
+        assert await data.dashboards[ROUTE].async_load(False) == fixture["dashboard"]
+        resources = [x for x in data.resources.async_items() if x["url"].split("?")[0] == RESOURCE]
+        assert len(resources) == 1 and resources[0]["id"] == fixture["resource_id"]
+        digest = hashlib.sha256((CONFIG/"custom_components"/DOMAIN/"history-card.js").read_bytes()).hexdigest()
+        assert resources[0]["url"] == RESOURCE+"?v="+digest
+        async with ClientSession() as session:
+            async with session.get("http://127.0.0.1:8123"+RESOURCE+"?v="+digest) as response:
+                assert response.status == 200
+                assert hashlib.sha256(await response.read()).hexdigest() == digest
+        print("HA_UPGRADE_SMOKE_PASS: entry, settings, recorded history, dashboard and resource preserved", flush=True)
+    finally:
+        await hass.async_stop(force=True)
+
+
 if __name__ == "__main__":
-    asyncio.run(main())
+    if sys.argv[1:] == ["--verify-upgrade"]:
+        asyncio.run(verify_upgrade())
+    elif not sys.argv[1:]:
+        asyncio.run(main())
+    else:
+        raise SystemExit("Usage: ha_runtime_smoke.py [--verify-upgrade]")
