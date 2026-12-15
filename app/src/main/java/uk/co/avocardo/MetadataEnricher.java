@@ -127,7 +127,7 @@ final class MetadataEnricher {
     }
     private static byte[] request(String url,String header,String token,int limit)throws Exception{
         URL u=new URL(url);if(!"https".equalsIgnoreCase(u.getProtocol()))throw new IOException("HTTPS required");
-        HttpURLConnection c=(HttpURLConnection)u.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(6000);c.setRequestProperty("Accept","application/json, image/*");c.setRequestProperty("User-Agent","AvoCARDo/0.2.0");
+        HttpURLConnection c=(HttpURLConnection)u.openConnection();c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setRequestProperty("Cache-Control","no-store, no-cache");c.setConnectTimeout(5000);c.setReadTimeout(6000);c.setRequestProperty("Accept","application/json, image/*");c.setRequestProperty("User-Agent","AvoCARDo/0.2.0");
         if(header!=null)c.setRequestProperty(header,token);
         try{if(c.getResponseCode()!=200)throw new IOException("HTTP "+c.getResponseCode());try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Lookup cancelled");if(out.size()+n>limit)throw new IOException("Response too large");out.write(b,0,n);}return out.toByteArray();}}finally{c.disconnect();}
     }
