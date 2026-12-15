@@ -54,6 +54,34 @@ Real interface captures from the Home Assistant Studio and Android app. Studio m
 
 <p align="center"><a href="showcase/now-playing/app-colours/youtube-smarttube-colours.webp"><img src="showcase/now-playing/app-colours/youtube-smarttube-colours.webp" width="760" alt="youtube smarttube colours"></a></p>
 
+## Home Assistant card editor
+
+Configure Now Playing in Home Assistant using the visual editor, with a live sample preview. Device and entity labels have been anonymised; sample media does not send device commands.
+
+### Setup
+
+Choose the playback state sensor, artwork entity and device title.
+
+<p align="center"><a href="showcase/card-editor/setup.webp"><img src="showcase/card-editor/setup.webp" width="820" alt="Setup tab in the Home Assistant AvoCARDo Player editor with sample media preview"></a></p>
+
+### Layout
+
+Adjust presets, metadata layout, card dimensions, grid columns, padding and spacing.
+
+<p align="center"><a href="showcase/card-editor/layout.webp"><img src="showcase/card-editor/layout.webp" width="820" alt="Layout tab in the Home Assistant AvoCARDo Player editor with sample media preview"></a></p>
+
+### Appearance
+
+Customise background opacity, text and accent colours, including app-specific colours.
+
+<p align="center"><a href="showcase/card-editor/appearance.webp"><img src="showcase/card-editor/appearance.webp" width="820" alt="Appearance tab in the Home Assistant AvoCARDo Player editor with sample media preview"></a></p>
+
+### Media
+
+Select the metadata fields to display, including film, TV and music information.
+
+<p align="center"><a href="showcase/card-editor/media.webp"><img src="showcase/card-editor/media.webp" width="820" alt="Media tab in the Home Assistant AvoCARDo Player editor with sample media preview"></a></p>
+
 ## History — fictional demonstration data
 
 <p align="center"><a href="showcase/history/demo-gallery/overview-trends.webp"><img src="showcase/history/demo-gallery/overview-trends.webp" width="760" alt="overview trends"></a></p>
