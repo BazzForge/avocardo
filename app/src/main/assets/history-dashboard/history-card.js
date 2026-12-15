@@ -28,6 +28,7 @@ function cleanLayout(input){
 const recentLimit=10;
 const quickPeriods=[["today","Daily"],["week","Weekly"],["month","Monthly"],["all","All time"]];
 const periods=[...quickPeriods,["yesterday","Yesterday"],["year","Year"],["custom","Custom"]];
+const quickPeriodsFor=panel=>panel==="comparison"?[...quickPeriods.slice(0,3),["year","Yearly"]]:quickPeriods;
 const dimensions = [["provider", "Provider"], ["device", "Device"], ["type", "Content type"], ["genre", "Genre"]];
 const appColors={Plex:"#e5a00d",SmartTube:"#ff5151",TiviMate:"#39a6ff",Spotify:"#1db954",YouTube:"#ff5151"};
 const genreColors={Horror:"#ef626b",Action:"#f5ab42",Drama:"#d777af","Science Fiction":"#9b87f5",Comedy:"#4ebd8a",Crime:"#8b9bb4",Mystery:"#58b5c9",Thriller:"#e38c64",Animation:"#eac665",Family:"#65bfa8",Kids:"#86b5fa"};
@@ -149,7 +150,7 @@ const HistoryExportTools=(()=>{
     counts.push(row("Active playback days",null,"",daily.filter(([,v])=>v>0).length));
     add("ranked",counts,"Distinct titles, not completed programmes.");
     const comparison=historyComparison(query,data);
-    add("comparison",comparison&&previous&&previous.from===comparison.start&&previous.to===comparison.end&&/^\d{4}-\d{2}-\d{2}$/.test(previous.from)&&/^\d{4}-\d{2}-\d{2}$/.test(previous.to)?[row(comparison.labels[0],total,data.from+" to "+data.to),row(comparison.labels[1],num(previous.seconds),previous.from+" to "+previous.to),row("Change",null,num(previous.seconds)>0?((total-num(previous.seconds))/num(previous.seconds)*100).toFixed(1)+"%":"Unavailable")]:[row(comparison?.labels[1]||"Previous range",null,query?.period==="all"?"All time has no preceding retained period":clean(comparisonNote)||"Not available")],comparison?.shorter?"The previous calendar period is shorter.":"");
+    add("comparison",comparison&&previous&&(previous.coverage_start!=null||num(previous.seconds)>0)&&previous.from===comparison.start&&previous.to===comparison.end&&/^\d{4}-\d{2}-\d{2}$/.test(previous.from)&&/^\d{4}-\d{2}-\d{2}$/.test(previous.to)?[row(comparison.labels[0],total,data.from+" to "+data.to),row(comparison.labels[1],num(previous.seconds),previous.from+" to "+previous.to),row("Change",null,num(previous.seconds)>0?((total-num(previous.seconds))/num(previous.seconds)*100).toFixed(1)+"%":"Unavailable")]:[...(comparison?[row(comparison.labels[0],total,data.from+" to "+data.to)]:[]),row(comparison?.labels[1]||"Comparison",null,query?.period==="all"?"Choose a shorter period to compare":clean(comparisonNote)||"Not enough history yet")],comparison?.shorter?"The previous calendar period is shorter.":"");
     const best=[...daily].sort((a,b)=>b[1]-a[1])[0];
     add("insights",[row("Average daily playback",daily.length?total/daily.length:0),row("Active days",null,"",daily.filter(([,v])=>v>0).length),row("Busiest recorded date",null,best&&best[1]>0?best[0]:"Unavailable")],"Averages use retained calendar days.");
     add("music",["music","podcast","audiobook"].map((k,i)=>row(["Music","Podcasts","Audiobooks"][i],num(groups.type?.[k]))),"Recorded listening time.");
@@ -676,9 +677,10 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       this.layoutButton=element("button",quick);this.layoutButton.type="button";this.layoutButton.className="layout-cog";this.layoutButton.title="Edit dashboard";this.layoutButton.setAttribute("aria-label","Edit dashboard");this.layoutButton.setAttribute("aria-pressed","false");element("span",this.layoutButton,"⚙").setAttribute("aria-hidden","true");this.layoutButton.addEventListener("click",()=>this.startLayoutEdit());
     }
     const quickButtons=new Map();
-    let selectedPeriod=quickPeriods.some(([key])=>key===this.config.period)?this.config.period:"month",appliedPeriod=selectedPeriod;
+    const availableQuickPeriods=quickPeriodsFor(this.config.panel);
+    let selectedPeriod=availableQuickPeriods.some(([key])=>key===this.config.period)?this.config.period:this.config.panel==="comparison"&&this.config.period==="all"?"year":"month",appliedPeriod=selectedPeriod;
     const paintQuick=()=>{for(const [key,button] of quickButtons)button.setAttribute("aria-pressed",String(key===appliedPeriod));};
-    for(const [key,label] of quickPeriods){
+    for(const [key,label] of availableQuickPeriods){
       const button=element("button",quick,label);button.type="button";button.className="quick-period";quickButtons.set(key,button);
       button.setAttribute("aria-pressed",String(key===appliedPeriod));
     }
@@ -954,12 +956,18 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       note("Ranked by retained playback duration, not completion count.");
     }else if(key==="comparison"){
       const comparison=historyComparison(this.lastQuery,data);
-      if(!comparison){empty(this.lastQuery?.period==="all"?"All time has no preceding retained period. Select a shorter range to compare.":"Comparison unavailable.");return;}
-      if(!this.compareData||this.compareData.from!==comparison.start||this.compareData.to!==comparison.end){empty(this.comparisonNote||"Reading the preceding equivalent period…");return;}
+      const friendly=(heading,message)=>{const box=element("div",section);box.className="empty";box.style.cssText="display:grid;justify-items:center;text-align:center;gap:8px;padding:18px 8px;";const icon=element("ha-icon",box);icon.setAttribute("icon","mdi:chart-timeline-variant");icon.style.cssText="color:var(--ht-accent,var(--av-accent,#a4d86b));--mdc-icon-size:34px";element("strong",box,heading);element("span",box,message);};
+      if(!comparison){friendly("A different perspective",this.lastQuery?.period==="all"?"Choose a shorter period to see how your viewing has changed.":"Choose a valid date range to compare your viewing.");return;}
+      if(!this.compareData||this.compareData.from!==comparison.start||this.compareData.to!==comparison.end){
+        if(!this.comparisonNote&&!data.cached_ms){empty("Getting your comparison ready…");return;}
+        stat(comparison.labels[0],this.duration(total));stat(comparison.labels[1],"Not available yet");
+        friendly(data.cached_ms?"Comparison unavailable offline":this.comparisonNote?.includes("could not")?"Comparison unavailable":"Not enough history yet",data.cached_ms||this.comparisonNote?.includes("could not")?"Refresh when connected to try again.":"There aren't enough earlier records for this comparison. Try a shorter period.");return;
+      }
+      if(this.compareData.coverage_start==null&&!(Number(this.compareData.seconds)>0)){stat(comparison.labels[0],this.duration(total));stat(comparison.labels[1],"Not available yet");friendly("Your history is building","No earlier playback is recorded for this period. Try a shorter range or check again as your history grows.");return;}
       const before=Number(this.compareData.seconds)||0;
       stat("Change",before>0?((total-before)/before*100).toFixed(1)+"%":total>0?"New recorded activity":"—");
       stat(comparison.labels[0],this.duration(total));stat(comparison.labels[1],this.duration(before));note(comparison.labels[0]+": "+data.from+" – "+data.to+" · "+comparison.labels[1]+": "+this.compareData.from+" – "+this.compareData.to);if(comparison.shorter)note("The previous calendar period is shorter.");
-      if(this.compareData.coverage_start==null)note("No retained activity in the previous range; zero is not proof of no viewing.");
+
     }else if(key==="insights"){
       const active=daily.filter(([,v])=>Number(v)>0),best=[...daily].sort((a,b)=>Number(b[1])-Number(a[1]))[0];
       stat("Average daily playback",this.duration(daily.length?total/daily.length:0));stat("Active days",String(active.length));
@@ -1316,7 +1324,7 @@ class AvocardoHistoryQueryEditor extends HTMLElement {
     const root = this.shadowRoot || this.attachShadow({mode: "open"});
     root.replaceChildren();
     element("style",root,"label{display:grid;gap:.3rem;margin:.5rem 0}input{font:inherit;padding:.45rem}");
-    for(const [key,label,options,fallback] of [["panel","Card content",panelModes,"overview"],["period","Default period",quickPeriods,"month"]]){const select=element("select",element("label",root,label));for(const [value,name] of options)element("option",select,name).value=value;select.value=config[key]||fallback;select.addEventListener("change",()=>{this.config={...this.config,[key]:select.value};this.dispatchEvent(new CustomEvent("config-changed",{bubbles:true,composed:true,detail:{config:this.config}}));});}
+    for(const [key,label,options,fallback] of [["panel","Card content",panelModes,"overview"],["period","Default period",quickPeriodsFor(config.panel),"month"]]){const select=element("select",element("label",root,label));for(const [value,name] of options)element("option",select,name).value=value;select.value=config[key]||fallback;select.addEventListener("change",()=>{this.config={...this.config,[key]:select.value};this.dispatchEvent(new CustomEvent("config-changed",{bubbles:true,composed:true,detail:{config:this.config}}));});}
     for (const [key, label] of [["title", "Dashboard card title"], ["entry_id", "Integration entry ID (optional)"]]) {
       const input = element("input",element("label",root,label));
       input.value = config[key] || "";
