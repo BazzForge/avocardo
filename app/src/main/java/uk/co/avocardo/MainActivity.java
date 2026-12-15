@@ -725,7 +725,7 @@ public class MainActivity extends Activity {
                 if(error.isEmpty()){sourceUrl.getText().clear();sourceUrl.setHint("Saved URL (leave blank to keep)");allowHttp.setChecked(false);autoRefresh.setChecked(false);}
                 new android.app.AlertDialog.Builder(this).setTitle("EPG source").setMessage(error.isEmpty()?"Saved source changed to HTTPS. Automatic refresh is paused. Press Refresh EPG now.":error).setPositiveButton("OK",null).show();
             });
-            epgRefreshButton=new Button(this);epgRefreshButton.setAllCaps(false);setTextIfChanged(epgRefreshButton,R.string.main_refresh_epg_now);tiviEpg.addView(epgRefreshButton);
+            epgRefreshButton=new Button(this);epgRefreshButton.setAllCaps(false);epgRefreshButton.setText(R.string.main_refresh_epg_now);tiviEpg.addView(epgRefreshButton);
             epgProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);epgProgress.setMax(1000);epgProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(GREEN));tiviEpg.addView(epgProgress,new LinearLayout.LayoutParams(-1,dp(12)));epgProgress.setVisibility(View.GONE);
             epgProgressText=label("",14,MUTED);tiviEpg.addView(epgProgressText);
             epgRefreshButton.setOnClickListener(v->{TivimateRefresh.request(this,true,msg->runOnUiThread(()->{if(!isDestroyed()){refreshEpgProgress();if(!msg.startsWith("EPG refresh:"))Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}}));refreshEpgProgress();});
