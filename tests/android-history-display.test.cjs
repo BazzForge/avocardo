@@ -106,3 +106,22 @@ assert.match(fs.readFileSync(path+"history-card.js","utf8"),/this\.connection\?\
   await proto.loadExtendedData.call({config:{panel:"overview"},connection:{callWS(){requests++;throw Error("Unexpected offline comparison");}}},{period:"month"},{cached_ms:123},1);
   assert.equal(requests,0,"downloaded reports never request a live comparison");
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+// TV D-pad selection should favor the aligned action and leave native fields alone.
+{
+  let onKey,focused,scrolled,prevented=0;
+  const make=(x,y)=>({tabIndex:0,disabled:false,closest(){return null;},getClientRects(){return [1];},
+    getBoundingClientRect(){return {left:x,top:y,right:x+40,bottom:y+30};},
+    matches(){return false;},focus(){focused=this;},scrollIntoView(){scrolled=this;}});
+  const first=make(0,0),below=make(0,80),right=make(50,0),diagonal=make(55,40);
+  const root={activeElement:first,addEventListener(name,fn){assert.equal(name,"keydown");onKey=fn;},
+    querySelector(){return null;},querySelectorAll(){return [first,diagonal,below,right];}};
+  const card={shadowRoot:root,setConfig(){},set hass(v){},style:{getPropertyValue(){return "";}}};
+  const ctx=vm.createContext({window:{buddyTvNavigation:true},document:{createElement(){return card;},getElementById(){return {append(){}};},body:{style:{}}},
+    MutationObserver:class{observe(){}},setInterval(){},getComputedStyle(){return {visibility:"visible"};}});
+  vm.runInContext(fs.readFileSync(path+"adapter.js","utf8"),ctx);
+  const key=k=>onKey({key:k,preventDefault(){prevented++;}});
+  key("ArrowDown");assert.equal(focused,below);assert.equal(scrolled,below);
+  key("ArrowRight");assert.equal(focused,right);
+  first.matches=()=>true;key("ArrowDown");assert.equal(prevented,2,"do not hijack native form controls");
+}

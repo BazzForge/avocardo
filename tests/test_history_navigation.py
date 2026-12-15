@@ -47,7 +47,7 @@ class HistoryNavigationTest(unittest.TestCase):
         self.assertIn('view.getVisibility()!=View.VISIBLE||!view.isEnabled()', source)
         history = (ROOT / "HistoryDashboardActivity.java").read_text()
         self.assertIn('TivimateReader.isTv(this)?"window.buddyTvNavigation=true;', history)
-        adapter = (ROOT.parents[2] / "assets/history-dashboard/adapter.js").read_text()
+        adapter = (ROOT.parents[3] / "assets/history-dashboard/adapter.js").read_text()
         self.assertIn('if(window.buddyTvNavigation===true)', adapter)
         self.assertIn('root.querySelector("dialog[open]")||root', adapter)
         self.assertIn('current?.matches("select,input,textarea,[contenteditable=true]")', adapter)

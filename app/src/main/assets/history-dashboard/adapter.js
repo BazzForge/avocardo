@@ -1,4 +1,5 @@
 "use strict";
+/* BUDDY_TV_NAVIGATION */
 (function(){
   const pending=new Map(),reports=new Map(),reportIds=new WeakMap();let next=1,card,visible=[],artworkToken="",visibleIds=new Set();
   const bridge={
