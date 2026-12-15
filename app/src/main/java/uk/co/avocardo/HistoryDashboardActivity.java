@@ -75,7 +75,7 @@ public final class HistoryDashboardActivity extends Activity {
         switchScope.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("History source")
             .setSingleChoiceItems(new String[]{"This device only","All household devices"},household?1:0,(d,n)->{
                 d.dismiss();if(household!=(n==1)){household=n==1;getPreferences(MODE_PRIVATE).edit().putBoolean(SCOPE_PREF,household).apply();openPage();}
-            }).setNegativeButton("Cancel",null).show());
+            }).setNeutralButton("History settings",(d,w)->{setResult(RESULT_HISTORY_SETTINGS);finish();}).setNegativeButton("Cancel",null).show());
         android.widget.ImageButton export=toolbarIcon(R.drawable.history_export,"Export history");
         LinearLayout.LayoutParams exportSize=new LinearLayout.LayoutParams(dp(44),dp(44));exportSize.leftMargin=dp(5);bar.addView(export,exportSize);
         export.setOnClickListener(v->{if(web!=null&&!exportBusy&&pendingExport==null)web.evaluateJavascript("window.buddyOpenHistoryExport()",null);});
