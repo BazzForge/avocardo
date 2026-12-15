@@ -572,6 +572,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
     }
     if(wants("genre"))this.chart(grid,historyCardTitle("genre"),Object.entries(groups.genre||{}),"genre","♫",total);
     }
+    if(!wants("recent"))this.connection?.prepareRecent?.(data,[]);
     if(wants("recent")){
     const allRecent=Array.isArray(data.recent)?data.recent:[];
     const log=element("section",this.result);log.className="activity";log.dataset.panel="recent";const head=element("div",log);head.className="section-head";element("h3",head,historyCardTitle("recent"));const toggle=element("button",head,"Filters ▾");toggle.type="button";toggle.className="filter-toggle";toggle.setAttribute("aria-expanded","false");

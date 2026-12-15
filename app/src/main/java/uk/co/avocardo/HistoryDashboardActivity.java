@@ -115,7 +115,7 @@ public final class HistoryDashboardActivity extends Activity {
         final ThreadPoolExecutor jobs=executor;
         displayExecutor=new ThreadPoolExecutor(1,1,30,TimeUnit.SECONDS,new ArrayBlockingQueue<>(2),new ThreadPoolExecutor.DiscardOldestPolicy());
         final ThreadPoolExecutor displayJobs=displayExecutor;
-        artworkExecutor=new ThreadPoolExecutor(3,3,30,TimeUnit.SECONDS,new ArrayBlockingQueue<>(10),new ThreadPoolExecutor.DiscardOldestPolicy());
+        artworkExecutor=new ThreadPoolExecutor(3,3,30,TimeUnit.SECONDS,new ArrayBlockingQueue<>(10),new ThreadPoolExecutor.AbortPolicy());
         artworkExecutor.allowCoreThreadTimeOut(true);
         final ThreadPoolExecutor artworkJobs=artworkExecutor;
         web=new WebView(this);
@@ -190,6 +190,7 @@ public final class HistoryDashboardActivity extends Activity {
                         thumbnails.clear();return "{}";
                     }
                     String binding=artworkBinding(shared);
+                    if(!active||owner!=generation||artworkJobs.isShutdown())return "{}";
                     long token=thumbnails.select(binding,ids);
                     if(token!=artworkToken){artworkJobs.getQueue().clear();artworkInFlight.clear();artworkToken=token;}
                     JSONObject cached=new JSONObject();
@@ -198,13 +199,11 @@ public final class HistoryDashboardActivity extends Activity {
                         if(!jpeg.isEmpty())cached.put(id,jpeg);
                         else {
                             String job=token+":"+id;
-                            if(artworkInFlight.add(job))artworkJobs.execute(()->{
-                                try{loadArtwork(owner,token,shared,binding,id);}finally{artworkInFlight.remove(job);}
-                            });
+                            ArtworkQueue.submit(artworkJobs,artworkInFlight,job,()->loadArtwork(owner,token,shared,binding,id));
                         }
                     }
                     return new JSONObject().put("token",String.valueOf(token)).put("images",cached).toString();
-                }catch(Exception ignored){thumbnails.clear();return "{}";}
+                }catch(Exception ignored){return "{}";}
             }
         },"BuddyHistory");
         root.addView(web,new LinearLayout.LayoutParams(-1,0,1));

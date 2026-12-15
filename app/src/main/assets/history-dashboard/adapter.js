@@ -1,6 +1,6 @@
 "use strict";
 (function(){
-  const pending=new Map(),reports=new Map(),reportIds=new WeakMap();let next=1,card,visible=[],artworkToken="";
+  const pending=new Map(),reports=new Map(),reportIds=new WeakMap();let next=1,card,visible=[],artworkToken="",visibleIds=new Set();
   const bridge={
     user:{id:"buddy-device"},connection:{},states:Object.create(null),
     historyConnectionAvailable(){try{return BuddyHistory.connectionAvailable()===true;}catch(e){return false;}},
@@ -21,6 +21,7 @@
       for(const activity of visible){if(activity.android_display_jpeg){delete activity.android_display_jpeg;delete activity.display_thumbnail_source;}}
       visible=recent;artworkToken="";
       const ids=data.cached_ms?[]:[...new Set(recent.map(videoId).filter(Boolean))].slice(0,10);
+      visibleIds=new Set(ids);
       const report=reportIds.get(data);
       if(!report)return;
       try{
@@ -64,7 +65,7 @@
   function applyImages(images){
     for(const activity of visible){
       const video=videoId(activity),image=video&&images[video];
-      if(typeof image==="string"&&image.length<=43692&&image.startsWith("/9j/")&&/^[A-Za-z0-9+/]+={0,2}$/.test(image)){
+      if(visibleIds.has(video)&&typeof image==="string"&&image.length<=43692&&image.startsWith("/9j/")&&/^[A-Za-z0-9+/]+={0,2}$/.test(image)){
         activity.android_display_jpeg=image;activity.display_thumbnail_source="YouTube";
       }
     }
