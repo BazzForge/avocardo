@@ -277,11 +277,11 @@ final class HistoryPage {
         status.setText(message);status.setVisibility(message==null||message.length()==0?View.GONE:View.VISIBLE);
     }
     private int dp(float n){return Math.round(n*activity.getResources().getDisplayMetrics().density);}
-    private GradientDrawable rounded(int color,int radius){
-        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));d.setStroke(dp(1),Appearance.border(activity));return d;
+    private GradientDrawable rounded(int color){
+        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(SoftUi.corner(activity));d.setStroke(dp(1),Appearance.border(activity));return d;
     }
     private LinearLayout panel(LinearLayout parent){
-        LinearLayout view=new LinearLayout(activity);view.setOrientation(LinearLayout.VERTICAL);view.setPadding(dp(13),dp(10),dp(13),dp(10));view.setBackground(rounded(Appearance.surface(activity),15));
+        LinearLayout view=new LinearLayout(activity);view.setOrientation(LinearLayout.VERTICAL);view.setPadding(dp(13),dp(10),dp(13),dp(10));view.setBackground(rounded(Appearance.surface(activity)));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(7),0,dp(7));parent.addView(view,lp);return view;
     }
     private JSONObject deviceNames;
@@ -419,7 +419,7 @@ final class HistoryPage {
         }
         setStatus(android.text.TextUtils.join(" · ",notices));
         LinearLayout hero=panel(results);
-        if(!Appearance.high(activity)&&!Appearance.light(activity))hero.setBackground(rounded(0xff244a35,18));
+        if(!Appearance.high(activity)&&!Appearance.light(activity))hero.setBackground(rounded(0xff244a35));
         text(hero,"TOTAL PLAYBACK",true).setTextSize(12);
         TextView amount=text(hero,duration(report.optDouble("seconds",0)),true);amount.setTextSize(36);
         text(hero,report.optString("from")+" – "+report.optString("to"),false).setTextColor(Appearance.muted(activity));
@@ -477,7 +477,7 @@ final class HistoryPage {
             long seen=(long)row.optDouble("last_seen",0);
             String time=seen>0&&seen<=Instant.now().getEpochSecond()+86400
                 ?DateTimeFormatter.ofPattern("dd MMM HH:mm").withZone(ZoneId.systemDefault()).format(Instant.ofEpochSecond(seen)):"Time unavailable";
-            LinearLayout event=new LinearLayout(activity);event.setOrientation(LinearLayout.HORIZONTAL);event.setGravity(Gravity.CENTER_VERTICAL);event.setPadding(dp(7),dp(7),dp(7),dp(7));event.setBackground(rounded(Appearance.surface(activity),10));event.setFocusable(true);event.setClickable(true);
+            LinearLayout event=new LinearLayout(activity);event.setOrientation(LinearLayout.HORIZONTAL);event.setGravity(Gravity.CENTER_VERTICAL);event.setPadding(dp(7),dp(7),dp(7),dp(7));event.setBackground(rounded(Appearance.surface(activity)));event.setFocusable(true);event.setClickable(true);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(4),0,dp(4));log.addView(event,lp);
             JSONObject retained=row.optJSONObject("details");
             String poster=retained==null?"":retained.optString("poster_url","");

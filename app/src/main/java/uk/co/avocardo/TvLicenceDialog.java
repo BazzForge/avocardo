@@ -30,7 +30,7 @@ final class TvLicenceDialog extends Dialog {
         setCancelable(true);setCanceledOnTouchOutside(false);
         root=new LinearLayout(owner);root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(20),dp(12),dp(20),dp(12));
-        root.setBackground(SoftUi.shape(owner,Appearance.surface(owner),Appearance.border(owner),1,24));
+        root.setBackground(SoftUi.shape(owner,Appearance.surface(owner),Appearance.border(owner),1));
         TextView heading=new TextView(owner);heading.setText(title);heading.setTextSize(20);heading.setTextColor(Appearance.foreground(owner));
         root.addView(heading,new LinearLayout.LayoutParams(-1,-2));
         TextView hint=new TextView(owner);hint.setText(R.string.tvlicence_offline_document_scroll_select_buttons_back_closes);hint.setTextSize(13);hint.setTextColor(Appearance.muted(owner));hint.setPadding(0,dp(4),0,dp(8));
@@ -55,7 +55,7 @@ final class TvLicenceDialog extends Dialog {
     private int dp(float value){return Math.round(owner.getResources().getDisplayMetrics().density*value);}
     private Button button(String text){
         Button b=new Button(owner);b.setId(View.generateViewId());b.setText(text);SoftUi.button(b,"Close".equals(text)?SoftUi.Kind.PRIMARY:SoftUi.Kind.OUTLINE);b.setFocusable(true);b.setMinimumHeight(dp(44));
-        GradientDrawable outline=new GradientDrawable();outline.setColor(Color.TRANSPARENT);outline.setCornerRadius(dp(24));outline.setStroke(dp(3),Appearance.accent(owner));
+        GradientDrawable outline=new GradientDrawable();outline.setColor(Color.TRANSPARENT);outline.setCornerRadius(SoftUi.corner(owner));outline.setStroke(dp(3),Appearance.accent(owner));
         StateListDrawable focus=new StateListDrawable();focus.addState(new int[]{android.R.attr.state_focused},outline);focus.addState(new int[]{},new ColorDrawable(Color.TRANSPARENT));b.setForeground(focus);
         return b;
     }
