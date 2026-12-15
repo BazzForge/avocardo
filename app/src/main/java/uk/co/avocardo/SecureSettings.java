@@ -19,7 +19,7 @@ import javax.crypto.spec.GCMParameterSpec;
 final class SecureSettings implements SharedPreferences {
     private static final String PREFIX="secure_v1_";
     private static final String ALIAS="avocardo_settings_v1";
-    private static final Set<String> PROTECTED=Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList("broker","username","password","tmdb_token","plex_url","plex_token","youtube_api_key","history_read_token",GitHubUpdates.TOKEN)));
+    private static final Set<String> PROTECTED=Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList("broker","username","password","tmdb_token","plex_url","plex_token","youtube_api_key","history_read_token",DeviceDirectory.KEY,GitHubUpdates.TOKEN)));
     private static final Set<String> NETWORK=Collections.unmodifiableSet(new HashSet<>(Arrays.asList("mqtt_enabled","metadata_enabled","plex_enabled","youtube_lookup_enabled","youtube_thumbnail_enabled","tvmaze_enabled","tivimate_public_catalogue_enabled")));
     private static SecureSettings instance;
     private final SharedPreferences raw;
