@@ -449,7 +449,7 @@ public class MainActivity extends Activity {
         technical.setOnClickListener(v->{boolean open=connectionTechnical.getVisibility()!=View.VISIBLE;connectionTechnical.setVisibility(open?View.VISIBLE:View.GONE);technical.setText(open?"Technical details ▴":"Technical details ▾");});
         LinearLayout sourcesCard=overviewCard(root,"Media sources");sourceHealth=label("",14,WHITE);sourcesCard.addView(sourceHealth);
         LinearLayout offlineCard=overviewCard(root,"Offline recording");offlineHealth=label("",14,WHITE);offlineCard.addView(offlineHealth);
-        button(root,"Setup guide",()->startActivityForResult(new Intent(this,SetupActivity.class),SETUP_GUIDE));
+        button(root,prefs.getBoolean(SetupActivity.SEEN,false)?"Setup guide":"Get started · Setup guide",()->startActivityForResult(new Intent(this,SetupActivity.class),SETUP_GUIDE));
         LinearLayout playingCard=new LinearLayout(this);playingCard.setOrientation(LinearLayout.VERTICAL);playingCard.setPadding(dp(12),dp(8),dp(12),dp(8));
         android.graphics.drawable.GradientDrawable playingBg=new android.graphics.drawable.GradientDrawable();playingBg.setColor(Appearance.surface(this));playingBg.setCornerRadius(dp(12));playingCard.setBackground(playingBg);root.addView(playingCard);
         LinearLayout sourceRow=new LinearLayout(this);sourceRow.setGravity(Gravity.CENTER_VERTICAL);playingCard.addView(sourceRow);

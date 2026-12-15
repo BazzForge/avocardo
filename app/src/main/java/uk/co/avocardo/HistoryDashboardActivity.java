@@ -51,7 +51,7 @@ public final class HistoryDashboardActivity extends Activity {
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
         ScreenshotPolicy.apply(this,getWindow(),false);
-        household=getIntent().hasExtra("household")?getIntent().getBooleanExtra("household",true):getPreferences(MODE_PRIVATE).getBoolean(SCOPE_PREF,true);
+        household=getIntent().hasExtra("household")?getIntent().getBooleanExtra("household",true):getPreferences(MODE_PRIVATE).getBoolean(SCOPE_PREF,SetupFlow.defaultHousehold(SecureSettings.open(this).getBoolean("mqtt_enabled",false)));
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xff17201b);setContentView(root);
         // Android 15+ enforces edge-to-edge for target 35. Keep both the native
