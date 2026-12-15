@@ -70,12 +70,12 @@ public final class HistoryDashboardActivity extends Activity {
         bar.addView(scopeLabel,new LinearLayout.LayoutParams(0,-1,1));
         Button switchScope=toolbarButton("Source ▾","Choose history source");bar.addView(switchScope,new LinearLayout.LayoutParams(dp(86),dp(44)));
         switchScope.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("History source")
-            .setSingleChoiceItems(new String[]{"This device only","Household · all devices"},household?1:0,(d,n)->{
+            .setSingleChoiceItems(new String[]{"This device only","All household devices"},household?1:0,(d,n)->{
                 d.dismiss();if(household!=(n==1)){household=n==1;getPreferences(MODE_PRIVATE).edit().putBoolean(SCOPE_PREF,household).apply();openPage();}
             }).setNegativeButton("Cancel",null).show());
-        Button more=toolbarButton("⋯","History settings and recovery");LinearLayout.LayoutParams extra=new LinearLayout.LayoutParams(dp(44),dp(44));extra.leftMargin=dp(5);bar.addView(more,extra);
+        Button more=toolbarButton("⋯","History settings");LinearLayout.LayoutParams extra=new LinearLayout.LayoutParams(dp(44),dp(44));extra.leftMargin=dp(5);bar.addView(more,extra);
         more.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("History options")
-            .setItems(new String[]{"History settings and recovery","Refresh dashboard"},(d,n)->{if(n==0){setResult(RESULT_HISTORY_SETTINGS);finish();}else openPage();}).setNegativeButton("Cancel",null).show());
+            .setItems(new String[]{"History settings","Refresh dashboard"},(d,n)->{if(n==0){setResult(RESULT_HISTORY_SETTINGS);finish();}else openPage();}).setNegativeButton("Cancel",null).show());
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -107,7 +107,7 @@ public final class HistoryDashboardActivity extends Activity {
     }
     private void openPage(){
         closePage();if(!active)return;
-        scopeLabel.setText(household?"Household history":"This device · Offline");
+        scopeLabel.setText(household?"Household history":"This device only · works offline");
         executor=new ThreadPoolExecutor(1,1,30,TimeUnit.SECONDS,new ArrayBlockingQueue<>(8));
         executor.allowCoreThreadTimeOut(true);
         final int owner=generation;
@@ -210,7 +210,7 @@ public final class HistoryDashboardActivity extends Activity {
             String html=asset("index.html").replace("/* SHARED_CARD */",asset("history-card.js")).replace("/* ANDROID_ADAPTER */",asset("adapter.js"));
             web.loadDataWithBaseURL(ORIGIN,html,"text/html","UTF-8",null);
         }catch(Exception e){
-            closePage();scopeLabel.setText("Dashboard unavailable");new android.app.AlertDialog.Builder(this).setTitle("History dashboard unavailable").setMessage("Open History settings and recovery to continue using recorded history.").setPositiveButton("Open settings",(d,w)->{setResult(RESULT_HISTORY_SETTINGS);finish();}).setNegativeButton("Back",(d,w)->finish()).show();
+            closePage();scopeLabel.setText("Dashboard unavailable");new android.app.AlertDialog.Builder(this).setTitle("History dashboard unavailable").setMessage("Open History settings to view your recorded activity.").setPositiveButton("Open settings",(d,w)->{setResult(RESULT_HISTORY_SETTINGS);finish();}).setNegativeButton("Back",(d,w)->finish()).show();
         }
     }
     private static Set<String> reportIds(JSONObject data){

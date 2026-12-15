@@ -88,7 +88,7 @@ public class SetupActivity extends Activity {
     private void refreshChecks(){
         if(permission!=null){
             boolean granted=permissionGranted();
-            permission.setText(!granted?"Media access: not granted":MediaListener.listenerReady?"Media access: connected":"Media access: granted, connecting");
+            permission.setText(!granted?"Media access: permission needed":MediaListener.listenerReady?"Media access: connected":"Media access: allowed, connecting…");
             permission.setTextColor(granted&&MediaListener.listenerReady?GREEN:AMBER);
         }
         if(playback!=null){
@@ -96,7 +96,7 @@ public class SetupActivity extends Activity {
             String app=s.optString("app",""), title=s.optString("title","");
             long age=System.currentTimeMillis()-s.optLong("captured_at_ms",0);
             boolean fresh=age>=-5000&&age<=45000&&MediaListener.listenerReady&&s.optInt("session_count",0)>0&&!app.isEmpty();
-            playback.setText(fresh?"Detected: "+app+(title.isEmpty()?"":" — "+title):"No fresh media session detected yet. You can continue and test playback later.");
+            playback.setText(fresh?"Detected: "+app+(title.isEmpty()?"":" — "+title):"Nothing playing has been detected yet. You can continue and try again later.");
             playback.setTextColor(fresh?GREEN:MUTED);
         }
     }
@@ -108,8 +108,8 @@ public class SetupActivity extends Activity {
             MonitoringService.start(this);
             if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
                 requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},42);
-            Toast.makeText(this,"Background monitoring requested.",Toast.LENGTH_SHORT).show();
-        }catch(Exception e){Toast.makeText(this,"Could not start the persistent service. Check Android permissions.",Toast.LENGTH_LONG).show();}
+            Toast.makeText(this,"Background monitoring start requested.",Toast.LENGTH_SHORT).show();
+        }catch(Exception e){Toast.makeText(this,"Couldn’t start background monitoring. Check Android permissions and try again.",Toast.LENGTH_LONG).show();}
         refreshChecks();
     }
     private void captureDraft(){
@@ -152,7 +152,7 @@ public class SetupActivity extends Activity {
                 testButton.setEnabled(true);
                 if(attempt!=generation){tested=false;saveButton.setEnabled(false);testResult.setText(R.string.setup_details_changed_test_again_before_saving);return;}
                 tested=r.ok;saveButton.setEnabled(tested);
-                testResult.setText((r.ok?"Connected to your broker. ":"Could not connect. ")+r.message);testResult.setTextColor(r.ok?GREEN:AMBER);
+                testResult.setText((r.ok?"Connection test passed. ":"Could not connect. ")+r.message);testResult.setTextColor(r.ok?GREEN:AMBER);
             });
         });
     }
@@ -193,7 +193,7 @@ public class SetupActivity extends Activity {
                 heading("Let us see what's playing","Android media access lets AvoCARDo read playback titles, artwork and timing when apps make them available. We don't read everyday notification messages or record your screen.");
                 permission=text("",16,MUTED);root.addView(permission);
                 button("Allow media access",()->{try{startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));}catch(Exception e){Toast.makeText(this,"Find Notification access in Android Settings.",Toast.LENGTH_LONG).show();}});
-                button("Refresh permission check",this::refreshChecks);
+                button("Check permission again",this::refreshChecks);
                 button("Start background monitoring",this::startMonitoring);
                 paragraph("Background monitoring uses an ongoing notification. You can turn it off any time. Android may still suspend the app.");
                 button("Continue",()->go(2));break;
@@ -211,12 +211,12 @@ public class SetupActivity extends Activity {
                 userField=field("MQTT username",user,"Your MQTT account",false);
                 passwordField=field("MQTT password",password,"Your password",true);
                 paragraph("Use TLS (ssl://) where available. tcp:// is only for trusted private networks or encrypted tunnels. The test sends no viewing data.");
-                testResult=text("Test the current details before saving.",14,MUTED);root.addView(testResult);
+                testResult=text("Test your connection before saving.",14,MUTED);root.addView(testResult);
                 testButton=button("Test connection",this::testConnection);testButton.setEnabled(!busy);
-                saveButton=button("Save and enable MQTT",this::saveConnection);saveButton.setEnabled(false);
-                button("Skip MQTT for now",()->go(4));break;
+                saveButton=button("Save and connect",this::saveConnection);saveButton.setEnabled(false);
+                button("Connect later",()->go(4));break;
             case 4:
-                heading("You're ready for the next step!",connectedByWizard?"Your broker accepted the test connection and MQTT settings have been saved. Home Assistant discovery and live playback delivery still need to be checked.":"You've reached the end of the guide. Existing saved MQTT settings are unchanged unless you explicitly saved new ones.");
+                heading("You're ready for the next step!",connectedByWizard?"Your connection settings are saved and the broker accepted the test. Next, check that Home Assistant receives live playback updates.":"You've reached the end of the guide. Existing saved MQTT settings are unchanged unless you explicitly saved new ones.");
                 paragraph("Open Home Assistant → Settings → Devices & services → MQTT, find your device, then add AvoCARDo Player. History is optional.");
                 paragraph("You can open Setup guide again or customise the app in its normal settings.");
                 button("Finish setup",this::finishSetup);break;

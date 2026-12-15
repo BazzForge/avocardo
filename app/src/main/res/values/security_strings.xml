@@ -10,7 +10,7 @@
     <string name="security_retention">Screenshots and shared diagnostics can expose viewing history and credentials. Offline recording requires approval by compatible AvoCARDo History. Pausing capture stops new records. Pausing MQTT keeps local capture available and pauses uploads.</string>
     <string name="main_support_avocardo">♥   Support AvoCARDo   ↗</string>
     <string name="main_checking">Checking…</string>
-    <string name="main_allow_screenshots_throughout_app">Allow screenshots throughout app</string>
+    <string name="main_allow_screenshots_throughout_app">Allow screenshots throughout the app</string>
     <string name="main_high_contrast">High contrast</string>
     <string name="main_record_offline_history">Record offline history</string>
     <string name="main_automatic_refresh_save_to_apply">Automatic refresh (save to apply)</string>
@@ -19,20 +19,20 @@
     <string name="main_show_password">Show password</string>
     <string name="main_device_identity_excluded_for_transfer">Device identity (excluded for transfer)</string>
     <string name="setup_test_the_current_details_before_saving">Test the current details before saving.</string>
-    <string name="setup_checking_your_broker">Checking your broker…</string>
-    <string name="setup_details_changed_test_again_before_saving">Details changed. Test again before saving.</string>
+    <string name="setup_checking_your_broker">Testing your connection…</string>
+    <string name="setup_details_changed_test_again_before_saving">Connection details changed. Test again before saving.</string>
     <string name="setup_could_not_save_settings_try_again">Could not save settings. Try again.</string>
     <string name="tvlicence_offline_document_scroll_select_buttons_back_closes">Offline document · ↑ ↓ scroll · ← → select buttons · Back closes</string>
-    <string name="source_overview">%1$d / %2$d sources enabled\n%3$s\nMatching media sessions: %4$d</string>
+    <string name="source_overview">%1$d / %2$d sources enabled\n%3$s\nActive media sessions: %4$d</string>
     <string name="no_sources_enabled">No sources enabled</string>
-    <string name="connection_overview">%1$s · %2$s\nConnections this process: %3$d\n%4$s</string>
+    <string name="connection_overview">%1$s · %2$s\nConnections this session: %3$d\n%4$s</string>
     <string name="mqtt_on">MQTT enabled</string>
     <string name="mqtt_off">MQTT disabled</string>
-    <string name="mqtt_last_publish">Last broker-accepted state: %1$d s ago</string>
-    <string name="mqtt_no_publish">No successful publish this process</string>
+    <string name="mqtt_last_publish">Last accepted playback update: %1$d seconds ago</string>
+    <string name="mqtt_no_publish">No accepted playback update in this session</string>
     <string name="monitoring_overview">%1$s · %2$s\n%3$s</string>
     <string name="monitoring_on">Monitoring enabled</string>
     <string name="monitoring_off">Monitoring disabled</string>
-    <string name="monitoring_service_on">Persistent service running</string>
-    <string name="monitoring_service_off">Persistent service not running</string>
+    <string name="monitoring_service_on">Background service running</string>
+    <string name="monitoring_service_off">Background service not running</string>
 </resources>

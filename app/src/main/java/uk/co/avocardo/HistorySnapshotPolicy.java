@@ -38,6 +38,24 @@ final class HistorySnapshotPolicy {
             else{if(n>remaining)throw new java.io.IOException("History cache too large");out.write(buffer,0,n);}
         }
     }
+    static String[] periods(){return new String[]{"month","week","today","all"};}
+    static boolean cacheable(String period){
+        return "today".equals(period)||"week".equals(period)||"month".equals(period)||"all".equals(period);
+    }
+    static boolean previousPeriod(String period,java.time.LocalDate end,java.time.LocalDate today){
+        if("today".equals(period))return !end.equals(today);
+        if("week".equals(period))return !end.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+            .equals(today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)));
+        if("month".equals(period))return !java.time.YearMonth.from(end).equals(java.time.YearMonth.from(today));
+        return false;
+    }
+    static boolean validRange(String period,java.time.LocalDate first,java.time.LocalDate end,java.time.LocalDate today){
+        if(!cacheable(period)||first.isAfter(end)||end.isAfter(today))return false;
+        if("today".equals(period))return first.equals(end);
+        if("week".equals(period))return !previousPeriod(period,first,end);
+        if("month".equals(period))return !previousPeriod(period,first,end);
+        return true;
+    }
     static boolean downloadDue(boolean fresh,long now,long lastAttempt,long lastAck,long downloadedAck){
         if(lastAttempt<0||now<lastAttempt)return true;
         long age=now-lastAttempt;

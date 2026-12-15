@@ -172,10 +172,23 @@ final class HistoryPage {
         });
         controls=panel(parent);controls.setVisibility(View.GONE);
         filterToggle.setOnClickListener(v->{boolean open=controls.getVisibility()!=View.VISIBLE;controls.setVisibility(open?View.VISIBLE:View.GONE);filterToggle.setText(open?"Filters ▴":"Filters ▾");});
-        Switch auto=new Switch(activity);auto.setText("Automatically download household history");auto.setChecked(SecureSettings.open(activity).getBoolean(HistoryCache.AUTO,true));controls.addView(auto);
+        Switch auto=new Switch(activity);auto.setText("Keep household history available offline");auto.setChecked(SecureSettings.open(activity).getBoolean(HistoryCache.AUTO,true));controls.addView(auto);
         auto.setOnCheckedChangeListener((v,on)->{if(!SecureSettings.open(activity).edit().putBoolean(HistoryCache.AUTO,on).commit())auto.setChecked(!on);});
-        button(controls,"Clear downloaded history",()->new AlertDialog.Builder(activity).setTitle("Clear downloaded household history?")
-            .setMessage("The encrypted copy on this device is removed. Home Assistant and the offline upload queue are unchanged. Automatic download may recreate it.")
+        TextView syncStatus=text(controls,"Daily, weekly, monthly and all-time summaries can be viewed offline after downloading.",false);
+        button(controls,"Sync history now",()->{
+            syncStatus.setText("Downloading your history…");
+            artworkWorker.execute(()->{
+                String message;
+                try{
+                    int count=HistoryCache.syncAll(activity,false);
+                    message=count<0?"History is already syncing.":count==4?"All four history summaries are up to date.":count+" of 4 summaries updated. Previous downloads are kept if a connection fails.";
+                }catch(Exception failure){message="Couldn’t sync history. Check your Home Assistant connection and try again.";}
+                final String result=message;
+                activity.runOnUiThread(()->{if(!activity.isDestroyed())syncStatus.setText(result);});
+            });
+        });
+        button(controls,"Clear downloaded history",()->new AlertDialog.Builder(activity).setTitle("Remove downloaded history from this device?")
+            .setMessage("This removes the downloaded copy from this device. Your Home Assistant history and playback waiting to upload are safe. Automatic downloads may restore the copy.")
             .setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,w)->{HistoryCache.clear(activity);clearReport("Downloaded history cleared.");}).show());
         Switch record=new Switch(activity);
         record.setText(R.string.history_record_on_device);
@@ -359,7 +372,7 @@ final class HistoryPage {
         String first=from.getText().toString().trim(),last=to.getText().toString().trim();
         Map<String,String> chosen=new LinkedHashMap<>(filters);
         results.removeAllViews();
-        setStatus(shared?"Reading household History over MQTT…":"Reading encrypted local history…");
+        setStatus(shared?"Getting history from Home Assistant…":"Opening history on this device…");
         pending=worker.submit(()->{
             JSONObject data=null;
             String error=null;
@@ -375,8 +388,8 @@ final class HistoryPage {
                 }
             }catch(Exception failure){
                 if(failure instanceof InterruptedException||Thread.currentThread().isInterrupted()){Thread.currentThread().interrupt();return;}
-                error=shared?"Household unavailable. Check MQTT and the Home Assistant History integration. Local history remains available offline."
-                    :"Local history unavailable. Check the date range and secure storage.";
+                error=shared?"No downloaded history for this selection. Connect to Home Assistant to load it, or choose an available downloaded period. This device’s own history also works offline."
+                    :"Couldn’t open history on this device. Check the dates and try again.";
             }
             JSONObject report=data;
             String message=error;
@@ -396,11 +409,12 @@ final class HistoryPage {
         java.util.List<String> notices=new ArrayList<>();
         double pending=report.optDouble("pending_seconds",0);
         if(shared){
-            if(report.has("cached_ms"))notices.add("Offline copy");
-            if(pending>0)notices.add(duration(pending)+" unsynced");
-            if(report.optBoolean("pending_unavailable"))notices.add("Pending history not combined");
-            if(report.optBoolean("snapshot_may_be_stale"))notices.add("Awaiting refreshed HA totals");
-            if(report.optBoolean("cache_unavailable"))notices.add("Offline cache unavailable");
+            if(report.has("cached_ms"))notices.add("Downloaded history");
+            if(report.optBoolean("cached_previous_period"))notices.add("Previous period shown — check the dates");
+            if(pending>0)notices.add(duration(pending)+" waiting to sync");
+            if(report.optBoolean("pending_unavailable"))notices.add("Some playback waiting to upload isn’t included");
+            if(report.optBoolean("snapshot_may_be_stale"))notices.add("Waiting for updated Home Assistant totals");
+            if(report.optBoolean("cache_unavailable"))notices.add("Couldn’t save a copy for offline viewing");
         }
         setStatus(android.text.TextUtils.join(" · ",notices));
         LinearLayout hero=panel(results);
@@ -524,7 +538,7 @@ final class HistoryPage {
         LinearLayout card=panel(results);text(card,heading,true);
         boolean genres=key.contains("genre");
         ArrayList<String> names=labels(values,chronological,genres);
-        if(names.isEmpty()){text(card,genres?"No classified genres yet":"No activity in this range",false);return;}
+        if(names.isEmpty()){text(card,genres?"No genres recorded yet":"No activity in this range",false);return;}
         if(chronological){addDailyChart(card,values,names);return;}
         double max=1,sum=0;for(String name:names){max=Math.max(max,values.optDouble(name,0));sum+=values.optDouble(name,0);}
         if(!genres&&sum>0)addDonut(card,values,names,sum);
@@ -532,7 +546,7 @@ final class HistoryPage {
             String name=names.get(n);double value=values.optDouble(name,0);text(card,label(key,name)+"  ·  "+duration(value),false);
             ProgressBar bar=new ProgressBar(activity,null,android.R.attr.progressBarStyleHorizontal);bar.setProgressTintList(ColorStateList.valueOf(COLORS[n%COLORS.length]));bar.setMax(1000);bar.setProgress((int)Math.round(1000*value/max));bar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);card.addView(bar,new LinearLayout.LayoutParams(-1,dp(8)));
         }
-        if(genres)text(card,"Classified genres only · labels may overlap",false).setTextColor(Appearance.muted(activity));
+        if(genres)text(card,"Only known genres are shown. A title can have more than one genre.",false).setTextColor(Appearance.muted(activity));
     }
     private void addDonut(LinearLayout card,JSONObject values,ArrayList<String> labels,double sum){
         View chart=new View(activity){
@@ -592,7 +606,7 @@ final class HistoryPage {
     private void addViewingHabits(JSONObject report){
         LinearLayout card=panel(results);text(card,"Viewing habits",true);
         double[] minutes=viewingMinutes(report);
-        if(minutes==null){text(card,"Hourly viewing data unavailable. Update the History integration for household statistics.",false);return;}
+        if(minutes==null){text(card,"Hourly viewing history isn’t available yet. Update the Home Assistant History integration.",false);return;}
         JSONObject data=report.optJSONObject("video_hours");
         double unknown=data.optDouble("unknown_seconds");
         int days=data.optInt("days");

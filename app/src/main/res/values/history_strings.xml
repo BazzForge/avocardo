@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="history_record_on_device">Keep encrypted history on this device</string>
-    <string name="history_record_preference_error">Could not save recording preference</string>
+    <string name="history_record_on_device">Keep a private, encrypted history on this device</string>
+    <string name="history_record_preference_error">Couldn’t save your recording setting. Try again.</string>
     <string name="history_filter_all">All</string>
     <string name="history_filter_value">%1$s: %2$s</string>
 </resources>

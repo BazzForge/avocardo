@@ -14,7 +14,7 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private int revealedSecretFields;
-    private void credentialSaveFailed(){new android.app.AlertDialog.Builder(this).setTitle("Secure settings not saved").setMessage("No successful save was recorded. Reopen AvoCARDo to retry secure storage. Do not enable MQTT until the settings are available.").setPositiveButton("OK",null).show();}
+    private void credentialSaveFailed(){new android.app.AlertDialog.Builder(this).setTitle("Couldn’t save your settings").setMessage("Your settings haven’t been saved. Reopen AvoCARDo and try again. Keep MQTT switched off until saving works.").setPositiveButton("OK",null).show();}
     /** Keep private settings out of view-state, autofill and optional IME learning. */
     private static void protectPrivateField(EditText field){
         field.setSaveEnabled(false);
@@ -24,7 +24,7 @@ public class MainActivity extends Activity {
     private boolean tvLayout;
     private ScrollView pageScroll;
     private LinearLayout pageRoot;
-    private TextView pageHeading,sourceHealth,connectionHealth,offlineHealth;
+    private TextView pageHeading,sourceHealth,connectionHealth,connectionTechnical,offlineHealth;
     private Button menuButton,welcomeRefresh;
     private FrameLayout navigationBody;
     private LinearLayout drawerOverlay,drawerPanel,drawerRows;
@@ -208,8 +208,11 @@ public class MainActivity extends Activity {
         JSONObject d=MqttBridge.diagnostics();
         long published=d.optLong("last_successful_state_publish_ms",0);
         boolean mqttOn=prefs.getBoolean("mqtt_enabled",false);
-        connectionHealth.setText(getString(R.string.connection_overview,
-            getString(mqttOn?R.string.mqtt_on:R.string.mqtt_off),MediaListener.mqttStatus,d.optInt("connections_this_process",0),
+        String status=MediaListener.mqttStatus;
+        connectionHealth.setText(FriendlyStatus.connection(mqttOn,status,published,System.currentTimeMillis()));
+        connectionHealth.setTextColor(FriendlyStatus.connected(mqttOn,status)?GREEN:WHITE);
+        connectionTechnical.setText(getString(R.string.connection_overview,
+            getString(mqttOn?R.string.mqtt_on:R.string.mqtt_off),status,d.optInt("connections_this_process",0),
             published>0?getString(R.string.mqtt_last_publish,Math.max(0,(System.currentTimeMillis()-published)/1000)):getString(R.string.mqtt_no_publish)));
         offlineHealth.setText(OfflineSync.dashboard());
     }
@@ -392,10 +395,10 @@ public class MainActivity extends Activity {
             boolean access=enabledComponent("enabled_notification_listeners",MediaListener.class);
             boolean reader=enabledComponent("enabled_accessibility_services",TivimateReader.class);
             boolean tiviOpt=prefs.getBoolean("tivimate_reader_enabled",false);
-            String capture=!access?"Permission missing":MediaListener.listenerReady?"Connected":"Granted; listener not connected";
-            String tivi=!tiviOpt?"Not enabled":!reader?"Permission missing":TivimateReader.readerConnected()?"Connected":"Granted; reader not connected";
+            String capture=!access?"Permission needed":MediaListener.listenerReady?"Connected":"Allowed, waiting to connect";
+            String tivi=!tiviOpt?"Not enabled":!reader?"Permission needed":TivimateReader.readerConnected()?"Connected":"Allowed, waiting to connect";
             boolean notifications=Build.VERSION.SDK_INT<33||checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)==android.content.pm.PackageManager.PERMISSION_GRANTED;
-            permissionHealth.setText("Media access: "+capture+"\nTiviMate reader: "+tivi+"\nApp notifications: "+(notifications?"Allowed":"Not allowed")+"\nBackground monitoring: "+(prefs.getBoolean("monitor",true)?"Enabled":"Disabled")+"\nPersistent service: "+(MonitoringService.running()?"Running":MonitoringService.authorized(this)?"Authorised, not running":"Not started")+"\nBattery optimisation: "+(MonitoringService.batteryExempt(this)?"Exempt":"Managed by Android")+"\nBackground restricted: "+(MonitoringService.backgroundRestricted(this)?"Yes":"No"));
+            permissionHealth.setText("Media access: "+capture+"\nTiviMate reader: "+tivi+"\nApp notifications: "+(notifications?"Allowed":"Not allowed")+"\nBackground monitoring: "+(prefs.getBoolean("monitor",true)?"Enabled":"Disabled")+"\nPersistent service: "+(MonitoringService.running()?"Running":MonitoringService.authorized(this)?"Allowed, not running":"Not started")+"\nBattery optimisation: "+(MonitoringService.batteryExempt(this)?"Exempt":"Managed by Android")+"\nBackground restricted: "+(MonitoringService.backgroundRestricted(this)?"Yes":"No"));
             permissionHealth.setTextColor(access&&MediaListener.listenerReady&&(!tiviOpt||reader&&TivimateReader.readerConnected())?GREEN:Appearance.warning(this));
         }
 
@@ -418,7 +421,7 @@ public class MainActivity extends Activity {
         android.graphics.drawable.StateListDrawable refreshBg=new android.graphics.drawable.StateListDrawable();
         refreshBg.addState(new int[]{android.R.attr.state_focused},menuShape(Appearance.surface(this),GREEN));refreshBg.addState(new int[]{android.R.attr.state_pressed},menuShape(Appearance.surface(this),GREEN));refreshBg.addState(new int[]{},menuShape(Appearance.background(this),0));welcomeRefresh.setBackgroundTintList(null);welcomeRefresh.setBackground(refreshBg);
         header.addView(welcomeRefresh,new LinearLayout.LayoutParams(dp(44),dp(44)));
-        welcomeRefresh.setOnClickListener(v->{refresh();if(!updateDisabledInProcess)checkGitHubUpdate(true);Toast.makeText(this,"Welcome refreshed",Toast.LENGTH_SHORT).show();});
+        welcomeRefresh.setOnClickListener(v->{refresh();if(!updateDisabledInProcess)checkGitHubUpdate(true);Toast.makeText(this,"Home screen refreshed",Toast.LENGTH_SHORT).show();});
         ImageView brandLogo=new ImageView(this);brandLogo.setImageResource(R.drawable.bridge_icon);brandLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         brandLogo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);brandLogo.setFocusable(false);
         android.graphics.drawable.GradientDrawable logoFrame=menuShape(0xff08271c,0);brandLogo.setBackground(logoFrame);brandLogo.setClipToOutline(true);
@@ -441,6 +444,9 @@ public class MainActivity extends Activity {
         updateAction=updateButton("Download & install",true,this::downloadAndInstallUpdate);updateBanner.addView(updateAction);
         updateBanner.setVisibility(View.GONE);
         LinearLayout connectionCard=overviewCard(root,"Connection");connectionHealth=label("",14,WHITE);connectionCard.addView(connectionHealth);
+        Button technical=new Button(this);technical.setAllCaps(false);technical.setText("Technical details ▾");connectionCard.addView(technical);
+        connectionTechnical=label("",13,MUTED);connectionTechnical.setTextIsSelectable(true);connectionTechnical.setVisibility(View.GONE);connectionCard.addView(connectionTechnical);
+        technical.setOnClickListener(v->{boolean open=connectionTechnical.getVisibility()!=View.VISIBLE;connectionTechnical.setVisibility(open?View.VISIBLE:View.GONE);technical.setText(open?"Technical details ▴":"Technical details ▾");});
         LinearLayout sourcesCard=overviewCard(root,"Media sources");sourceHealth=label("",14,WHITE);sourcesCard.addView(sourceHealth);
         LinearLayout offlineCard=overviewCard(root,"Offline recording");offlineHealth=label("",14,WHITE);offlineCard.addView(offlineHealth);
         button(root,"Setup guide",()->startActivityForResult(new Intent(this,SetupActivity.class),SETUP_GUIDE));
@@ -506,13 +512,13 @@ public class MainActivity extends Activity {
             ||hasPriorReviewGrant("enabled_accessibility_services",TivimateReader.class)){
             monitorPanel.addView(label(getString(R.string.regrant_media_access),13,MUTED));
         }
-        button(monitorPanel,"Refresh permission checks",this::refreshHealth);
-        button(monitorPanel,"Grant media / notification access",()->{try{startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));}catch(Exception e){Toast.makeText(this,"Open system settings and search Notification access",Toast.LENGTH_LONG).show();}});
+        button(monitorPanel,"Check permissions again",this::refreshHealth);
+        button(monitorPanel,"Allow media access",()->{try{startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));}catch(Exception e){Toast.makeText(this,"Open system settings and search Notification access",Toast.LENGTH_LONG).show();}});
         toggle(monitorPanel,"Background monitoring", "monitor",true);
-        button(monitorPanel,"Start persistent background monitoring",()->{if(monitorSwitch!=null)monitorSwitch.setChecked(true);prefs.edit().putBoolean("monitor",true).apply();try{android.service.notification.NotificationListenerService.requestRebind(new ComponentName(this,MediaListener.class));MonitoringService.start(this);if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},42);Toast.makeText(this,"Background monitoring requested",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Unable to start: "+e.getClass().getSimpleName(),Toast.LENGTH_LONG).show();}});
-        button(monitorPanel,"Stop persistent monitoring service",()->MonitoringService.stop(this));
-        monitorPanel.addView(label("Start once on this device to authorise a visible persistent service and Android-managed recovery. Stop it at any time. Android may still suspend network access in deep sleep.",13,MUTED));
-        button(monitorPanel,"Open Android app / battery settings",()->{try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName())));}catch(Exception e){Toast.makeText(this,"Open Android Settings > Apps > AvoCARDo > Battery",Toast.LENGTH_LONG).show();}});
+        button(monitorPanel,"Start background monitoring",()->{if(monitorSwitch!=null)monitorSwitch.setChecked(true);prefs.edit().putBoolean("monitor",true).apply();try{android.service.notification.NotificationListenerService.requestRebind(new ComponentName(this,MediaListener.class));MonitoringService.start(this);if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},42);Toast.makeText(this,"Background monitoring requested",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Unable to start: "+e.getClass().getSimpleName(),Toast.LENGTH_LONG).show();}});
+        button(monitorPanel,"Stop background monitoring",()->MonitoringService.stop(this));
+        monitorPanel.addView(label("Start monitoring once to let AvoCARDo run in the background. You can stop it at any time. Android may pause network access when the device sleeps deeply.",13,MUTED));
+        button(monitorPanel,"Open Android app and battery settings",()->{try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName())));}catch(Exception e){Toast.makeText(this,"Open Android Settings > Apps > AvoCARDo > Battery",Toast.LENGTH_LONG).show();}});
         finishPage("Monitoring");
         LinearLayout offline=overviewCard(root,"Offline recording");
         offline.addView(label("Record confirmed playback intervals while away from home. Requires explicit approval in compatible AvoCARDo History. When enrolled, History uses journal accounting even online, to avoid duplicates. Titles and timing are stored locally with encryption. MQTT off pauses uploads; pausing the journal stops new offline history. Existing queued records are retained.",14,MUTED));
@@ -524,26 +530,26 @@ public class MainActivity extends Activity {
             if(!on){
                 if(!prefs.edit().putBoolean("offline_journal_enabled",false).commit()){
                     journalToggle.setChecked(prefs.getBoolean("offline_journal_enabled",false));
-                    Toast.makeText(this,"Could not save journal preference",Toast.LENGTH_LONG).show();
+                    Toast.makeText(this,"Couldn’t save your offline recording setting. Try again.",Toast.LENGTH_LONG).show();
                 }
                 return;
             }
-            new android.app.AlertDialog.Builder(this).setTitle("Enable offline playback journal?")
+            new android.app.AlertDialog.Builder(this).setTitle("Record playback while offline?")
                 .setMessage("Approve this device in the matching History integration first. Enrollment changes accounting ownership. Until approved, live statistics continue normally. After enrollment, pausing the journal stops new history rather than reverting to live accounting. Pending records stay on this device.")
                 .setNegativeButton("Cancel",(d,w)->journalToggle.setChecked(false))
                 .setOnCancelListener(d->journalToggle.setChecked(false))
                 .setPositiveButton("Enable",(d,w)->{
-                    if(!prefs.edit().putBoolean("offline_journal_requested",true).putBoolean("offline_journal_enabled",true).commit()){journalToggle.setChecked(false);Toast.makeText(this,"Could not save journal preference",Toast.LENGTH_LONG).show();}
+                    if(!prefs.edit().putBoolean("offline_journal_requested",true).putBoolean("offline_journal_enabled",true).commit()){journalToggle.setChecked(false);Toast.makeText(this,"Couldn’t save your offline recording setting. Try again.",Toast.LENGTH_LONG).show();}
                 }).show();
         });
         offline.addView(label("Automatic upload uses the existing MQTT connection and recovery cycle. Local limit: 30 days, 100,000 records or 64 MiB encrypted payload. A blocked or expired head is preserved for explicit recovery. Do not uninstall while records are pending.",13,MUTED));
         finishPage("Offline recording");
         root.addView(label("MONITORED APPLICATIONS",15,GREEN));
-        button(root,"I want everything",()->{
+        button(root,"Enable all supported apps",()->{
             String[] optional={"metadata_enabled","tvmaze_enabled","plex_enabled","monitor_spotify","spotify_history_enabled","monitor_antennapod","monitor_audiobook","tivimate_public_catalogue_enabled","tivimate_reader_enabled"};
             StringBuilder notice=new StringBuilder("Enable all available monitoring and optional provider features on this device? Missing credentials and Android permissions still require setup. YouTube external enrichment remains unavailable. Spotify listening history is included. Podcast and audiobook listening history must be enabled separately. MQTT connection and offline recording are not changed.\n\n");
             for(String key:optional)notice.append(ProviderConsent.disclosure(key)).append("\n\n");
-            android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("I want everything")
+            android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Enable all supported apps")
                 .setMessage(notice.toString()).setNegativeButton("Cancel",null)
                 .setPositiveButton("Acknowledge and enable all",(d,w)->{
                     android.content.SharedPreferences.Editor edit=prefs.edit();
@@ -555,7 +561,7 @@ public class MainActivity extends Activity {
             TextView disclosure=dialog.findViewById(android.R.id.message);
             if(disclosure!=null){android.text.util.Linkify.addLinks(disclosure,android.text.util.Linkify.WEB_URLS);disclosure.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());}
         });
-        root.addView(label("Use each switch to control capture. Expand an app to edit its settings. Existing settings are retained when disabled.",13,MUTED));
+        root.addView(label("Choose which apps to monitor. Open an app to change its settings. Turning it off keeps your saved settings.",13,MUTED));
         LinearLayout plexPanel=appPanel(root,"Plex","monitor_plex",true,Color.rgb(229,160,13));
         LinearLayout plexMetadata=settingsSection(plexPanel,"TMDB and TVmaze");
         plexMetadata.addView(label("External lookup sends the current Plex title, series and season to your selected provider. No playback history or Plex credentials are sent to public databases.",14,MUTED));
@@ -566,7 +572,7 @@ public class MainActivity extends Activity {
         connectionButton(plexMetadata,"Test TMDB connection",()->{String token=tmdb.getText().toString().trim();return ()->ProviderConsent.enabled(prefs,"metadata_enabled",false)?ConnectionChecks.tmdb(token):new ConnectionChecks.Result(false,"Enable TMDB first.");});
         connectionButton(plexMetadata,"Test TVmaze connection",()->()->ProviderConsent.enabled(prefs,"tvmaze_enabled",true)?ConnectionChecks.tvmaze():new ConnectionChecks.Result(false,"Enable TVmaze first."));
         plexMetadata.addView(label("Metadata: TMDB (not endorsed or certified by TMDB) / TVmaze (CC BY-SA). Links and source shown with results.",13,MUTED));
-        LinearLayout plexReader=settingsSection(plexPanel,"Local Plex playback fallback");
+        LinearLayout plexReader=settingsSection(plexPanel,"Detect playback when Plex media access is unavailable");
         plexReader.addView(label("Experimental: reads visible Plex episode controls when Android does not expose a media session. Requires separate Android accessibility permission. No server credentials, screenshots or screen recording. Playback is not inferred when controls are hidden.",13,MUTED));
         if(getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)){
             plexReader.addView(label("If an episode is missing after a series theme, set Theme Music to Off in Plex settings. In Android TV settings, force stop Plex without clearing data. Reopen Plex and try the episode again.",14,MUTED));
@@ -578,7 +584,7 @@ public class MainActivity extends Activity {
         plexServer.addView(label("Optional Plex server enrichment: HTTPS only; requires a matching local media ID. Your token is stored in private app settings and only sent to the configured server.",14,MUTED));
         toggle(plexServer,"Enable Plex server metadata","plex_enabled",false);
         EditText plexUrl=field(plexServer,"Plex HTTPS server URL","plex_url","https://your-server:32400",false), plexToken=field(plexServer,"Plex access token","plex_token","Private token",true);
-        button(plexServer,"Save Plex settings",()->{String url=plexUrl.getText().toString().trim();if(!url.isEmpty()&&!MetadataEnricher.validPlexUrl(url)){plexUrl.setError("HTTPS server origin only");return;}if(!prefs.edit().putString("plex_url",url).putString("plex_token",plexToken.getText().toString().trim()).commit()){credentialSaveFailed();return;}Toast.makeText(this,"Saved",Toast.LENGTH_SHORT).show();});
+        button(plexServer,"Save Plex settings",()->{String url=plexUrl.getText().toString().trim();if(!url.isEmpty()&&!MetadataEnricher.validPlexUrl(url)){plexUrl.setError("Enter the HTTPS server address only, without a path.");return;}if(!prefs.edit().putString("plex_url",url).putString("plex_token",plexToken.getText().toString().trim()).commit()){credentialSaveFailed();return;}Toast.makeText(this,"Saved",Toast.LENGTH_SHORT).show();});
         connectionButton(plexServer,"Test Plex connection",()->{String origin=plexUrl.getText().toString().trim(),token=plexToken.getText().toString().trim();return ()->ProviderConsent.enabled(prefs,"plex_enabled",false)?ConnectionChecks.plex(origin,token):new ConnectionChecks.Result(false,"Enable Plex enrichment first.");});
         LinearLayout smartPanel=appPanel(root,"SmartTube","monitor_smarttube",true,Color.rgb(255,83,83));
         LinearLayout smartHelp=settingsSection(smartPanel,"Setup and troubleshooting");
@@ -597,15 +603,15 @@ public class MainActivity extends Activity {
             toggle(tiviVod,"Estimate VOD progress with controls hidden","tivimate_vod_hidden_estimate",true);
             int[] estimateMinutes={5,15,30,60,0};
             String[] estimateNames={"5 minutes","15 minutes","30 minutes","60 minutes","Until estimated end"};
-            TextView estimateLimit=label("VOD estimate limit: "+(TivimateReader.vodEstimateMinutes(prefs)==0?"Until estimated end":TivimateReader.vodEstimateMinutes(prefs)+" minutes"),14,WHITE);
+            TextView estimateLimit=label("Maximum estimated playback: "+(TivimateReader.vodEstimateMinutes(prefs)==0?"Until estimated end":TivimateReader.vodEstimateMinutes(prefs)+" minutes"),14,WHITE);
             tiviVod.addView(estimateLimit);
-            button(tiviVod,"Change VOD estimate limit",()->{
+            button(tiviVod,"Change playback estimate limit",()->{
                 int current=TivimateReader.vodEstimateMinutes(prefs),selected=2;
                 for(int i=0;i<estimateMinutes.length;i++)if(estimateMinutes[i]==current)selected=i;
-                new android.app.AlertDialog.Builder(this).setTitle("Maximum hidden VOD estimate")
+                new android.app.AlertDialog.Builder(this).setTitle("How long should we estimate playback?")
                     .setSingleChoiceItems(estimateNames,selected,(d,which)->{
                         prefs.edit().putInt("tivimate_vod_estimate_minutes",estimateMinutes[which]).apply();
-                        estimateLimit.setText("VOD estimate limit: "+estimateNames[which]);d.dismiss();
+                        estimateLimit.setText("Maximum estimated playback: "+estimateNames[which]);d.dismiss();
                     }).setNegativeButton("Cancel",null).show();
             });
             toggle(tiviVod,"Match VOD films and episodes","tivimate_vod_metadata_enabled",true);
@@ -614,23 +620,23 @@ public class MainActivity extends Activity {
         LinearLayout tiviLive=settingsSection(tivi,"Live TV progress");
             toggle(tiviLive,"Continue estimated progress when information bar is hidden","tivimate_hidden_bar_estimate",false);
             tiviLive.addView(label("Optional: check the active TiviMate window every 5 seconds. Inspect only TiviMate labels; no interaction, screenshots or other app content. Keep the last observed programme for up to 30 minutes or its estimated end, whichever comes first. A hidden bar does not prove playback or channel identity; switching channels without a visible bar may leave the estimate stale. Clear when leaving TiviMate. Reopen the information bar to confirm the next programme.",13,MUTED));
-        LinearLayout tiviGuide=settingsSection(tivi,"Local TV guides");
+        LinearLayout tiviGuide=settingsSection(tivi,"TV programme guides");
             tiviGuide.addView(label("Select an authorised XMLTV .xml or .xml.gz schedule, not a playlist, or configure one optional automatic EPG feed below. Exact channel name and observed title/timings must match. Up to four guides are stored privately on this device; each expires after 48 hours and is not in settings backups. Country tags are optional; worldwide guides may be untagged. Matching descriptions may be sent to your configured Home Assistant broker.",13,MUTED));
             toggle(tiviGuide,"Use imported local XMLTV guide","tivimate_guide_enabled",false);
             toggle(tiviGuide,"Display programme times in UK time (Europe/London)","tivimate_display_uk_time",false);
             tiviGuide.addView(label("When off, verified programme times use the device time zone. Original TiviMate times are retained; conversion is only shown when the guide or overlay clock is validated. UK daylight saving is automatic.",13,MUTED));
-            EditText slot=field(tiviGuide,"Guide slot (1–4)","tivimate_import_slot_text","1",false);
+            EditText slot=field(tiviGuide,"Guide storage slot (1–4)","tivimate_import_slot_text","1",false);
             if(slot.getText().length()==0)slot.setText("1");
             EditText region=field(tiviGuide,"Guide country (optional)","tivimate_import_region","GB, US, AZ, DE, AU; blank = international",false);
-            button(tiviGuide,"Import or replace selected guide",()->{
+            button(tiviGuide,"Import TV guide",()->{
                 String rawSlot=slot.getText().toString().trim(),rawRegion=region.getText().toString().trim(),tag=TivimateGuide.country(rawRegion);
                 if(!rawSlot.matches("[1-4]")){slot.setError("Choose slot 1–4");return;}
-                if(!rawRegion.isEmpty()&&tag.isEmpty()){region.setError("Use a two-letter ISO country code or leave blank");return;}
+                if(!rawRegion.isEmpty()&&tag.isEmpty()){region.setError("Enter a two-letter country code, such as GB, or leave blank.");return;}
                 prefs.edit().putString("tivimate_import_slot_text",rawSlot).putString("tivimate_import_region",tag).apply();
-                try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),IMPORT_GUIDE);}catch(Exception e){Toast.makeText(this,"No file picker available",Toast.LENGTH_LONG).show();}
+                try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),IMPORT_GUIDE);}catch(Exception e){Toast.makeText(this,"Your device couldn’t open the file picker. Try again.",Toast.LENGTH_LONG).show();}
             });
             button(tiviGuide,"Show imported guides",()->TivimateGuide.list(this,msg->runOnUiThread(()->{if(!isDestroyed())new android.app.AlertDialog.Builder(this).setTitle("Imported TV guides").setMessage(msg).setPositiveButton("OK",null).show();})));
-            button(tiviGuide,"Remove selected guide",()->{
+            button(tiviGuide,"Remove TV guide",()->{
                 String v=slot.getText().toString().trim();
                 if(!v.matches("[1-4]")){slot.setError("Choose slot 1–4");return;}
                 int selected=Integer.parseInt(v);
@@ -654,7 +660,7 @@ public class MainActivity extends Activity {
                     String error=TivimateRefresh.save(this,url,Integer.parseInt(h),Integer.parseInt(sl),tag,autoRefresh.isChecked(),allowHttp.isChecked());
                     if(!error.isEmpty()){sourceUrl.setError(error);return;}
                     sourceUrl.getText().clear();sourceUrl.setHint("Saved URL (leave blank to keep)");
-                    Toast.makeText(this,"EPG source and interval saved",Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this,"TV guide settings saved",Toast.LENGTH_SHORT).show();
                 };
                 if(allowHttp.isChecked())new android.app.AlertDialog.Builder(this).setTitle("Allow unencrypted EPG requests?").setMessage("HTTP can expose your IPTV credentials to anyone able to observe the network. HTTPS is safer. This exception is restricted to the approved private provider hostname. No automatic HTTPS-to-HTTP fallback.").setNegativeButton("Cancel",null).setPositiveButton("Allow and save",(d,x)->save.run()).show();else save.run();
             });
@@ -749,7 +755,7 @@ public class MainActivity extends Activity {
         button(sharedVideo,"YouTube API developer policies",()->openProvider("https://developers.google.com/youtube/terms/developer-policies"));
         LinearLayout discovered=settingsSection(root,"Discover other media apps");
         discovered.addView(label("Play something in another app, then return here to see compatible Android media sessions. Discovery is local only and does not enable monitoring or History.",13,MUTED));
-        button(discovered,"Manage discovered apps",()->{
+        button(discovered,"Choose other media apps",()->{
             java.util.Set<String> packages=new java.util.TreeSet<>(MediaListener.discoveredGenericPackages());
             for(String key:prefs.getAll().keySet()){
                 if(key.startsWith("generic_media_")&&key.endsWith("_monitor")){
@@ -758,7 +764,7 @@ public class MainActivity extends Activity {
                 }
             }
             if(packages.isEmpty()){
-                new android.app.AlertDialog.Builder(this).setTitle("Discovered media apps").setMessage("No compatible additional media sessions currently detected. Start playback in another app and try again.").setPositiveButton("Close",null).show();
+                new android.app.AlertDialog.Builder(this).setTitle("Discovered media apps").setMessage("No other compatible media apps found yet. Play something in another app, then try again.").setPositiveButton("Close",null).show();
                 MediaListener.refreshCapture();return;
             }
             String[] names=packages.toArray(new String[0]);
@@ -770,7 +776,7 @@ public class MainActivity extends Activity {
                 boolean history=GenericMediaPolicy.historyEnabled(prefs,name);
                 String[] choices={monitor?"Disable monitoring":"Enable monitoring",history?"Disable History":"Enable History","Media category"};
                 new android.app.AlertDialog.Builder(this).setTitle(GenericMediaPolicy.displayName(this,name)).setItems(choices,(d,which)->{
-                    if(which!=0&&!monitor){Toast.makeText(this,"Enable monitoring first",Toast.LENGTH_SHORT).show();return;}
+                    if(which!=0&&!monitor){Toast.makeText(this,"Turn on monitoring for this app first.",Toast.LENGTH_SHORT).show();return;}
                     if(which==2){
                         String[] labels={"Automatic","Films","TV episodes","Videos","Live TV","Music","Podcasts","Audiobooks","Other"};
                         int selected=java.util.Arrays.asList(GenericMediaPolicy.CATEGORIES).indexOf(GenericMediaPolicy.category(prefs,name));
@@ -797,35 +803,35 @@ public class MainActivity extends Activity {
         LinearLayout mqttPanel=visibleSection(root,null);
         toggle(mqttPanel,"Enable MQTT","mqtt_enabled",false);
         LinearLayout mqttConnection=mqttPanel;
-        mqttConnection.addView(label("Use TLS when possible. TCP is for trusted private networks or encrypted tunnels only. Save connection settings before enabling the MQTT switch.",13,MUTED));
-        EditText name=field(mqttConnection,"Device name","device_name","Living Room TV / Android phone",false), broker=field(mqttConnection,"Broker URI","broker","ssl://broker.example:8883",false), user=field(mqttConnection,"MQTT username","username","Dedicated MQTT account",false), pass=field(mqttConnection,"MQTT password","password","Password",true);
-        button(mqttConnection,"Save MQTT settings",()->{String address=broker.getText().toString().trim();if(!address.isEmpty()&&!ConnectionChecks.validBroker(address)){broker.setError("Enter a valid ssl:// or tcp:// broker URI with port");return;}if(!prefs.edit().putString("device_name",name.getText().toString()).putString("broker",address).putString("username",user.getText().toString()).putString("password",pass.getText().toString()).commit()){credentialSaveFailed();return;}Toast.makeText(this,"Settings saved",Toast.LENGTH_SHORT).show();});
+        mqttConnection.addView(label("Use an encrypted MQTT connection (ssl://) where possible. Plain tcp:// is only for trusted private networks or encrypted tunnels. Save your settings before turning MQTT on.",13,MUTED));
+        EditText name=field(mqttConnection,"Device name","device_name","Living Room TV / Android phone",false), broker=field(mqttConnection,"MQTT broker address","broker","ssl://broker.example:8883",false), user=field(mqttConnection,"MQTT username","username","Dedicated MQTT account",false), pass=field(mqttConnection,"MQTT password","password","Password",true);
+        button(mqttConnection,"Save MQTT settings",()->{String address=broker.getText().toString().trim();if(!address.isEmpty()&&!ConnectionChecks.validBroker(address)){broker.setError("Enter the MQTT address and port, starting with ssl:// or tcp://.");return;}if(!prefs.edit().putString("device_name",name.getText().toString()).putString("broker",address).putString("username",user.getText().toString()).putString("password",pass.getText().toString()).commit()){credentialSaveFailed();return;}Toast.makeText(this,"Settings saved",Toast.LENGTH_SHORT).show();});
         connectionButton(mqttConnection,"Test MQTT connection",()->{String uri=broker.getText().toString().trim(),u=user.getText().toString(),p=pass.getText().toString();return ()->ConnectionChecks.mqtt(uri,u,p);});
-        mqttConnection.addView(label("Tests use the values currently entered above without saving them. No viewing data, discovery or MQTT messages are published by the test.",13,MUTED));
-        LinearLayout mqttAdvanced=settingsSection(mqttPanel,"Advanced device identity");
+        mqttConnection.addView(label("Test your connection before saving. The test does not send viewing data, discovery information or MQTT messages.",13,MUTED));
+        LinearLayout mqttAdvanced=settingsSection(mqttPanel,"Advanced: device identity");
         EditText identity=field(mqttAdvanced,"MQTT device ID (advanced)","device_id","ac_ or legacy mb_ plus 16 lowercase hex digits",false);
         identity.setText(MqttBridge.deviceId(prefs));
-        button(mqttAdvanced,"Restore existing MQTT device ID",()->confirmIdentityRestore(identity));
+        button(mqttAdvanced,"Restore this device’s MQTT ID",()->confirmIdentityRestore(identity));
         finishPage("MQTT connection");
         LinearLayout backupPanel=visibleSection(root,null);
         backupPanel.addView(label("Choose which saved settings to include in a password-encrypted backup. Device identity is excluded by default for safe transfers. Import only your own trusted file. Broadcasting stays off after ordinary settings restore until you enable it. EPG credentials are optional and restored separately; refresh remains paused until reviewed.",14,MUTED));
-        button(backupPanel,"Export settings to file",()->chooseBackup(EXPORT_SETTINGS));
-        button(backupPanel,"Transfer to another device (encrypted file)",()->chooseBackup(TRANSFER_SETTINGS));
+        button(backupPanel,"Back up settings to a file",()->chooseBackup(EXPORT_SETTINGS));
+        button(backupPanel,"Transfer settings using an encrypted file",()->chooseBackup(TRANSFER_SETTINGS));
         LinearLayout lanPanel=visibleSection(backupPanel,"Transfer over home network");
         lanPanel.addView(label("Install AvoCARDo on both devices. On the destination choose Receive; on the configured device choose Scan pairing QR. Use a trusted local network, not public Wi-Fi. A one-use pairing key expires after two minutes. Device identity is never sent.",13,MUTED));
         button(lanPanel,"Receive settings",this::chooseLanReceiver);
-        button(lanPanel,"Scan pairing QR",this::scanLanQr);
+        button(lanPanel,"Scan pairing QR code",this::scanLanQr);
         button(lanPanel,"Send settings manually",this::showLanSender);
         backupPanel.addView(label("Transfer creates an encrypted settings file with no device identity. Install the same signed APK on the destination, then import this file. Its own MQTT ID is retained.",13,MUTED));
-        button(backupPanel,"Verify existing backup file",()->chooseBackup(VERIFY_SETTINGS));
-        button(backupPanel,"Import settings from file",()->chooseBackup(IMPORT_SETTINGS));
+        button(backupPanel,"Check a backup file",()->chooseBackup(VERIFY_SETTINGS));
+        button(backupPanel,"Restore settings from a file",()->chooseBackup(IMPORT_SETTINGS));
         finishPage("Backup and restore");
         LinearLayout about=visibleSection(root,null);
         about.addView(label("AvoCARDo v"+BuildConfig.VERSION_NAME+" • Android and Android TV",14,WHITE));
         LinearLayout updates=visibleSection(about,"Software updates");
         updates.addView(label("Installed version: v"+BuildConfig.VERSION_NAME,16,WHITE));
         updates.addView(label("We check for new versions automatically. You decide when to download and install them.",13,MUTED));
-        updateStatus=label("Ready to check for updates",13,MUTED);updates.addView(updateStatus);
+        updateStatus=label("Check for a newer version whenever you’re ready.",13,MUTED);updates.addView(updateStatus);
         updates.addView(updateButton("Check for updates",true,()->{updateDisabledInProcess=false;checkGitHubUpdate(true);}));
         updates.addView(updateButton("What’s new in v"+BuildConfig.VERSION_NAME,false,()->showReleaseNotes(null)));
         aboutAvailableNotes=updateButton("What’s new in this update",false,()->showReleaseNotes(availableUpdate));aboutAvailableNotes.setVisibility(View.GONE);updates.addView(aboutAvailableNotes);
@@ -834,8 +840,8 @@ public class MainActivity extends Activity {
         pauseUpdatesButton=updateButton("Pause automatic checks",false,()->{
             if(updateDownloading){Toast.makeText(this,"An update is downloading",Toast.LENGTH_SHORT).show();return;}
             updateDisabledInProcess=!updateDisabledInProcess;
-            if(updateDisabledInProcess){invalidateUpdateCheck();setUpdateMessage("Automatic checks paused for this session");}
-            else{setUpdateMessage("Automatic checks resumed");checkGitHubUpdate(true);}
+            if(updateDisabledInProcess){invalidateUpdateCheck();setUpdateMessage("Automatic update checks are paused until you reopen the app.");}
+            else{setUpdateMessage("Automatic update checks are back on.");checkGitHubUpdate(true);}
             updatePauseLabel();
         });updates.addView(pauseUpdatesButton);
         about.addView(label("Original software: Apache 2.0. Third-party rights remain separate.",13,MUTED));
@@ -850,12 +856,12 @@ public class MainActivity extends Activity {
         button(about,"↗ Open project on GitHub (website)",()->openProvider("https://github.com/BazzForge/avocardo"));
         finishPage("About and licences");
         LinearLayout diagPanel=visibleSection(root,null);
-        LinearLayout technicalPanel=settingsSection(diagPanel,"Advanced diagnostic readings");
+        LinearLayout technicalPanel=settingsSection(diagPanel,"Technical readings");
         details=label("",14,MUTED);details.setTextIsSelectable(true);technicalPanel.addView(details);
-        button(diagPanel,"Clear recent diagnostic history",()->{MediaListener.clearDiagnosticHistory();Toast.makeText(this,"Recent diagnostic history cleared; live state remains visible",Toast.LENGTH_SHORT).show();});
-        button(diagPanel,"Show / hide captured session data",()->{showRaw=!showRaw;refresh();});raw=label("",12,MUTED);raw.setTextIsSelectable(true);raw.setVisibility(View.GONE);diagPanel.addView(raw);
+        button(diagPanel,"Clear recent troubleshooting logs",()->{MediaListener.clearDiagnosticHistory();Toast.makeText(this,"Troubleshooting logs cleared. Live information is unchanged.",Toast.LENGTH_SHORT).show();});
+        button(diagPanel,"Show or hide technical media data",()->{showRaw=!showRaw;refresh();});raw=label("",12,MUTED);raw.setTextIsSelectable(true);raw.setVisibility(View.GONE);diagPanel.addView(raw);
         button(diagPanel,"Share diagnostic report",()->{String report=MediaListener.export();new android.app.AlertDialog.Builder(this).setTitle("Review before sharing").setMessage("The report can include viewing history, titles and app-provided details. Check it before sharing. MQTT credentials are not deliberately included.").setNegativeButton("Cancel",null).setPositiveButton("Share",(d,w)->{Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,report);startActivity(Intent.createChooser(send,"Share diagnostics"));}).show();});
-        button(diagPanel,"Copy diagnostic report",()->{new android.app.AlertDialog.Builder(this).setTitle("Copy viewing diagnostics?").setMessage("Review before sharing. This includes recent viewing titles.").setNegativeButton("Cancel",null).setPositiveButton("Copy",(d,w)->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("AvoCARDo diagnostics",MediaListener.export()));Toast.makeText(this,"Copied",Toast.LENGTH_SHORT).show();}).show();});
+        button(diagPanel,"Copy diagnostic report",()->{new android.app.AlertDialog.Builder(this).setTitle("Copy troubleshooting report?").setMessage("Review before sharing. This includes recent viewing titles.").setNegativeButton("Cancel",null).setPositiveButton("Copy",(d,w)->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("AvoCARDo diagnostics",MediaListener.export()));Toast.makeText(this,"Copied",Toast.LENGTH_SHORT).show();}).show();});
         root.addView(label("Selected media sessions and optional TiviMate observations are captured. No screen recording or notification messages are read. TiviMate estimates are not confirmed playback.",13,MUTED));
         finishPage("Diagnostics");
         // All pages are built once. Hiding a page does not destroy fields, unsaved edits or listeners.
@@ -868,11 +874,11 @@ public class MainActivity extends Activity {
     private void confirmIdentityRestore(EditText identity){
         String id=identity.getText().toString().trim();
         if(!MqttBridge.validDeviceId(id)){
-            identity.setError("Invalid device ID");
+            identity.setError("Enter a valid device ID.");
             return;
         }
         if(prefs.getBoolean("mqtt_enabled",false)){
-            Toast.makeText(this,"Disable MQTT first",Toast.LENGTH_LONG).show();
+            Toast.makeText(this,"Turn off MQTT before changing this setting.",Toast.LENGTH_LONG).show();
             return;
         }
         new android.app.AlertDialog.Builder(this)
@@ -882,7 +888,7 @@ public class MainActivity extends Activity {
             .setPositiveButton("Restore",(dialog,which)->{
                 synchronized(prefs){
                     if(prefs.getBoolean("mqtt_enabled",false)){
-                        Toast.makeText(this,"Disable MQTT first",Toast.LENGTH_LONG).show();
+                        Toast.makeText(this,"Turn off MQTT before changing this setting.",Toast.LENGTH_LONG).show();
                         return;
                     }
                     if(!prefs.edit().putString("device_id",id).commit()){
@@ -920,7 +926,7 @@ public class MainActivity extends Activity {
     private void showReleaseNotes(GitHubUpdates.Candidate candidate){
         String version=candidate==null?BuildConfig.VERSION_NAME:candidate.version;
         String notes=candidate==null?GitHubUpdates.installedNotes(this,version):candidate.notes;
-        if(notes==null||notes.trim().isEmpty())notes="No detailed changes have been supplied for this version.";
+        if(notes==null||notes.trim().isEmpty())notes="Release notes aren’t available for this version yet.";
         TextView text=label(notes,14,WHITE);text.setPadding(dp(22),dp(12),dp(22),dp(18));text.setTextIsSelectable(true);
         ScrollView scroll=new ScrollView(this);scroll.addView(text);
         new android.app.AlertDialog.Builder(this).setTitle("What’s new · v"+version).setView(scroll).setPositiveButton("Close",null).show();
@@ -1011,7 +1017,7 @@ public class MainActivity extends Activity {
     }
     private void openProvider(String url){
         try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url)));}
-        catch(Exception ex){Toast.makeText(this,"No browser available",Toast.LENGTH_SHORT).show();}
+        catch(Exception ex){Toast.makeText(this,"No browser is available to open this link.",Toast.LENGTH_SHORT).show();}
     }
     private static String tvmazeRecord(String raw){
         try{
@@ -1052,7 +1058,7 @@ public class MainActivity extends Activity {
                     body.setTextIsSelectable(true);body.setPadding(dp(16),dp(8),dp(16),dp(16));
                     ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setFocusable(true);scroll.addView(body);
                     new android.app.AlertDialog.Builder(this).setTitle(titles[which]).setView(scroll).setPositiveButton("Close",null).show();
-                }catch(java.io.IOException ex){Toast.makeText(this,"Licence file unavailable",Toast.LENGTH_LONG).show();}
+                }catch(java.io.IOException ex){Toast.makeText(this,"Couldn’t open the licence file.",Toast.LENGTH_LONG).show();}
             }).setNegativeButton("Close",null).show();
     }
     private static Button dialogButton(android.app.Dialog dialog,int which){
@@ -1186,11 +1192,11 @@ public class MainActivity extends Activity {
         });
     }
     private void chooseBackup(int request){
-        if(backupBusy||lanBusy()){Toast.makeText(this,"Backup operation in progress",Toast.LENGTH_SHORT).show();return;}
+        if(backupBusy||lanBusy()){Toast.makeText(this,"A backup or restore is already running.",Toast.LENGTH_SHORT).show();return;}
         boolean export=request==EXPORT_SETTINGS||request==TRANSFER_SETTINGS;
         if(export){showBackupForm(request,null);return;}
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
-        try{startActivityForResult(i,request);}catch(Exception e){Toast.makeText(this,"No file picker available",Toast.LENGTH_LONG).show();}
+        try{startActivityForResult(i,request);}catch(Exception e){Toast.makeText(this,"Your device couldn’t open the file picker. Try again.",Toast.LENGTH_LONG).show();}
     }
     // The password and selected settings are authenticated before any document is created.
     private void prepareBackupExport(int request,int mask,char[] secret){
@@ -1216,7 +1222,7 @@ public class MainActivity extends Activity {
                 pendingBackup=prepared;
                 Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream");
                 i.putExtra(Intent.EXTRA_TITLE,(request==TRANSFER_SETTINGS?"AvoCARDo-Transfer-":"AvoCARDo-")+new java.text.SimpleDateFormat("yyyy-MM-dd-HHmmss",java.util.Locale.ROOT).format(new java.util.Date())+".mbbackup");
-                try{startActivityForResult(i,request);}catch(Exception e){pendingBackup=null;prepared.close();backupBusy=false;lanMessage("No file picker available","No backup was saved.");}
+                try{startActivityForResult(i,request);}catch(Exception e){pendingBackup=null;prepared.close();backupBusy=false;lanMessage("Your device couldn’t open the file picker. Try again.","No backup was saved.");}
             });
         });
     }
@@ -1310,7 +1316,7 @@ public class MainActivity extends Activity {
                 char[] secret=p.toCharArray();password.getText().clear();confirm.getText().clear();dialog.dismiss();
                 if(export){prepareBackupExport(request,exportMask,secret);return;}
                 backupBusy=true;
-                Toast.makeText(this,verify?"Checking backup…":"Decrypting settings…",Toast.LENGTH_SHORT).show();
+                Toast.makeText(this,verify?"Checking backup…":"Unlocking your backup…",Toast.LENGTH_SHORT).show();
                 backupWorker.execute(()->{
                     boolean ok=false;
                     String message;
@@ -1322,10 +1328,10 @@ public class MainActivity extends Activity {
                         ok=true;
                     }catch(Exception e){
                         if(e instanceof SettingsBackup.EmptyBackupException)message="This backup file is empty. Create a new backup and wait for Backup verified.";
-                        else if(e instanceof javax.crypto.AEADBadTagException||e instanceof javax.crypto.BadPaddingException)message="Unable to authenticate backup: incorrect password or damaged encrypted file. Check the exact password, including spaces and case.";
-                        else if(e instanceof SettingsBackup.InvalidBackupException||e instanceof org.json.JSONException||e instanceof IllegalArgumentException)message="Invalid or unsupported AvoCARDo backup, or invalid settings. Select a valid .mbbackup file.";
+                        else if(e instanceof javax.crypto.AEADBadTagException||e instanceof javax.crypto.BadPaddingException)message="Couldn’t unlock the backup. The password may be wrong or the file may be damaged. Check capitals and spaces, then try again.";
+                        else if(e instanceof SettingsBackup.InvalidBackupException||e instanceof org.json.JSONException||e instanceof IllegalArgumentException)message="This backup or its settings aren’t supported. Choose a valid AvoCARDo .mbbackup file.";
                         else if(e instanceof java.io.IOException||e instanceof SecurityException)message="Cannot access or save the selected file. Try local Downloads and check storage access.";
-                        else message="Backup operation failed. No successful verification was recorded.";
+                        else message="Couldn’t complete the backup check. It has not been verified.";
                     }finally{java.util.Arrays.fill(secret,'\0');}
                     final boolean success=ok;final String detail=message;final JSONObject importData=decoded;
                     runOnUiThread(()->{
@@ -1367,7 +1373,7 @@ public class MainActivity extends Activity {
             dialogButton(choose,android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             int mask=0;for(int k=0;k<selected.length;k++)if(selected[k])mask|=bits.get(k);
             if(mask==0){Toast.makeText(this,"Select at least one category",Toast.LENGTH_SHORT).show();return;}
-            if((mask&SettingsBackup.EPG)!=0&&mask!=SettingsBackup.EPG){Toast.makeText(this,"Restore EPG separately: select only the EPG connection category",Toast.LENGTH_LONG).show();return;}
+            if((mask&SettingsBackup.EPG)!=0&&mask!=SettingsBackup.EPG){Toast.makeText(this,"Restore TV guide connection settings separately. Select only that category.",Toast.LENGTH_LONG).show();return;}
             final int chosen=mask;choose.dismiss();
             if(chosen==SettingsBackup.EPG){
                 new android.app.AlertDialog.Builder(this).setTitle("Replace saved EPG source?")

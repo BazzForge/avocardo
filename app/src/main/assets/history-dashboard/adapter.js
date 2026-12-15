@@ -43,10 +43,13 @@
       reportIds.set(data,id);reports.set(id,data);while(reports.size>8)reports.delete(reports.keys().next().value);
       p.resolve(data);
       const messages=[];
-      if(data.cached_ms)messages.push("Offline household snapshot");
-      if(Number(data.pending_seconds)>0)messages.push("Includes unsynchronised playback");
-      if(data.pending_unavailable||data.snapshot_may_be_stale)messages.push("Household totals may be incomplete");
-      if(data.cache_unavailable)messages.push("Offline cache unavailable");
+      if(data.cached_ms)messages.push("Showing downloaded household history");
+      if(data.cached_previous_period)messages.push("Previous period shown — check the dates");
+      const stamp=Number(data.cached_ms||data.downloaded_ms||0);
+      if(stamp>0&&Number.isFinite(stamp))messages.push("Last downloaded "+new Date(stamp).toLocaleString());
+      if(Number(data.pending_seconds)>0)messages.push("Includes playback waiting to sync");
+      if(data.pending_unavailable||data.snapshot_may_be_stale)messages.push("Some household activity may not be included yet");
+      if(data.cache_unavailable)messages.push("Couldn’t save a copy for offline viewing");
       document.getElementById("notice").textContent=messages.join(" · ");
     }catch(e){p.reject(e);}
   };
@@ -85,6 +88,20 @@
   card.setConfig({panel:"overview",period:"month",layout_id:"buddy-history"});
   card.hass=bridge;
   document.getElementById("dashboard").append(card);
+  // A cached report is safe to show without a tunnel. Check again while it
+  // remains visible, but do not close filters, details or unsaved edits.
+  setInterval(()=>{
+    if(document.hidden||!card.isConnected||!card.lastQuery||card.layoutDraft||!card.form||!card.submitButton||card.submitButton.disabled||pending.size)return;
+    const root=card.shadowRoot;
+    if(root?.querySelector('dialog[open], .event[aria-expanded="true"], .filter-shell:not([hidden])'))return;
+    if([...root?.querySelectorAll(".activity select")||[]].some(s=>s.value))return;
+    // Auto-refresh only the unfiltered standard period. Never replace an
+    // unsaved custom date or filter selection.
+    const q=card.lastQuery;
+    if(Object.keys(q).length!==1||!["today","week","month","all"].includes(q.period)||card.period?.value||Object.values(card.filters||{}).some(s=>s.value))return;
+    const current=card.latestData;
+    if(current?.cached_ms)card.form.requestSubmit();
+  },60000);
   function canvas(){document.body.style.background=card.style.getPropertyValue("--ht-canvas")||"#17201b";}
   new MutationObserver(canvas).observe(card,{attributes:true,attributeFilter:["history-theme","style"]});canvas();
 })();

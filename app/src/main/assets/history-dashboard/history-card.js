@@ -453,7 +453,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       for (const [key, select] of Object.entries(this.filters)) if (select.value) query[key] = select.value;
       if (query.period === "custom") [query.start, query.end] = dates.map(input => input.value);
       try {
-        this.status.textContent = "Reading history…";
+        this.status.textContent = "Getting your history…";
         this.result.classList.add("loading");submit.disabled=true;
         const args = {type: "avocardo_history/overview", query};
         if (this.config.entry_id) args.entry_id = this.config.entry_id;
@@ -471,7 +471,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
         }
       } catch {
         if (id === this.request && this.isConnected)
-          this.status.textContent = "History unavailable. Check access, configuration and date range.";
+          this.status.textContent = "Couldn’t load history. Check your connection or choose a different date range.";
       } finally {
         if(id===this.request){submit.disabled=false;this.result.classList.remove("loading");}
       }
@@ -969,7 +969,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
     element("p",copy,[this.displayLabel("type",activity.type),detail.release_date,detail.rating?String(detail.rating)+"/10":""].filter(Boolean).join(" · ")).className="muted";
     element("p",copy,[activity.provider,this.deviceLabel(activity.device),date,this.duration(activity.seconds)].filter(Boolean).join(" · ")).className="muted";
     if(Array.isArray(detail.genres)&&detail.genres.length)element("p",copy,detail.genres.join(" · "));
-    const synopsis=element("p",copy,detail.synopsis||activity.display_synopsis||"Synopsis was not retained for this activity.");
+    const synopsis=element("p",copy,detail.synopsis||activity.display_synopsis||"No description is available for this activity.");
     synopsis.className="activity-synopsis";synopsis.style.whiteSpace="pre-wrap";synopsis.style.overflowWrap="anywhere";
     if(activity.display_synopsis_source==="YouTube Data API")element("p",copy,"Description: YouTube Data API (live lookup)").className="muted";
     if(detail.director)element("p",copy,"Director: "+detail.director);

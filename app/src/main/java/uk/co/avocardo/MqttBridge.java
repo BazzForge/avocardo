@@ -183,10 +183,8 @@ final class MqttBridge {
         lastHistoryDownload=now;
         try{historyWorker.execute(()->{
             try{
-                String route=HistoryCache.route(appContext);
-                HistorySnapshotPolicy.Ticket ticket=HistoryCache.begin();
-                JSONObject report=requestHistory(HistoryCache.week());
-                if(!closed.get()&&active==this&&prefs.getBoolean(HistoryCache.AUTO,true)){HistoryCache.save(appContext,route,report,ticket);lastHistoryAck=ack;}
+                if(!closed.get()&&active==this&&HistoryCache.syncAll(appContext,true)==HistorySnapshotPolicy.periods().length)
+                    lastHistoryAck=ack;
             }catch(Exception ignored){}finally{historyDownload.set(false);}
         });}catch(RejectedExecutionException ignored){historyDownload.set(false);}
     }

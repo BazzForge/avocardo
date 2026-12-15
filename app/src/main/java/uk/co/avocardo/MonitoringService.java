@@ -88,7 +88,7 @@ public class MonitoringService extends Service {
         Notification n=new Notification.Builder(this,CHANNEL)
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle("AvoCARDo background monitoring")
-            .setContentText("Capturing selected media sessions; MQTT if enabled.")
+            .setContentText("Watching your selected media apps and sending updates if connected.")
             .setContentIntent(open).setOngoing(true).setShowWhen(false)
             .addAction(new Notification.Action.Builder(null,"Stop persistent service",stop).build()).build();
         if(Build.VERSION.SDK_INT>=34)startForeground(42,n,android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
