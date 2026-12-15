@@ -5,22 +5,18 @@
 >
 > **Experimental Android History preview (v0.4.1 onwards).** Compilation, testing and APK verification must pass before a new version is distributed. Device acceptance may still be pending. See [GitHub releases](https://github.com/BazzForge/avocardo/releases) for the available versions and verification information.
 
-<p align="center"><img src="docs/assets/avocado/now-playing.png" width="150" alt="AvoCARDo avocado logo"></p>
+<p align="center"><img src="branding/avocardo-app.svg" width="150" alt="AvoCARDo logo"></p>
 
 # AvoCARDo
 
-
-### Optional update notifications
-
-Enable **Notify me when an update is available** under **About and licences → Software updates**. Android checks the public GitHub release feed in the background approximately every six hours, subject to network availability and Android scheduling. No Home Assistant, MQTT connection or GitHub account is required. Notifications are off by default and use Android's Software updates notification channel. Tap a notification to review the available release; the APK is not automatically downloaded or installed. Android TV notification support varies by device.
 
 ## See what's playing. Remember what you've watched.
 
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-compatible-41BDF5) ![Android](https://img.shields.io/badge/Android-compatible-3DDC84) ![Android TV](https://img.shields.io/badge/Android%20TV-compatible-3DDC84) ![MQTT](https://img.shields.io/badge/MQTT-supported-660066) ![Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-green) ![Open Source](https://img.shields.io/badge/Open%20Source-yes-green) ![Personal Project](https://img.shields.io/badge/Personal%20Project-AvoCARDo-698b36) ![AI-Assisted Development](https://img.shields.io/badge/Development-AI%20assisted-698b36)
 
-[Getting started](#getting-started) · **[Phone-to-TV QR setup](#set-up-on-your-phone-scan-your-tv-and-youre-ready)** · [User guide](docs/USER-GUIDE.md) · [Media sources](#supported-media-sources) · [Showcase](docs/SHOWCASE.md) · [FAQ](#frequently-asked-questions)
+[Getting started](#getting-started) · **[Phone-to-TV QR setup](#set-up-on-your-phone-scan-your-tv-and-youre-ready)** · [User guide](docs/quick-start.md) · [Media sources](#supported-media-sources) · [Showcase](docs/showcase.md) · [FAQ](#frequently-asked-questions)
 
-## <img src="docs/assets/avocado/book.png" width="38" alt=""> Contents
+## Contents
 
 - [What is AvoCARDo?](#what-is-avocardo)
 - [Phone-to-TV QR setup](#set-up-on-your-phone-scan-your-tv-and-youre-ready)
@@ -35,19 +31,19 @@ Enable **Notify me when an update is available** under **About and licences → 
 - [Feedback and contributions](#feedback-and-contributions)
 - [Licence and disclaimer](#licence-and-disclaimer)
 
-## <img src="docs/assets/avocado/overview.png" width="38" alt=""> What is AvoCARDo?
+## What is AvoCARDo?
 
 AvoCARDo brings your media playback information into Home Assistant, allowing you to see what's playing across your devices, control compatible media players and explore your viewing and listening history. It consists of three components that can be installed independently according to your needs.
 
-### <img src="docs/assets/avocado/now-playing.png" width="42" alt=""> AvoCARDo Now Playing
+### AvoCARDo Now Playing
 
 A customisable Home Assistant media card that displays what's playing, including available titles, posters, artwork, descriptions, playback progress and remote controls. Adjust the layout, colours and information to suit your dashboard.
 
-### <img src="docs/assets/avocado/history.png" width="42" alt=""> AvoCARDo History
+### AvoCARDo History
 
 An interactive Home Assistant dashboard that brings together your viewing and listening statistics. Explore what you watch, when you watch it, your favourite genres, the apps and devices you use, and recent activity. Create your own dashboard using a library of statistics cards, flexible layouts and themes.
 
-### <img src="docs/assets/avocado/buddy.png" width="42" alt=""> AvoCARDo Buddy
+### AvoCARDo Buddy
 
 An Android and Android TV app that helps bridge the gap between media applications and Home Assistant. Some media apps provide limited playback information: Home Assistant may know something is playing without knowing exactly what. Buddy reads available media sessions and, for supported apps, uses additional local detection methods. Optional metadata enrichment can add more information and artwork. It communicates directly with your MQTT broker and can keep local playback history independently of Home Assistant or MQTT.
 
@@ -57,7 +53,7 @@ An Android and Android TV app that helps bridge the gap between media applicatio
 
 Configure AvoCARDo Buddy on your Android phone first, then securely copy your chosen settings to your NVIDIA Shield, Android TV or another compatible device.
 
-![Three steps: configure on your phone, scan the TV's pairing QR code, approve transfer on the TV. Encrypted local transfer; no cloud account required.](docs/assets/phone-to-tv-qr.svg)
+**Configure phone → scan the TV's QR code → approve selected settings on the TV.**
 
 1. **Configure:** Save your MQTT connection, media sources and optional provider credentials on your phone.
 2. **Scan:** On your TV, open **Backup and restore → Transfer over home network → Receive settings**. On your phone, choose **Scan pairing QR** in the same menu and scan the code displayed on the TV.
@@ -69,13 +65,13 @@ Your chosen settings are transferred directly over your trusted home network usi
 
 You may think this whole project looks like it's been created by AI. That's because it has! I have no coding skills, but this is far from a one-prompt AI project. I've invested a considerable amount of my own time directing the development, designing the interface, testing, troubleshooting and repeatedly refining AvoCARDo to suit my own needs. It's a personal project that I've decided to share with the community. **— B**
 
-<img src="docs/assets/avocado/coffee.png" width="36" alt=""> If you enjoy AvoCARDo and would like to buy me a coffee, you can support the project through GitHub Sponsors. It's entirely optional — AvoCARDo will remain free and open source.
+If you enjoy AvoCARDo and would like to buy me a coffee, you can support the project through GitHub Sponsors. It's entirely optional — AvoCARDo will remain free and open source.
 
 [![Buy me a coffee — GitHub Sponsors](https://img.shields.io/badge/Buy%20me%20a%20coffee-GitHub%20Sponsors-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/BazzForge)
 
-## <img src="docs/assets/avocado/features.png" width="38" alt=""> Key features
+## Key features
 
-The feature list below includes planned release functionality. In particular, universal app detection, podcast and audiobook support, new music and podcast metadata enrichment, and the latest History Studio layout and theme controls are still being developed or verified.
+Experimental functionality is subject to device compatibility and testing. Monitoring of explicitly selected compatible media-session apps, podcasts and audiobooks is available; additional music and podcast metadata providers remain planned.
 
 ### Now Playing
 
@@ -89,7 +85,7 @@ The feature list below includes planned release functionality. In particular, un
 
 - Automatic playback history with daily, weekly, monthly, yearly and custom periods.
 - Film, TV, online video, music, podcast and audiobook statistics.
-- Hourly viewing patterns, most-watched content, genres and recent activity.
+- Hourly viewing patterns, viewing statistics, genres and recent activity.
 - Device and application filters, period comparisons and exports.
 - A library of statistics cards, drag-and-drop layouts, built-in and custom themes.
 
@@ -103,7 +99,7 @@ The feature list below includes planned release functionality. In particular, un
 - Encrypted settings backups and manual transfer alternatives.
 - Standalone local history and optional encrypted offline recording for household synchronisation.
 
-## <img src="docs/assets/avocado/sources.png" width="38" alt=""> Supported media sources
+## Supported media sources
 
 | Media application | Content |
 |---|---|
@@ -111,14 +107,15 @@ The feature list below includes planned release functionality. In particular, un
 | TiviMate — **Experimental** | Live TV, films and TV series |
 | SmartTube | Online videos and video podcasts |
 | YouTube | Online videos and video podcasts |
-| Spotify | Music; podcast and audiobook support planned |
-| Other compatible apps (planned) | Universal media monitoring using available media-session information |
+| Spotify | Music and available listening-session information |
+| AntennaPod and Smart AudioBook Player | Optional podcast and audiobook monitoring |
+| Other compatible apps | Explicitly selected Android media-session apps; detection varies |
 
 Depending on the application and device, available information can include titles, artwork, descriptions, genres, episode details, artists, albums and playback progress.
 
 TiviMate uses optional experimental detection methods. Results can vary depending on your device, application version and configuration. Unsupported or unavailable information is not guaranteed.
 
-## <img src="docs/assets/avocado/privacy.png" width="38" alt=""> Your data, your home
+## Your data, your home
 
 **Your media habits are your business, not mine.**
 
@@ -128,7 +125,7 @@ Optional external metadata services can receive the information needed for match
 
 **Your devices. Your history. Your data.**
 
-## <img src="docs/assets/avocado/how-it-works.png" width="38" alt=""> How it works
+## How it works
 
 AvoCARDo was originally created for the NVIDIA Shield, because I wanted more detailed playback information in Home Assistant. It has since grown to support compatible Android and Android TV devices.
 
@@ -138,7 +135,7 @@ AvoCARDo was originally created for the NVIDIA Shield, because I wanted more det
 4. **Display:** Now Playing displays the available information in Home Assistant.
 5. **Remember:** History records confirmed playback, while Buddy can also keep its own standalone local history.
 
-![AvoCARDo data flow](docs/assets/how-it-works.svg)
+**Media apps → Buddy → optional MQTT broker → Home Assistant Now Playing / History.**
 
 ### Away from home? No problem.
 
@@ -148,7 +145,7 @@ Standalone device history is independent of household history and does not requi
 
 **Enjoy your media wherever you are. Buddy will remember it.**
 
-## <img src="docs/assets/avocado/getting-started.png" width="38" alt=""> Getting started
+## Getting started
 
 Choose the components that suit your setup. You don't need to install everything.
 
@@ -159,19 +156,21 @@ Choose the components that suit your setup. You don't need to install everything
 | Combined viewing and listening statistics | History, plus Buddy for Buddy-backed devices |
 | The full experience | Buddy, Now Playing and History |
 
-Buddy is intended to be distributed as a signed Android APK through GitHub releases; existing development releases are not recommended for production use. Now Playing and History are intended to be independently installable through the Home Assistant Marketplace, with manual installation also supported.
+**[Download the signed Android APK from GitHub Releases](https://github.com/BazzForge/avocardo/releases/latest).** These are experimental test builds, not a stable release. Home Assistant users can follow the [manual Now Playing installation](home-assistant-card/README.md) and [History installation](home-assistant-history/README.md) guides. Marketplace catalogue availability has not been verified.
 
-The **[AvoCARDo User Guide](docs/USER-GUIDE.md)** walks you through installation, MQTT, every Buddy menu, media source setup, API credentials, EPG and channel logos, both Home Assistant components, customisation, backups and troubleshooting.
+Start with the **[quick-start guide](docs/quick-start.md)**. See [media sources](docs/media-sources.md), [TiviMate setup](docs/tivimate-setup.md), [privacy and troubleshooting](docs/help-and-privacy.md) and [phone-to-TV pairing](docs/phone-to-tv.md) for additional help.
 
 **Setting up a Shield or Android TV?** Configure Buddy on your phone first, then use [phone-to-TV QR pairing](docs/phone-to-tv.md) to avoid entering the same credentials with your remote.
 
 **Buddy updates:** When a compatible update is detected, the Welcome page displays an **Update available** panel with a **Download & install** option. You can also check manually under **About and licences → Software updates**.
 
-**Android TV and NVIDIA Shield:** Some buttons that open Android permissions or accessibility settings may not launch the expected system menu. If this happens, grant the relevant permissions manually through your device's normal Android settings. The [user guide](docs/USER-GUIDE.md) explains the steps.
+Enable **Notify me when an update is available** in that section for optional Android background alerts. No Home Assistant or MQTT is needed; checks are approximately every six hours when Android permits. Installation remains manual.
+
+**Android TV and NVIDIA Shield:** Some buttons that open Android permissions or accessibility settings may not launch the expected system menu. If this happens, grant the relevant permissions manually through your device's normal Android settings. The [user guide](docs/quick-start.md) explains the steps.
 
 AvoCARDo is free and open source, with no subscription or developer account required.
 
-## <img src="docs/assets/avocado/customisation.png" width="38" alt=""> Make it your own
+## Make it your own
 
 Everyone's Home Assistant dashboard is different, so AvoCARDo has been designed with customisation in mind.
 
@@ -212,9 +211,9 @@ Or create your own theme using the built-in colour editor, with individual colou
 
 Whether you prefer a minimalist media card or a comprehensive statistics dashboard, you can make AvoCARDo your own.
 
-**[Explore the screenshot showcase](docs/SHOWCASE.md)** — final-release captures are pending.
+**[Explore the screenshot showcase](docs/showcase.md)** — final-release captures are pending.
 
-## <img src="docs/assets/avocado/metadata.png" width="38" alt=""> Media information and artwork
+## Media information and artwork
 
 AvoCARDo combines information provided directly by your media applications with additional metadata from supported external services.
 
@@ -244,14 +243,14 @@ AvoCARDo's experimental online-video detection uses locally available playback i
 
 **Device-tested — NVIDIA Shield (14 December 2026):** Correct video titles and thumbnails are now working in the tested Shield setup. This is a confirmed improvement over the earlier behaviour where channel names could appear instead of video titles. Compatibility with other devices, app versions and configurations is not yet guaranteed.
 
-An optional YouTube Data API v3 key supports additional video metadata, including actual video titles, where supported by the installed build. It is not required for basic monitoring or public thumbnail retrieval. A valid video ID and network access are needed for direct thumbnail retrieval; unavailable metadata may still result in fallback information.
+An optional YouTube Data API v3 key configured in a compatible Home Assistant History integration supports title lookup. Android's separate YouTube Data API lookup remains disabled in the public build. It is not required for basic monitoring or public thumbnail retrieval. A valid video ID and network access are needed for direct thumbnail retrieval; unavailable metadata may still result in fallback information.
 
-To obtain your own API key for a build that exposes YouTube metadata settings:
+To obtain your own API key for a compatible Home Assistant History installation that exposes YouTube metadata settings:
 
 1. Open the [Google Cloud console](https://console.cloud.google.com/) and select or create a project.
 2. Enable [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com).
 3. Under **APIs & Services → Credentials**, create an API key and restrict it to YouTube Data API v3. Apply compatible application restrictions where possible.
-4. Enter the key in Buddy's YouTube metadata settings, if available in your installed build. Do not share the key in screenshots, logs or public repositories.
+4. Enter the key in the compatible Home Assistant History integration's YouTube metadata settings, if available. Do not share the key in screenshots, logs or public repositories.
 
 Google applies [API quotas](https://developers.google.com/youtube/v3/getting-started#quota) and [YouTube API terms](https://developers.google.com/youtube/terms/api-services-terms-of-service). Optional metadata requests and public thumbnail requests go to Google/YouTube and can reveal the requested video ID and connection information. No Google account sign-in is required in Buddy for public thumbnails. See [Google's privacy policy](https://policies.google.com/privacy).
 
@@ -281,7 +280,7 @@ AvoCARDo is an independent project and is not affiliated with or endorsed by the
 
 All third-party artwork, channel logos, trademarks and metadata remain subject to their respective licences and terms of use.
 
-## <img src="docs/assets/avocado/faq.png" width="38" alt=""> Frequently asked questions
+## Frequently asked questions
 
 **Is AvoCARDo free?**
 
@@ -331,7 +330,7 @@ Absolutely. Both Now Playing and History have built-in visual customisation cont
 
 Of course! Feedback, bug reports, suggestions and code contributions are always welcome.
 
-## <img src="docs/assets/avocado/feedback.png" width="38" alt=""> Feedback and contributions
+## Feedback and contributions
 
 AvoCARDo started as a personal project, but sharing it with the community opens up opportunities to make it even better.
 
@@ -361,7 +360,7 @@ Constructive feedback is always appreciated.
 
 **— B**
 
-## <img src="docs/assets/avocado/licence.png" width="38" alt=""> Licence and disclaimer
+## Licence and disclaimer
 
 AvoCARDo is free and open-source software, released under the Apache License 2.0.
 
@@ -387,7 +386,7 @@ Please refer to the relevant provider's terms of use and licensing requirements.
 
 - [Apache 2.0 Licence](LICENSE)
 - [Third-party notices](THIRD_PARTY_NOTICES.md)
-- Security policy (see repository security guidance when available)
+- [Security policy](SECURITY.md)
 
 Thank you for giving AvoCARDo a try. I hope it becomes a useful little addition to your setup.
 
@@ -395,4 +394,4 @@ Thank you for giving AvoCARDo a try. I hope it becomes a useful little addition 
 
 ---
 
-<p align="center"><img src="docs/assets/avocado/buddy.png" width="64" alt="AvoCARDo"><br><strong>AvoCARDo</strong><br>See what's playing. Remember what you've watched.</p>
+<p align="center"><img src="branding/avocardo-app.svg" width="64" alt="AvoCARDo"><br><strong>AvoCARDo</strong><br>See what's playing. Remember what you've watched.</p>

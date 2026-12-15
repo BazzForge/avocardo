@@ -1,0 +1,26 @@
+"""Catch broken local documentation links before a public release."""
+import re
+import unittest
+from pathlib import Path
+from urllib.parse import unquote
+
+ROOT = Path(__file__).resolve().parents[1]
+DOCS = ("README.md", "SECURITY.md", "docs/quick-start.md",
+        "docs/help-and-privacy.md", "docs/public-readiness.md", "docs/showcase.md")
+LINK = re.compile(r'\]\(([^)\s]+)\)|\b(?:src|href)="([^"]+)"')
+
+class PublicDocumentationTest(unittest.TestCase):
+    def test_local_links_and_images_exist(self):
+        for name in DOCS:
+            path = ROOT / name
+            for match in LINK.finditer(path.read_text(encoding="utf-8")):
+                target = match.group(1) or match.group(2)
+                if target.startswith(("#", "http://", "https://", "mailto:")):
+                    continue
+                relative = unquote(target.split("#", 1)[0])
+                with self.subTest(document=name, target=target):
+                    dest = (path.parent / relative).resolve()
+                    self.assertTrue(dest.is_relative_to(ROOT))
+                    self.assertTrue(dest.exists(), f"Missing local destination: {target}")
+    def test_experimental_warning_retained(self):
+        self.assertIn("DO NOT INSTALL ON PRODUCTION SYSTEMS", (ROOT / "README.md").read_text())
