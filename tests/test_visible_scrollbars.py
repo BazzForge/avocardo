@@ -25,3 +25,15 @@ class VisibleScrollbarsTest(unittest.TestCase):
         history = (ROOT / "HistoryDashboardActivity.java").read_text()
         self.assertRegex(history, r"web=new WebView\(this\);\s*VisibleScrollbars.apply\(web,")
         self.assertIn("settings.setBlockNetworkLoads(true)", history)
+
+    def test_history_has_one_explicit_scrollbar_lane(self):
+        history = (ROOT / "HistoryDashboardActivity.java").read_text()
+        policy = (ROOT / "VisibleScrollbars.java").read_text()
+        html = (ROOT.parents[3] / "assets/history-dashboard/index.html").read_text()
+        self.assertIn("return TivimateReader.isTv(context)?8:6;", policy)
+        self.assertIn("widthDp(view.getContext())", policy)
+        self.assertIn("web.setScrollBarStyle(android.view.View.SCROLLBARS_INSIDE_OVERLAY)", history)
+        self.assertIn("web.setVerticalScrollbarPosition(android.view.View.SCROLLBAR_POSITION_RIGHT)", history)
+        self.assertIn('replace("/* ANDROID_SCROLLBAR_GUTTER */6px",VisibleScrollbars.widthDp(this)+"px")', history)
+        self.assertEqual(html.count("/* ANDROID_SCROLLBAR_GUTTER */"), 1)
+        self.assertIn("body{box-sizing:border-box;padding-right:/* ANDROID_SCROLLBAR_GUTTER */6px}", html)
