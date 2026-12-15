@@ -87,7 +87,7 @@ public class MainActivity extends Activity {
             item.setContentDescription(name);item.setMinimumHeight(dp(48));item.setFocusable(true);
             LinearLayout.LayoutParams row=new LinearLayout.LayoutParams(-1,-2);row.bottomMargin=dp(4);
             drawerRows.addView(item,row);drawerItems.put(name,item);
-            item.setOnClickListener(v->{closeDrawer();showPage(name);});
+            item.setOnClickListener(v->{closeDrawer();showPage(name);if(tvLayout&&!"History".equals(name))focusPageStart();});
             styleDrawerRow(item,name.equals(currentPage));
         }
         View supportDivider=new View(this);supportDivider.setBackgroundColor(Appearance.border(this));
@@ -109,6 +109,7 @@ public class MainActivity extends Activity {
         if(!drawerOpen)return;
         drawerOpen=false;drawerOverlay.setVisibility(View.GONE);
         pageScroll.setVisibility(View.VISIBLE);pageScroll.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        if(tvLayout){welcomeRefresh.setFocusable(true);welcomeRefresh.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);}
         menuButton.setText("☰");menuButton.setContentDescription("Open navigation menu");menuButton.setNextFocusDownId(View.NO_ID);
         menuButton.requestFocus();
         if(uiResumed)restartUiRefresh();
@@ -176,6 +177,7 @@ public class MainActivity extends Activity {
         if(drawerOpen){closeDrawer();return;}
         dismissFieldKeyboard();
         drawerOpen=true;handler.removeCallbacks(update);
+        if(tvLayout){welcomeRefresh.setFocusable(false);welcomeRefresh.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
         // Hide the current page from focus and accessibility while the drawer is open.
         pageScroll.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         pageScroll.setVisibility(View.INVISIBLE);
@@ -184,7 +186,43 @@ public class MainActivity extends Activity {
         menuButton.setText("×");menuButton.setContentDescription("Close navigation menu");
         Button selected=drawerItems.get(currentPage);
         Button first=drawerItems.get(DRAWER_ORDER[0]);menuButton.setNextFocusDownId(first.getId());
-        if(selected!=null)selected.requestFocus();else first.requestFocus();
+        Button target=selected!=null?selected:first;
+        target.requestFocus();
+        if(tvLayout)revealTvFocus(target);
+    }
+    /** TV only: enter the visible page instead of letting geometry select a distant action. */
+    private View firstTvAction(View view){
+        if(view==null||view.getVisibility()!=View.VISIBLE||!view.isEnabled())return null;
+        if(view instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)view;
+            for(int i=0;i<group.getChildCount();i++){View action=firstTvAction(group.getChildAt(i));if(action!=null)return action;}
+        }
+        if(view.isFocusable()&&(view instanceof Button||view instanceof EditText||view instanceof Spinner||view instanceof android.widget.SeekBar||view instanceof android.widget.ImageButton))return view;
+        return null;
+    }
+    private void revealTvFocus(View target){
+        target.post(()->{if(target.hasFocus()&&target.isShown())target.requestRectangleOnScreen(new android.graphics.Rect(0,0,target.getWidth(),target.getHeight()),false);});
+    }
+    private boolean focusPageStart(){
+        if(drawerOpen)return false;
+        View first=firstTvAction(pages.get(currentPage));
+        if(first==null||!first.requestFocus())return false;
+        revealTvFocus(first);return true;
+    }
+    @Override public boolean dispatchKeyEvent(KeyEvent event){
+        if(tvLayout&&menuButton!=null&&event.getAction()==KeyEvent.ACTION_DOWN){
+            int key=event.getKeyCode();View focused=getCurrentFocus();
+            if(drawerOpen){
+                // Keep horizontal movement inside the single-column drawer. Right returns to the page.
+                if(key==KeyEvent.KEYCODE_DPAD_RIGHT){if(event.getRepeatCount()==0){closeDrawer();focusPageStart();}return true;}
+                if(key==KeyEvent.KEYCODE_DPAD_LEFT)return true;
+            }else if(key==KeyEvent.KEYCODE_DPAD_DOWN&&(focused==menuButton||focused==welcomeRefresh)){
+                if(focusPageStart())return true;
+            }else if(key==KeyEvent.KEYCODE_DPAD_UP&&focused!=null&&focused==firstTvAction(pages.get(currentPage))&&!(focused instanceof EditText)){
+                if(menuButton.requestFocus())return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
     }
     @Override public void onBackPressed(){
         if(drawerOpen){closeDrawer();return;}
@@ -277,6 +315,10 @@ public class MainActivity extends Activity {
         if(view instanceof ViewGroup){
             ViewGroup group=(ViewGroup)view;
             for(int i=0;i<group.getChildCount();i++)styleTvControls(group.getChildAt(i));
+        }
+        if(tvLayout&&view instanceof TextView&&!(view instanceof EditText)&&!(view instanceof Button)&&((TextView)view).isTextSelectable()){
+            // Selectable diagnostics are useful by touch but should not become remote-navigation stops.
+            ((TextView)view).setTextIsSelectable(false);view.setFocusable(false);
         }
         if(view instanceof Button||view instanceof EditText||view instanceof CompoundButton||view instanceof Spinner){
             view.setFocusable(true);
@@ -462,6 +504,8 @@ public class MainActivity extends Activity {
         ScrollView scroll=VisibleScrollbars.create(this);scroll.setFillViewport(true);scroll.setBackgroundColor(Appearance.background(this));
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(tvLayout?48:20),dp(tvLayout?28:20),dp(tvLayout?48:20),dp(32));scroll.addView(root);
         pageRoot=root;pageScroll=scroll;
+        if(tvLayout){scroll.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);root.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);}
+
         LinearLayout shell=new LinearLayout(this);shell.setOrientation(LinearLayout.VERTICAL);shell.setBackgroundColor(Appearance.background(this));
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(12),dp(8),dp(16),dp(8));
         menuButton=new Button(this);menuButton.setId(View.generateViewId());menuButton.setText("☰");menuButton.setTextSize(23);menuButton.setTextColor(GREEN);menuButton.setAllCaps(false);menuButton.setBackgroundTintList(null);menuButton.setBackground(menuShape(Appearance.background(this),0));menuButton.setContentDescription("Open navigation menu");menuButton.setMinHeight(dp(48));menuButton.setOnClickListener(v->showMenu());
