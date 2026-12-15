@@ -30,7 +30,7 @@ public class MainActivity extends Activity {
     private LinearLayout drawerOverlay,drawerPanel,drawerRows;
     private boolean drawerOpen;
     private final java.util.LinkedHashMap<String,Button> drawerItems=new java.util.LinkedHashMap<>();
-    private static final String[] DRAWER_ORDER={"Welcome","History","Monitoring","Media sources","Offline recording","MQTT connection","Backup and restore","Diagnostics","About and licences","Appearance & accessibility","Privacy"};
+    private static final String[] DRAWER_ORDER={"Welcome","History","Monitoring","Media sources","Offline recording","MQTT connection","Backup and restore","Diagnostics & updates","About and licences","Appearance & accessibility","Privacy"};
     private static final String[] DRAWER_ICONS={"⌂","▥","◉","▤","⇄","↔","▣","≡","ⓘ","Aa","◇"};
     private android.graphics.drawable.GradientDrawable menuShape(int fill,int edge){
         android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();
@@ -156,7 +156,7 @@ public class MainActivity extends Activity {
         if(welcomeRefresh!=null)welcomeRefresh.setVisibility("Welcome".equals(name)?View.VISIBLE:View.GONE);
         menuButton.requestFocus();
         pageScroll.scrollTo(0,0);
-        if(uiResumed){restartUiRefresh();if(historyPage!=null&&"History settings".equals(name))historyPage.show();if("Welcome".equals(name))checkGitHubUpdate(false);}
+        if(uiResumed){restartUiRefresh();if(historyPage!=null&&"History settings".equals(name))historyPage.show();if("Welcome".equals(name)||"Diagnostics & updates".equals(name))checkGitHubUpdate(false);}
     }
 
     @Override protected void onSaveInstanceState(Bundle state){
@@ -912,7 +912,18 @@ public class MainActivity extends Activity {
         finishPage("Backup and restore");
         LinearLayout about=root;
         about.addView(label("AvoCARDo v"+BuildConfig.VERSION_NAME+" • Android and Android TV",14,WHITE));
-        LinearLayout updates=visibleSection(about,"Software updates");
+        about.addView(label("Original software: Apache 2.0. Third-party rights remain separate.",13,MUTED));
+        about.addView(label("This product uses the TMDB API but is not endorsed or certified by TMDB.",14,WHITE));
+        addTmdbLogo(about);
+        button(about,"↗ Visit TMDB (website)",()->openProvider("https://www.themoviedb.org/"));
+        about.addView(label("TVmaze data: CC BY-SA 4.0. Artwork rights remain separate.",13,MUTED));
+        button(about,"↗ TVmaze API and attribution (website)",()->openProvider("https://www.tvmaze.com/api"));
+        button(about,"↗ TVmaze data licence — CC BY-SA 4.0 (website)",()->openProvider("https://creativecommons.org/licenses/by-sa/4.0/"));
+        button(about,"Licences and third-party credits (offline)",this::showLicences);
+        button(about,"↗ GitHub Sponsors (website)",()->openProvider("https://github.com/sponsors/BazzForge"));
+        button(about,"↗ Open project on GitHub (website)",()->openProvider("https://github.com/BazzForge/avocardo"));
+        finishPage("About and licences");
+        LinearLayout updates=visibleSection(root,"Software updates");
         updates.addView(label("Installed version: v"+BuildConfig.VERSION_NAME,16,WHITE));
         updates.addView(label("We check for new versions when you open the app. You decide when to download and install them.",13,MUTED));
         Switch updateAlerts=new Switch(this);
@@ -949,18 +960,7 @@ public class MainActivity extends Activity {
             else{setUpdateMessage("Automatic update checks are back on.");checkGitHubUpdate(true);}
             updatePauseLabel();
         });updates.addView(pauseUpdatesButton);
-        about.addView(label("Original software: Apache 2.0. Third-party rights remain separate.",13,MUTED));
-        about.addView(label("This product uses the TMDB API but is not endorsed or certified by TMDB.",14,WHITE));
-        addTmdbLogo(about);
-        button(about,"↗ Visit TMDB (website)",()->openProvider("https://www.themoviedb.org/"));
-        about.addView(label("TVmaze data: CC BY-SA 4.0. Artwork rights remain separate.",13,MUTED));
-        button(about,"↗ TVmaze API and attribution (website)",()->openProvider("https://www.tvmaze.com/api"));
-        button(about,"↗ TVmaze data licence — CC BY-SA 4.0 (website)",()->openProvider("https://creativecommons.org/licenses/by-sa/4.0/"));
-        button(about,"Licences and third-party credits (offline)",this::showLicences);
-        button(about,"↗ GitHub Sponsors (website)",()->openProvider("https://github.com/sponsors/BazzForge"));
-        button(about,"↗ Open project on GitHub (website)",()->openProvider("https://github.com/BazzForge/avocardo"));
-        finishPage("About and licences");
-        LinearLayout diagPanel=visibleSection(root,null);
+        LinearLayout diagPanel=visibleSection(root,"Diagnostics");
         LinearLayout technicalPanel=settingsSection(diagPanel,"Technical readings");
         details=label("",14,MUTED);details.setTextIsSelectable(true);technicalPanel.addView(details);
         button(diagPanel,"Clear recent troubleshooting logs",()->{MediaListener.clearDiagnosticHistory();Toast.makeText(this,"Troubleshooting logs cleared. Live information is unchanged.",Toast.LENGTH_SHORT).show();});
@@ -972,12 +972,13 @@ public class MainActivity extends Activity {
         privateDiagnostics.addView(label("Full reports can include sensitive information from media apps, including titles, URLs and recent activity. Use only for private troubleshooting. Do not post them publicly.",13,MUTED));
         button(privateDiagnostics,"Review full diagnostic report",()->previewDiagnostics(true,false));
         root.addView(label("Selected media sessions and optional TiviMate observations are captured. No screen recording or notification messages are read. TiviMate estimates are not confirmed playback.",13,MUTED));
-        finishPage("Diagnostics");
+        finishPage("Diagnostics & updates");
         // All pages are built once. Hiding a page does not destroy fields, unsaved edits or listeners.
         normalizeActionSpacing(root);
         buildDrawer();
         styleTvControls(shell);
-        String destination=UpdateAlerts.OPEN_UPDATES.equals(getIntent().getAction())?"About and licences":saved==null?"Welcome":saved.getString(STATE_PAGE,"Welcome");
+        String destination=UpdateAlerts.OPEN_UPDATES.equals(getIntent().getAction())?"Diagnostics & updates":saved==null?"Welcome":saved.getString(STATE_PAGE,"Welcome");
+        if("Diagnostics".equals(destination))destination="Diagnostics & updates"; // Restore pre-upgrade saved navigation.
         showNativePage(pages.containsKey(destination)?destination:"Welcome");
         updateDashboard();
     }
@@ -1087,7 +1088,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);setIntent(intent);
-        if(pageRoot!=null&&UpdateAlerts.OPEN_UPDATES.equals(intent.getAction())){closeDrawer();showNativePage("About and licences");updateDisabledInProcess=false;checkGitHubUpdate(true);}
+        if(pageRoot!=null&&UpdateAlerts.OPEN_UPDATES.equals(intent.getAction())){closeDrawer();showNativePage("Diagnostics & updates");updateDisabledInProcess=false;checkGitHubUpdate(true);}
     }
     private boolean updateDownloading;
     private java.util.concurrent.Future<?> updateDownloadRequest;
@@ -1807,7 +1808,7 @@ public class MainActivity extends Activity {
             case "Monitoring": refreshHealth();break;
             case "Media sources": refreshEpgProgress();refreshLogoProgress();break;
             case "Offline recording": setTextIfChanged(offlineDetail,OfflineSync.dashboard());break;
-            case "Diagnostics": refreshDiagnostics(MediaListener.latest);break;
+            case "Diagnostics & updates": refreshDiagnostics(MediaListener.latest);break;
             default: break;
         }
     }
@@ -1950,13 +1951,13 @@ public class MainActivity extends Activity {
         if(isLivePage(currentPage))handler.postDelayed(this,"Welcome".equals(currentPage)&&nowPlayingCard.getVisibility()==View.VISIBLE?1000:3000);
     }};
     private static boolean isLivePage(String name){
-        return "Welcome".equals(name)||"Monitoring".equals(name)||"Media sources".equals(name)||"Offline recording".equals(name)||"Diagnostics".equals(name);
+        return "Welcome".equals(name)||"Monitoring".equals(name)||"Media sources".equals(name)||"Offline recording".equals(name)||"Diagnostics & updates".equals(name);
     }
     private void restartUiRefresh(){
         handler.removeCallbacks(update);
         if(!drawerOpen&&isLivePage(currentPage))handler.post(update);
     }
-    @Override protected void onResume(){super.onResume();uiResumed=true;ScreenshotPolicy.apply(this,getWindow(),revealedSecretFields>0);if(pageRoot==null)return;refreshUpdateAlerts();if(MediaListener.recoveryAllowed(this)){if(MediaListener.listenerReady)MediaListener.refreshCapture();else MediaListener.requestRecovery(this);}if(monitorSwitch!=null)monitorSwitch.setChecked(prefs.getBoolean("monitor",true));restartUiRefresh();if(historyPage!=null&&"History settings".equals(currentPage))historyPage.show();if("Welcome".equals(currentPage)||"About and licences".equals(currentPage))checkGitHubUpdate(false);}
+    @Override protected void onResume(){super.onResume();uiResumed=true;ScreenshotPolicy.apply(this,getWindow(),revealedSecretFields>0);if(pageRoot==null)return;refreshUpdateAlerts();if(MediaListener.recoveryAllowed(this)){if(MediaListener.listenerReady)MediaListener.refreshCapture();else MediaListener.requestRecovery(this);}if(monitorSwitch!=null)monitorSwitch.setChecked(prefs.getBoolean("monitor",true));restartUiRefresh();if(historyPage!=null&&"History settings".equals(currentPage))historyPage.show();if("Welcome".equals(currentPage)||"Diagnostics & updates".equals(currentPage))checkGitHubUpdate(false);}
     @Override protected void onPause(){if(historyPage!=null)historyPage.hide();uiResumed=false;stopLan();handler.removeCallbacks(update);super.onPause();}
 
 }
