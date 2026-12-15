@@ -34,6 +34,8 @@ public class SetupActivity extends Activity {
     private TextView permission, playback, testResult;
     private EditText nameField, brokerField, userField, passwordField;
     private Button testButton, saveButton;
+    private CheckBox plainConsent;
+    private TextView transportStatus;
     private int dp(float x){return Math.round(x*getResources().getDisplayMetrics().density);}
     @Override public void onCreate(Bundle state){
         setTheme(Appearance.theme(this));super.onCreate(state);
@@ -79,7 +81,10 @@ public class SetupActivity extends Activity {
         f.setText(value);focusStyle(f);root.addView(f);
         f.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int st,int c,int a){}
-            public void onTextChanged(CharSequence s,int st,int before,int c){invalidateTest();}
+            public void onTextChanged(CharSequence s,int st,int before,int c){
+                invalidateTest();
+                if(f==brokerField&&plainConsent!=null){plainConsent.setChecked(false);showTransport();}
+            }
             public void afterTextChanged(Editable e){}
         });
         return f;
@@ -140,11 +145,22 @@ public class SetupActivity extends Activity {
             .setMessage("You can open Setup guide again at any time. Permissions and settings you have explicitly saved stay in place; unsaved connection details are discarded.")
             .setPositiveButton("Leave setup",(d,w)->finishSetup()).setNegativeButton("Keep going",null).show();
     }
+    private void showTransport(){
+        if(brokerField==null||plainConsent==null||transportStatus==null)return;
+        String address=brokerField.getText().toString().trim();
+        boolean plain=MqttTransportPolicy.isPlain(address);
+        transportStatus.setText(MqttTransportPolicy.description(address)+(plain?"\n"+MqttTransportPolicy.WARNING:""));
+        transportStatus.setTextColor(plain?AMBER:MUTED);
+        plainConsent.setVisibility(plain?View.VISIBLE:View.GONE);
+    }
     private void testConnection(){
         captureDraft();
         if(busy)return;
         if(name.isEmpty()){nameField.setError("Give this device a name.");return;}
         if(!ConnectionChecks.validBroker(broker)){brokerField.setError("Enter tcp:// or ssl:// with a host and port.");return;}
+        if(!MqttTransportPolicy.mayTest(broker,plainConsent!=null&&plainConsent.isChecked())){
+            Toast.makeText(this,"Acknowledge the unencrypted MQTT warning before testing.",Toast.LENGTH_LONG).show();return;
+        }
         final int attempt=++generation;final String address=broker,username=user,secret=password;
         tested=false;busy=true;testButton.setEnabled(false);saveButton.setEnabled(false);
         testResult.setText(R.string.setup_checking_your_broker);testResult.setTextColor(MUTED);
@@ -165,7 +181,7 @@ public class SetupActivity extends Activity {
     private void saveConnection(){
         if(!tested||busy)return;
         captureDraft();
-        if(name.isEmpty()||!ConnectionChecks.validBroker(broker)){invalidateTest();return;}
+        if(name.isEmpty()||!MqttTransportPolicy.mayTest(broker,plainConsent!=null&&plainConsent.isChecked())){invalidateTest();return;}
         SharedPreferences.Editor editor=prefs.edit().putString("device_name",name).putString("broker",broker)
                 .putString("username",user).putString("password",password).putBoolean("mqtt_enabled",true);
 
@@ -212,7 +228,7 @@ public class SetupActivity extends Activity {
         }catch(RuntimeException failure){Toast.makeText(this,"Local history is unavailable. You can skip this step.",Toast.LENGTH_LONG).show();}
     }
     private void render(){
-        permission=null;playback=null;testResult=null;nameField=null;brokerField=null;userField=null;passwordField=null;testButton=null;saveButton=null;
+        permission=null;playback=null;testResult=null;nameField=null;brokerField=null;userField=null;passwordField=null;testButton=null;saveButton=null;plainConsent=null;transportStatus=null;
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(Appearance.background(this));
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
         final int side=dp(tv?48:20),top=dp(tv?28:20),bottom=dp(32);
@@ -263,7 +279,11 @@ public class SetupActivity extends Activity {
                 brokerField=field("MQTT broker address",broker,"ssl://broker.example:8883",false);
                 userField=field("MQTT username",user,"Your MQTT account",false);
                 passwordField=field("MQTT password",password,"Your password",true);
-                paragraph("Use TLS (ssl://) where available. tcp:// is only for trusted private networks or encrypted tunnels. The test sends no viewing data.");
+                paragraph("The test sends no viewing data, but it uses your broker credentials. Choose TLS (ssl://) where available.");
+                transportStatus=text("",14,MUTED);root.addView(transportStatus);
+                plainConsent=new CheckBox(this);plainConsent.setText(MqttTransportPolicy.ACKNOWLEDGEMENT);plainConsent.setTextColor(WHITE);focusStyle(plainConsent);root.addView(plainConsent);
+                plainConsent.setOnCheckedChangeListener((v,on)->invalidateTest());
+                showTransport();
                 testResult=text("Test your connection before saving.",14,MUTED);root.addView(testResult);
                 testButton=button("Test connection",this::testConnection);testButton.setEnabled(!busy);
                 saveButton=button("Save and connect",this::saveConnection);saveButton.setEnabled(false);

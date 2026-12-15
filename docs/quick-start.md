@@ -29,7 +29,7 @@ Open **History → ⋯ → History settings** and enable local recording. Choose
 
 ## 4. Connect Home Assistant (optional)
 
-Set up the [Home Assistant MQTT integration](https://www.home-assistant.io/integrations/mqtt/) and a dedicated restricted broker account. In **MQTT connection**, enter a friendly device name, broker address, username and password. Example TLS URI: `ssl://broker.example:8883`. Only use `tcp://broker.example:1883` on a trusted private network. Do not expose a plain MQTT port to the internet.
+Set up the [Home Assistant MQTT integration](https://www.home-assistant.io/integrations/mqtt/) and a dedicated restricted broker account. In **MQTT connection**, enter a friendly device name, broker address, username and password. Example TLS URI: `ssl://broker.example:8883`. Only use `tcp://broker.example:1883` on a trusted private network. Do not expose a plain MQTT port to the internet. Testing or saving a plain MQTT address requires checking the trust acknowledgement; changing the address clears that acknowledgement. Existing saved connections are not changed by an upgrade.
 
 Leave MQTT switched off while editing. Test the connection, select **Save MQTT settings**, then enable MQTT. Check discovery in Home Assistant under Settings → Devices & services → MQTT. Give every device a unique identity; do not copy the advanced ID between installations.
 

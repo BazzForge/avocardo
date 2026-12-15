@@ -1,4 +1,8 @@
 {
+  "0.6.4": [
+    "MQTT settings now explain whether the connection uses TLS. Testing or saving an unencrypted MQTT address requires an explicit acknowledgement, reset when the address changes.",
+    "Existing saved connections are preserved, including trusted LAN and encrypted tunnel setups. TLS certificate and hostname verification are unchanged."
+  ],
   "0.6.3": [
     "Share or copy a safe technical diagnostic report without viewing titles, history, server addresses, device identifiers or credentials.",
     "Preview the exact report before sharing. Full private diagnostics remain available separately under Advanced."
