@@ -361,6 +361,15 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       .viewing-stat small{font-size:11px;line-height:1.4;color:var(--av-muted);overflow-wrap:anywhere}
       .viewing-stat strong{font-size:clamp(18px,5cqw,29px);font-variant-numeric:tabular-nums;color:var(--av-text);line-height:1.2}
       @container history-tile (max-width:240px){.viewing-stat-grid{grid-template-columns:minmax(0,1fr)}}
+      /* Expanded activity: compact title-only header and full-width artwork. */
+      .activity .feed>button.event[aria-expanded="true"]{grid-template-columns:minmax(0,1fr);gap:0;min-height:36px;padding:7px 8px;align-items:center}
+      .activity .feed>button.event[aria-expanded="true"]>.event-thumbnail,.activity .feed>button.event[aria-expanded="true"]>.glyph,.activity .feed>button.event[aria-expanded="true"]>.duration,.activity .feed>button.event[aria-expanded="true"] .event-meta{display:none!important}
+      .activity .feed>button.event[aria-expanded="true"] .event-title{margin:0;line-height:1.4}
+      .activity .feed>.event-detail,.activity .feed>.event-detail.has-art{grid-template-columns:minmax(0,1fr);padding:0 0 14px;gap:12px;min-width:0}
+      .activity .feed>.event-detail .detail-art{width:100%;max-width:100%;min-width:0}
+      .activity .feed>.event-detail .detail-art img{display:block;width:100%;height:auto;max-width:100%;object-fit:contain;border-radius:0 0 8px 8px}
+      .activity .feed>.event-detail .detail-copy{padding:0 8px}
+      .activity .feed>.event-detail .detail-copy>h3{display:none}
     `);
     const card = element("ha-card", root);
     const topline=element("div",card);topline.className="topline";
@@ -586,12 +595,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       element("p",body,[activity.provider,this.deviceLabel(activity.device),date].filter(Boolean).join(" · ")).className="event-meta";
       element("span",event,this.duration(activity.seconds)+"  ›").className="duration";
       const detail=element("div",feed);detail.className="event-detail";detail.hidden=true;
-      event.addEventListener("click",()=>{
-        const open=detail.hidden;
-        for(const other of feed.querySelectorAll(".event-detail")){other.hidden=true;other.replaceChildren();}
-        for(const other of feed.querySelectorAll(".event"))other.setAttribute("aria-expanded","false");
-        if(open){this.activityDetails(detail,activity,date);detail.hidden=false;event.setAttribute("aria-expanded","true");}
-      });
+      event.addEventListener("click",()=>this.toggleActivity(feed,event,detail,activity,date));
     }
     };for(const select of Object.values(controls))select.addEventListener("change",draw);draw();
     }
@@ -908,7 +912,8 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       const detail=event.nextElementSibling;
       if(detail?.classList.contains("event-detail")&&!detail.hidden){
         const heading=detail.querySelector("h3");if(heading&&activity.display_title)heading.textContent=activity.display_title;
-        if(activity.android_display_jpeg&&!detail.querySelector(".detail-art")){
+        const synopsis=detail.querySelector(".activity-synopsis");
+        if((activity.android_display_jpeg&&!detail.querySelector(".detail-art"))||(activity.display_synopsis&&synopsis&&synopsis.textContent!==activity.display_synopsis&&!activity.details?.synopsis)){
           const date=new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short",timeZone:this.latestData.zone}).format(new Date(activity.last_seen*1000));
           this.activityDetails(detail,activity,date);
         }
@@ -933,6 +938,17 @@ class AvocardoHistoryQueryCard extends HTMLElement {
     event.insertBefore(img,event.firstChild);img.src=url;
   }
 
+  toggleActivity(feed,event,detail,activity,date){
+    const open=detail.hidden;
+    for(const other of feed.querySelectorAll(".event-detail")){other.hidden=true;other.replaceChildren();}
+    for(const other of feed.querySelectorAll(".event"))other.setAttribute("aria-expanded","false");
+    if(open){
+      this.activityDetails(detail,activity,date);
+      detail.hidden=false;
+      event.setAttribute("aria-expanded","true");
+    }
+  }
+
   activityDetails(panel,activity,date) {
     panel.replaceChildren();
     panel.classList.remove("has-art");
@@ -950,7 +966,9 @@ class AvocardoHistoryQueryCard extends HTMLElement {
     element("p",copy,[this.displayLabel("type",activity.type),detail.release_date,detail.rating?String(detail.rating)+"/10":""].filter(Boolean).join(" · ")).className="muted";
     element("p",copy,[activity.provider,this.deviceLabel(activity.device),date,this.duration(activity.seconds)].filter(Boolean).join(" · ")).className="muted";
     if(Array.isArray(detail.genres)&&detail.genres.length)element("p",copy,detail.genres.join(" · "));
-    element("p",copy,detail.synopsis||"Synopsis was not retained for this activity.");
+    const synopsis=element("p",copy,detail.synopsis||activity.display_synopsis||"Synopsis was not retained for this activity.");
+    synopsis.className="activity-synopsis";synopsis.style.whiteSpace="pre-wrap";synopsis.style.overflowWrap="anywhere";
+    if(activity.display_synopsis_source==="YouTube Data API")element("p",copy,"Description: YouTube Data API (live lookup)").className="muted";
     if(detail.director)element("p",copy,"Director: "+detail.director);
     if(detail.cast)element("p",copy,"Cast: "+detail.cast);
     if(activity.android_display_jpeg)element("p",copy,"Thumbnail: YouTube (live display)").className="muted";

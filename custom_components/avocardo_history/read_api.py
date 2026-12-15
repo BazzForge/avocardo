@@ -34,15 +34,19 @@ async def dashboard_overview(hass, connection, message):
             if item.get("provider") == "SmartTube" and valid_id(video_id):
                 item["display_thumbnail"] = "https://i.ytimg.com/vi/"+video_id+"/mqdefault.jpg"
                 item["display_thumbnail_source"] = "YouTube"
-    candidates = [item for item in recent if item.get("provider") == "SmartTube" and needs_title(item.get("title")) and valid_id(item.get("details",{}).get("history_video_id"))]
+    candidates = [item for item in recent if item.get("provider") == "SmartTube" and valid_id(item.get("details",{}).get("history_video_id"))]
     if runtime.video_titles.enabled and runtime.titles and candidates:
         ids = [item["details"]["history_video_id"] for item in candidates]
-        names = await hass.async_add_executor_job(runtime.video_titles.resolve,ids)
+        metadata = await hass.async_add_executor_job(runtime.video_titles.resolve_metadata,ids)
         for item in candidates:
-            title = names.get(item["details"]["history_video_id"])
-            if title:
-                item["display_title"] = title
+            value = metadata.get(item["details"]["history_video_id"],{})
+            if value.get("title") and needs_title(item.get("title")):
+                item["display_title"] = value["title"]
                 item["display_title_source"] = "YouTube Data API"
+            if value.get("description") and not item["details"].get("synopsis"):
+                # Response only; older Android clients already display details.synopsis.
+                item["details"] = dict(item["details"],synopsis=value["description"])
+                item["display_synopsis_source"] = "YouTube Data API"
     connection.send_result(message["id"], result)
 
 @websocket_api.websocket_command({vol.Required("type"): "avocardo_history/live_video_title", vol.Required("entity_id"): str})
