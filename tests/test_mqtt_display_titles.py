@@ -46,7 +46,24 @@ class MqttTitles(unittest.IsolatedAsyncioTestCase):
                   "homeassistant.core":core,"homeassistant.components":components,
                   "mqtt_title_test.overview":overview}):
             mod=load("mqtt_title_test.mqtt_overview",ROOT/"mqtt_overview.py")
+            request_topic="avocardo/ac_0123456789abcdef/history/query/"+"a"*32
+            self.assertEqual(mod.parse_request(request_topic,b'{"period":"month"}')[1],{"period":"month"})
+            malformed = [
+                b'{"period":"week","period":"all"}',
+                b'{"period":' + b'['*1500 + b'0' + b']'*1500 + b'}',
+                b'{"period":true}',
+                b'{"period":{"nested":"week"}}',
+                b'{"period":"week"}' + b' '*4096,
+            ]
+            for payload in malformed:
+                with self.subTest(payload=payload[:40]):
+                    with self.assertRaises(ValueError):
+                        mod.parse_request(request_topic,payload)
             obj=mod.HistoryQueries(SimpleNamespace(async_add_executor_job=execute,states={}),object())
+            for payload in malformed:
+                obj.receive(SimpleNamespace(topic=request_topic,payload=payload,retain=False))
+            self.assertEqual(obj.tasks,set())
+            self.assertEqual(sent,[])
             obj.runtime=SimpleNamespace(titles=True,video_titles=SimpleNamespace(enabled=True,resolve_metadata=resolve))
             topic="avocardo/ac_0123456789abcdef/history/result/"+"a"*32
             await obj.respond(topic,{"period":"month"})
