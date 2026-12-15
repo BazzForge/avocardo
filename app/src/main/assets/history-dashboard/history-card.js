@@ -1,6 +1,6 @@
 /* Optional, local Lovelace card for the History overview API. */
 // Modified 2026-12-14: private standalone History panels.
-const frontendVersion="0.5.5";
+const frontendVersion="0.6.9";
 const panelModes=[["overview","Full overview"],["totals","Total playback"],["trend","Viewing over time"],["habits","Viewing habits"],["provider","Apps used"],["device","Devices used"],["type","Content types"],["genre","All genres"],["recent","Recent activity"],["heatmap","Viewing heatmap"],["ranked","Viewing statistics"],["comparison","Period comparison"],["insights","Viewing insights"],["music","Listening statistics"],["film_genres","Film genres"],["tv_genres","TV show genres"]];
 // Share only in-flight requests within the same authenticated HA connection.
 // Never retain household history after a request completes; Refresh stays fresh.
@@ -104,7 +104,7 @@ const HistoryExportTools=(()=>{
     const recent=(Array.isArray(data.recent)?data.recent:[]).slice(0,100);
     add("recent",recent.map(x=>{
       let when="";try{const v=num(x.last_seen);if(v>0)when=new Intl.DateTimeFormat("en-GB",{dateStyle:"short",timeStyle:"short",timeZone:zone}).format(new Date(v*1000));}catch{}
-      return row(clean(x.title)||"Title not recorded",num(x.seconds),[clean(x.provider),clean(deviceLabel(x.device)),clean(x.type),when,x.pending?"Pending":""].filter(Boolean).join(" · "));
+      return row(clean(x.title)||"Title not recorded",num(x.seconds),[clean(x.provider),clean(typeof x.device==="string"?deviceLabel(x.device):""),clean(x.type),when,x.pending?"Pending":""].filter(Boolean).join(" · "));
     }),"Up to 100 recent activities; not a complete event log.");
     const heat=data.insights?.heatmap||data.video_week_hours;
     const validHeat=Array.isArray(heat)&&heat.length===7&&heat.every(r=>Array.isArray(r)&&r.length===24);
@@ -157,7 +157,7 @@ const HistoryExportTools=(()=>{
         shown.forEach((r,k)=>{
           const ry=y+70+k*(card.key==="recent"?44:31);
           txt(r.label,x+20,ry,18,"#233d2f",false,cellW-180);
-          const value=r.seconds!==null?duration(r.seconds):r.count!==null?String(r.count):r.detail;
+          const value=r.seconds!==null?duration(r.seconds):r.count!==null?(r.detail.startsWith("At least")?"≥ ":"")+String(r.count):r.detail;
           txt(value,x+cellW-150,ry,16,"#234e35",true,132);
           if(r.seconds!==null&&card.key!=="recent"){ctx.fillStyle="#e7efe1";ctx.fillRect(x+20,ry+5,cellW-40,4);ctx.fillStyle="#82b84e";ctx.fillRect(x+20,ry+5,(cellW-40)*r.seconds/max,4);}
           if(card.key==="recent")txt(r.detail,x+20,ry+19,14,"#52675b",false,cellW-40);
