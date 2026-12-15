@@ -1,6 +1,6 @@
 /* Optional, local Lovelace card for the History overview API. */
 // Modified 2026-12-14: private standalone History panels.
-const frontendVersion="0.7.0";
+const frontendVersion="0.7.1";
 const panelModes=[["overview","Full overview"],["totals","Total playback"],["trend","Viewing over time"],["habits","Viewing habits"],["provider","Apps used"],["device","Devices used"],["type","Content types"],["genre","All genres"],["recent","Recent activity"],["heatmap","Viewing heatmap"],["ranked","Viewing statistics"],["comparison","Period comparison"],["insights","Viewing insights"],["music","Listening statistics"],["film_genres","Film genres"],["tv_genres","TV show genres"]];
 // Share only in-flight requests within the same authenticated HA connection.
 // Never retain household history after a request completes; Refresh stays fresh.
@@ -135,6 +135,21 @@ const HistoryExportTools=(()=>{
     for(const key of ["provider","device","type","genre"])if(typeof query?.[key]==="string"&&query[key])result[key]=query[key];
     return result;
   }
+  function presetRange(period,today,local=false){
+    if(!dateRange(today,today,today)||!["today","week","month","year"].includes(period))return null;
+    const day=86400000,now=new Date(today+"T00:00:00Z");
+    let first=today;
+    if(period==="week")first=new Date(now.getTime()-((now.getUTCDay()+6)%7)*day).toISOString().slice(0,10);
+    if(period==="month")first=today.slice(0,7)+"-01";
+    if(period==="year")first=today.slice(0,4)+"-01-01";
+    if(local){const earliest=new Date(now.getTime()-29*day).toISOString().slice(0,10);if(first<earliest)first=earliest;}
+    return {start:first,end:today};
+  }
+  function exportQuery(query,start,end,period,today,local=false){
+    const result=rangeQuery(query,start,end),preset=presetRange(period,today,local);
+    if(preset&&preset.start===start&&preset.end===end){result.period=period;delete result.start;delete result.end;}
+    return result;
+  }
   function exactRange(data,start,end){return !!data&&data.from===start&&data.to===end;}
   function csvCell(value){let s=String(value??"");if(/^[\s\u200b\ufeff]*[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
   function csv(report,cards){
@@ -206,7 +221,7 @@ const HistoryExportTools=(()=>{
     const mime={csv:"text/csv",pdf:"application/pdf",jpg:"image/jpeg"}[format],url=URL.createObjectURL(new Blob([bytes],{type:mime}));
     const a=document.createElement("a");a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
-  return {keys,labels,model,csv,save,dateRange,rangeQuery,exactRange};
+  return {keys,labels,model,csv,save,dateRange,rangeQuery,exactRange,presetRange,exportQuery};
 })();
 // END SHARED HISTORY EXPORT
 
@@ -233,6 +248,9 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       .history-export-dialog .export-body{padding:10px 14px;min-height:0;overflow-y:auto;overscroll-behavior:contain}
       .history-export-dialog p{margin:4px 0;font-size:12px;line-height:1.35}
       .history-export-dialog .export-dates,.history-export-dialog .export-cards,.history-export-dialog .export-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+      .history-export-dialog .export-presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0}
+      .history-export-dialog .export-presets button{min-width:0;padding:6px 2px;font-size:12px;white-space:nowrap}
+      .history-export-dialog .export-presets button[aria-pressed=true]{background:var(--av-accent,#a4d86b);color:#152513;border-color:transparent}
       .history-export-dialog .export-dates label{display:flex;flex-direction:column;align-items:stretch;gap:4px;font-size:12px;padding:0;margin:0}
       .history-export-dialog input[type=date],.history-export-dialog select{box-sizing:border-box;width:100%;min-width:0;min-height:38px;padding:6px;font-size:13px;color:var(--av-text);background:var(--av-panel);border:1px solid var(--av-line);border-radius:7px}
       .history-export-dialog .export-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0 6px}
@@ -249,10 +267,23 @@ class AvocardoHistoryQueryCard extends HTMLElement {
     element("h3",header,"Export history");element("p",header,report.source+" · "+report.zone);
     const body=element("div",dialog);body.className="export-body";
     element("h3",body,"Date range");
+    const presets=element("div",body);presets.className="export-presets";
     const dates=element("div",body);dates.className="export-dates";
     const start=element("input",element("label",dates,"From"));start.type="date";start.value=report.from;start.max=today;
     const end=element("input",element("label",dates,"To"));end.type="date";end.value=report.to;end.max=today;
-    element("p",body,"Defaults to the displayed dates. Changing dates loads a separate report using the current filters.");
+    const local=original.scope==="local",presetButtons=new Map();
+    let selectedPreset="";
+    const paintPresets=()=>{for(const [period,button] of presetButtons)button.setAttribute("aria-pressed",String(period===selectedPreset));};
+    for(const [period,label] of [["today","Day"],["week","Week"],["month","Month"],["year","Year"]]){
+      const button=element("button",presets,label);button.type="button";presetButtons.set(period,button);
+      button.addEventListener("click",()=>{const range=HistoryExportTools.presetRange(period,today,local);if(!range)return;start.value=range.start;end.value=range.end;selectedPreset=period;paintPresets();});
+    }
+    // Keep the displayed period selected only when its dates match the preset.
+    const initial=HistoryExportTools.presetRange(query.period,today,local);
+    if(initial&&initial.start===start.value&&initial.end===end.value)selectedPreset=query.period;
+    paintPresets();
+    for(const input of [start,end])input.addEventListener("change",()=>{selectedPreset="";paintPresets();});
+    element("p",body,local?"Calendar periods up to today, limited to 30 days of local history. You can edit the dates.":"Calendar periods up to today. Week starts Monday. You can edit the dates; history retention may limit the available range.");
     const heading=element("div",body);heading.className="export-heading";
     const count=element("strong",heading,"Cards");
     const all=element("button",heading,"Clear all");all.type="button";
@@ -274,12 +305,12 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       if(!selectedKeys.size){message.textContent="Choose at least one card.";return;}
       const first=start.value,last=end.value,kind=format.value;
       if(!HistoryExportTools.dateRange(first,last,today)){message.textContent="Choose valid dates, up to 730 days, ending today or earlier.";return;}
-      save.disabled=true;start.disabled=end.disabled=format.disabled=all.disabled=true;choices.forEach(c=>c.disabled=true);
+      save.disabled=true;start.disabled=end.disabled=format.disabled=all.disabled=true;choices.forEach(c=>c.disabled=true);presetButtons.forEach(b=>b.disabled=true);
       try{
         let output=report;
         if(!HistoryExportTools.exactRange(original,first,last)){
           message.textContent="Loading selected dates…";
-          const requested=HistoryExportTools.rangeQuery(query,first,last);
+          const requested=HistoryExportTools.exportQuery(query,first,last,selectedPreset,today,local);
           const args={type:"avocardo_history/overview",query:requested};if(this.config.entry_id)args.entry_id=this.config.entry_id;
           let data;
           try{data=await requestOverview(connection,args);}catch{if(dialog.open)message.textContent="Selected range unavailable. Connect to Home Assistant for other household dates, or use retained dates.";return;}
@@ -297,7 +328,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
         }
         HistoryExportTools.save(output,output.cards.filter(c=>selectedKeys.has(c.key)),kind,connection);dialog.close();
       }catch{if(dialog.open)message.textContent="Couldn’t export. Try fewer cards or CSV.";}
-      finally{if(dialog.open){save.disabled=false;start.disabled=end.disabled=format.disabled=all.disabled=false;choices.forEach(c=>c.disabled=false);}}
+      finally{if(dialog.open){save.disabled=false;start.disabled=end.disabled=format.disabled=all.disabled=false;choices.forEach(c=>c.disabled=false);presetButtons.forEach(b=>b.disabled=false);}}
     });
     dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();
     body.scrollTop=0;

@@ -27,3 +27,14 @@ const dialog=p=>fs.readFileSync(p,"utf8").split("  openHistoryExport(){")[1].spl
 assert.equal(dialog(paths[0]),dialog(paths[1]));
 assert.match(dialog(paths[0]),/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
 assert.match(dialog(paths[0]),/flex-direction:row;justify-content:flex-start/);
+
+const plain=x=>JSON.parse(JSON.stringify(x));
+assert.deepEqual(plain(tools.presetRange("today","2026-12-15")),{start:"2026-12-15",end:"2026-12-15"});
+assert.deepEqual(plain(tools.presetRange("week","2026-12-15")),{start:"2026-12-14",end:"2026-12-15"});
+assert.deepEqual(plain(tools.presetRange("week","2027-01-01")),{start:"2026-12-28",end:"2027-01-01"});
+assert.deepEqual(plain(tools.presetRange("month","2026-12-15")),{start:"2026-12-01",end:"2026-12-15"});
+assert.deepEqual(plain(tools.presetRange("year","2026-12-15")),{start:"2026-01-01",end:"2026-12-15"});
+assert.deepEqual(plain(tools.presetRange("year","2026-12-15",true)),{start:"2026-11-16",end:"2026-12-15"});
+assert.deepEqual(plain(tools.exportQuery({provider:"Plex"},"2026-12-14","2026-12-15","week","2026-12-15")),{period:"week",provider:"Plex"});
+assert.deepEqual(plain(tools.exportQuery({provider:"Plex"},"2026-12-13","2026-12-15","week","2026-12-15")),{period:"custom",start:"2026-12-13",end:"2026-12-15",provider:"Plex"});
+assert.match(dialog(paths[0]),/export-presets/);
