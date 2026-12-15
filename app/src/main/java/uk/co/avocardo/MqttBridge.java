@@ -32,7 +32,7 @@ final class MqttBridge {
     private final ExecutorService historyWorker=Executors.newSingleThreadExecutor();
     private final AtomicBoolean historyDownload=new AtomicBoolean(false);
     private long lastHistoryDownload=-1;
-    private boolean historyRefreshPending;
+    private volatile boolean historyRefreshPending;
     private volatile long lastHistoryAck=-1;
     private boolean callbackRegistered=false;
     private long lastRouteRecovery=-1,lastCaptureRefresh=-1;
@@ -182,11 +182,21 @@ final class MqttBridge {
         historyRefreshPending=false;
         lastHistoryDownload=now;
         try{historyWorker.execute(()->{
+            boolean complete=false;
             try{
-                if(!closed.get()&&active==this&&HistoryCache.syncAll(appContext,true)==HistorySnapshotPolicy.periods().length)
-                    lastHistoryAck=ack;
-            }catch(Exception ignored){}finally{historyDownload.set(false);}
-        });}catch(RejectedExecutionException ignored){historyDownload.set(false);}
+                if(!closed.get()&&active==this){
+                    complete=HistorySnapshotPolicy.batchComplete(HistoryCache.syncAll(appContext,true));
+                    if(complete)lastHistoryAck=ack;
+                }
+            }catch(InterruptedException interrupted){Thread.currentThread().interrupt();}
+            catch(Exception ignored){}
+            finally{
+                // A busy or incomplete batch must not consume the reconnect signal.
+                // Keep the existing download cooldown; do not loop or discard old copies.
+                if(!complete&&!closed.get()&&active==this)historyRefreshPending=true;
+                historyDownload.set(false);
+            }
+        });}catch(RejectedExecutionException ignored){if(!closed.get()&&active==this)historyRefreshPending=true;historyDownload.set(false);}
     }
     // Retention is separate from live artwork and is off until acknowledged locally.
     private byte[] historyArtSource;

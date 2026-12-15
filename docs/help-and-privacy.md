@@ -44,7 +44,7 @@ Tell other household users about monitoring. Keep broker accounts restricted and
 | SmartTube not detected | Check SmartTube's media notification setting. |
 | No Home Assistant data | Check broker address, test connection, save MQTT settings and enable MQTT. |
 | No local history | Open History settings; enable recording and select This device only. |
-| Household report unavailable offline | Connect to Home Assistant and download the standard daily, weekly, monthly and all-time periods. Filtered/custom reports may need a live connection. |
+| Household report unavailable offline | Connect to Home Assistant and download the standard daily, weekly, monthly and all-time periods. Filtered/custom reports may need a live connection. An incomplete automatic download remains eligible for retry after the normal one-minute recovery cooldown; the previous downloads are retained. |
 | No update alert | Enable the optional alert setting, allow Android notifications and check the Software updates channel. Force stop and battery policies may delay background checks. Use manual Check for updates as a fallback. |
 | Card unavailable | Check the resource paths and follow the relevant Home Assistant installation guide. |
 

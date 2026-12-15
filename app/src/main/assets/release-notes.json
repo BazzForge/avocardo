@@ -1,4 +1,9 @@
 {
+  "0.6.6": [
+    "Incomplete or interrupted automatic history downloads retry sooner when the connection is available again.",
+    "Previously downloaded history is preserved when a refresh fails.",
+    "Clearer messages explain when all, some or none of the history summaries were updated."
+  ],
   "0.6.5": [
     "Improved media monitoring recovery when reopening the app, without repeatedly requesting access that has been revoked.",
     "Prevented an old media listener from clearing a newer listener’s playback state.",
