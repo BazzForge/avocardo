@@ -20,7 +20,23 @@ Status: experimental test releases. This is a living acceptance record, not a ce
 - [x] v0.9.0 expanded frontend and built APK integrity checks passed in post-merge run 49556384201; maintainer confirmed Shield delivery. These checks do not establish legal clearance or device compatibility.
 
 - [x] v0.9.1 dependency inventory generated (post-merge run 49558262326, artifact 16888495032). 38 entries, 36 distinct coordinate/artifact pairs, all coordinates present in THIRD_PARTY_NOTICES.md. No embedded notice files detected. Upstream notice completeness remains outstanding.
-- [ ] Dependency identity drift gate added: verify CI before recording a pass. Changes require explicit baseline and notice review; matching identities do not establish byte-level equality or legal clearance.
+- [x] Dependency identity drift gate passed in post-merge run 49560538116. Changes require explicit baseline and notice review; matching identities do not establish byte-level equality or legal clearance.
+
+## Maintainer device acceptance — 15 December 2026
+
+Version: v0.9.1 (published signed APK). Maintainer-reported results from existing Android phone and NVIDIA Shield installations. Seven of seven submitted checks passed; no failures were reported in this checklist.
+
+| Check | Result |
+| --- | --- |
+| Welcome and Now Playing | Pass |
+| History statistics and thumbnails | Pass |
+| CSV, PDF and JPG exports | Pass |
+| Dashboard appearance and settings | Pass |
+| Previous history retained after updating | Pass |
+| Shield remote navigation | Pass |
+| Samsung update checking | Pass |
+
+The first five results are reported collectively, not independently attributed to each device or platform. Exact OS versions, a clean standalone install, a specific upgrade from v0.6.0, disconnected-MQTT background notification delivery, permission lifecycle and independent user acceptance were not established by this checklist. This is maintainer-reported physical device evidence, not an independent audit or a fresh-install certification.
 
 ## Before recommending general installation
 
