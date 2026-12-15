@@ -1,4 +1,9 @@
 {
+  "0.9.9": [
+    "Backup password validation avoids unnecessary immutable text copies and uses the existing cleared character buffer for encryption and decryption.",
+    "Discovering other media apps no longer decrypts all saved credentials merely to enumerate preferences.",
+    "Added regression coverage for the password helper and credential enumeration boundary. Backup format, QR pairing protocol and existing settings are unchanged. Experimental release; independent and fresh-device acceptance remain outstanding."
+  ],
   "0.9.8": [
     "Home Assistant now sweeps expired external display metadata during normal maintenance, even if no more video lookups occur.",
     "Android provider lookups and connection tests explicitly disable HTTP caching and request no-store handling. Existing HTTPS, redirect and timeout safeguards are retained.",
