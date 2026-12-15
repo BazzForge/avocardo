@@ -332,6 +332,8 @@ Of course! Feedback, bug reports, suggestions and code contributions are always 
 
 ## Feedback and contributions
 
+Testing on a spare device? See the [beta testing guide and compatibility evidence](docs/beta-testing.md) for reproducible tests and safe reporting. The project remains experimental.
+
 AvoCARDo started as a personal project, but sharing it with the community opens up opportunities to make it even better.
 
 I'd love to hear how you're using AvoCARDo, what works well and what could be improved.
