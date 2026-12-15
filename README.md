@@ -156,7 +156,7 @@ Choose the components that suit your setup. You don't need to install everything
 | Combined viewing and listening statistics | History, plus Buddy for Buddy-backed devices |
 | The full experience | Buddy, Now Playing and History |
 
-**[Download the signed Android APK from GitHub Releases](https://github.com/BazzForge/avocardo/releases/latest).** These are experimental test builds, not a stable release. Home Assistant users can follow the [manual Now Playing installation](home-assistant-card/README.md) and [History installation](home-assistant-history/README.md) guides. Marketplace catalogue availability has not been verified.
+**[Download the signed Android APK from GitHub Releases](https://github.com/BazzForge/avocardo/releases/latest).** These are experimental test builds, not a stable release. Home Assistant users can follow the [step-by-step Home Assistant installation guide](docs/home-assistant-install.md) using the named source ZIP from the same release. Marketplace catalogue availability has not been verified.
 
 Start with the **[quick-start guide](docs/quick-start.md)**. See [media sources](docs/media-sources.md), [TiviMate setup](docs/tivimate-setup.md), [privacy and troubleshooting](docs/help-and-privacy.md) and [phone-to-TV pairing](docs/phone-to-tv.md) for additional help.
 

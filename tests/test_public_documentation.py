@@ -6,7 +6,9 @@ from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ("README.md", "SECURITY.md", "docs/quick-start.md",
-        "docs/help-and-privacy.md", "docs/public-readiness.md", "docs/showcase.md")
+        "docs/help-and-privacy.md", "docs/public-readiness.md", "docs/showcase.md",
+        "docs/home-assistant-install.md", "docs/marketplace.md",
+        "home-assistant-card/README.md", "home-assistant-history/README.md")
 LINK = re.compile(r'\]\(([^)\s]+)\)|\b(?:src|href)="([^"]+)"')
 
 class PublicDocumentationTest(unittest.TestCase):

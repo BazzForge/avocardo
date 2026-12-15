@@ -1,14 +1,14 @@
-# AvoCARDo Player ▶️
+# AvoCARDo Now Playing (Player) ▶️
 
 See what is playing and make the card look the way you want, right inside Home Assistant.
 
 ## 1. Add the card files to Home Assistant
 
-This is the current manual installation method. HACS does not install these dashboard files yet.
+This is the supported manual test-install method. Download and extract the `AvoCARDo-vX.Y.Z-source.zip` asset from [official releases](https://github.com/BazzForge/avocardo/releases/latest). Use the files from the same release, not a mixture of development branches. See the [Home Assistant installation guide](../docs/home-assistant-install.md) for prerequisites and update steps. Marketplace catalogue installation is not yet verified.
 
-1. Copy [viewmetry-card.js](viewmetry-card.js) and, if you want History, [viewmetry-history-card.js](viewmetry-history-card.js) into your Home Assistant configuration folder under `www/viewmetry/`. Create that folder if necessary.
+1. Copy [viewmetry-card.js](viewmetry-card.js) from the extracted `home-assistant-card` folder into your Home Assistant configuration folder under `www/viewmetry/`. Create that folder if necessary. The branded History integration serves its own card; do not add the old standalone History module for a fresh installation.
 2. In Home Assistant, open **Settings → Dashboards → Resources** (the Resources menu may require Advanced Mode in your user profile).
-3. Add `/local/viewmetry/viewmetry-card.js` as a **JavaScript module**. If using History, add `/local/viewmetry/viewmetry-history-card.js` as a second JavaScript module.
+3. Add `/local/viewmetry/viewmetry-card.js` as a **JavaScript module**. Use only one resource URL for the Player.
 4. Refresh your browser or reopen the Home Assistant app.
 
 The old filenames are intentional: they keep existing installations compatible. Don't install two versions of the same card resource together.
@@ -55,11 +55,11 @@ The branded query card reads the integration's dashboard endpoint. The older sta
 
 Return to the Player editor, turn on **History shortcut**, and enter the path of the new dashboard, for example `/avocardo-history/history`.
 
-The cards are currently undergoing private release testing. If something looks wrong, see [common questions and fixes](../docs/help-and-privacy.md).
+The cards are available in experimental public releases. Official catalogue installation and wider compatibility testing remain outstanding. If something looks wrong, see [common questions and fixes](../docs/help-and-privacy.md).
 
 ## Licence
 
-Original AvoCARDo software: [Apache-2.0](../LICENSE). See [NOTICE](../NOTICE) and [preliminary third-party notices](../THIRD_PARTY_NOTICES.md). Public distribution and compatibility verification remain pending.
+Original AvoCARDo software: [Apache-2.0](../LICENSE). See [NOTICE](../NOTICE) and [preliminary third-party notices](../THIRD_PARTY_NOTICES.md). Public test distribution is available; wider compatibility and licensing review remain outstanding.
 
 Provider attribution is not a configurable field: identified TMDB metadata/artwork displays the original local TMDB logo and non-endorsement text; TVmaze data links to the record and [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Artwork-only credits are separate. No request to a provider is needed to render the bundled TMDB logo.
 
