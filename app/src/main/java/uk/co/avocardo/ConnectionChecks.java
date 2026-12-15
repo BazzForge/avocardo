@@ -48,7 +48,7 @@ final class ConnectionChecks {
         try{
             URL url=new URL(address);
             if(!"https".equals(url.getProtocol()))return no("Use an address starting with https://.");
-            c=(HttpsURLConnection)url.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(6000);
+            c=(HttpsURLConnection)url.openConnection();c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setRequestProperty("Cache-Control","no-store, no-cache");c.setConnectTimeout(5000);c.setReadTimeout(6000);
             c.setRequestMethod("GET");c.setRequestProperty("Accept","application/json, application/xml");c.setRequestProperty("User-Agent","AvoCARDo/0.2.68");
             if(header!=null)c.setRequestProperty(header,value);
             int status=c.getResponseCode();

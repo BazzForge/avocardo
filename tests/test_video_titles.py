@@ -63,6 +63,28 @@ class VideoTitles(unittest.TestCase):
         self.assertEqual(resolver.resolve(["abcdefghij0"]),{})
         self.assertEqual(len(calls),7)
 
+    def test_idle_maintenance_removes_expired_metadata_without_network(self):
+        calls=[]
+        now=[0]
+        def fetch(key,ids):
+            calls.append(list(ids))
+            return {"AbCdEf123_-":{"title":"Example","description":"Sample viewing context"}}
+        resolver=module.VideoTitles("a"*30,True,fetch,lambda:now[0])
+        resolver.resolve_metadata(["AbCdEf123_-","ZyXwVu987_-"])
+        self.assertEqual(len(resolver.cache),2)
+        now[0]=61
+        resolver.expire()
+        self.assertEqual(list(resolver.cache),["AbCdEf123_-"])
+        self.assertEqual(resolver.calls,[])
+        now[0]=300
+        resolver.expire()
+        self.assertEqual(resolver.cache,{})
+        self.assertEqual(len(calls),1)
+        resolver.close()
+        resolver.expire()
+        self.assertEqual(resolver.cache,{})
+        self.assertEqual(resolver.key,"")
+
     def test_placeholder_titles(self):
         for name in (None,"OK"," ok ","OK — Creator","Unknown",""):
             self.assertTrue(module.needs_title(name))

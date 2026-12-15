@@ -112,7 +112,11 @@ class Runtime:
                         continue
                     await mqtt.async_publish(self.hass,topic,payload,qos=1,retain=False,encoding=None)
                     await self.refresh()
-                else: await self.refresh()
+                else:
+                    # Existing minute maintenance: expire display-only metadata
+                    # independently of lookups, without making network requests.
+                    await self.hass.async_add_executor_job(self.video_titles.expire)
+                    await self.refresh()
             except Exception:
                 self.healthy = False
                 self.history.previous.clear()

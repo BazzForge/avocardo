@@ -1,4 +1,9 @@
 {
+  "0.9.8": [
+    "Home Assistant now sweeps expired external display metadata during normal maintenance, even if no more video lookups occur.",
+    "Android provider lookups and connection tests explicitly disable HTTP caching and request no-store handling. Existing HTTPS, redirect and timeout safeguards are retained.",
+    "Added automated regression checks for cache expiry and request configuration. Wider security and fresh-device testing remain outstanding."
+  ],
   "0.9.7": [
     "Now Playing design sharing excludes custom device names and external artwork preferences. Importing or resetting a design preserves the local settings, including channel logos and optional SmartTube thumbnails.",
     "Added automated checks for design privacy and preservation of local artwork choices. This is an experimental release; the broader security and device acceptance review remains ongoing."
