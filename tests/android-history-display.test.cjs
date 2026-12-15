@@ -71,6 +71,13 @@ assert.match(fs.readFileSync(path+"history-card.js","utf8"),/this\.connection\?\
   assert.equal(report.recent[0].display_synopsis_source,"YouTube Data API");
   bridge.prepareRecent(report,[]);
   assert.equal(report.recent[1].android_display_jpeg,undefined);
+  const many=Array.from({length:11},(_,i)=>({title:"Example",provider:"SmartTube",details:{history_video_id:String(i).padStart(11,"0")}}));
+  bridge.prepareRecent(report,many);
+  assert.equal(visibleRequest.ids.length,10);
+  const extraId=many[10].details.history_video_id;
+  window.buddyHistoryArtwork(String(token),JSON.stringify({[extraId]:"/9j/AA=="}));
+  assert.equal(many[10].android_display_jpeg,undefined,"artwork cannot extend beyond ten requested IDs");
+  bridge.prepareRecent(report,[]);
   assert.deepEqual(visibleRequest.ids,[]);
   assert.equal(typeof refreshTick,"function");
   Object.assign(card,{

@@ -1,4 +1,9 @@
 {
+  "0.6.7": [
+    "Improved recent-activity thumbnail loading when image requests are interrupted or the queue is busy.",
+    "Removed obsolete thumbnail references when recent activity is no longer displayed, while retaining the bounded temporary cache for quick reopening.",
+    "Kept image requests limited to ten visible video identifiers."
+  ],
   "0.6.6": [
     "Incomplete or interrupted automatic history downloads retry sooner when the connection is available again.",
     "Previously downloaded history is preserved when a refresh fails.",
