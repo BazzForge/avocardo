@@ -8,14 +8,14 @@ A passed build is not a substitute for testing on your own hardware.
 
 | Component | Evidence | Remaining limits |
 | --- | --- | --- |
-| Buddy on NVIDIA Shield | Maintainer confirmed delivery of v0.7.7; release pipeline includes installation verification | Fresh install, remote-only setup and permission lifecycle need explicit acceptance |
-| Buddy on Android phones/tablets | Android minimum API 26 (Android 8); release JVM tests and APK builds | Not a guarantee that every model or Android version works; fresh standalone install and update retention pending |
+| Buddy on NVIDIA Shield | Maintainer reported v0.9.1 Shield remote navigation passed; release pipeline includes installation verification | Fresh install, remote-only setup and permission lifecycle need explicit acceptance |
+| Buddy on Android phones/tablets | Android minimum API 26 (Android 8); release JVM tests and APK builds; maintainer reported Samsung update checking passed in v0.9.1 | Not a guarantee that every model or Android version works; fresh standalone install and notification lifecycle pending |
 | History on Home Assistant | Isolated Core 2026.12.2 clean install and v0.7.4-to-candidate upgrade tests | Other Core versions, legacy migration and actual Marketplace installation are not certified |
 | Now Playing | Automated JavaScript rendering and metadata regression checks | Browser/device acceptance for current release pending |
 | Marketplace | Separate distribution layouts and local packaging checks | No official catalogue listing or approved custom repository install yet |
 
 Evidence: [v0.7.7 post-merge validation](https://github.com/BazzForge/avocardo/actions/runs/49551979949).
-The [public readiness checklist](public-readiness.md) tracks the outstanding release gates.
+The [public readiness checklist](public-readiness.md) records the seven maintainer-reported v0.9.1 device checks and tracks outstanding release gates. The test plan below is more extensive than that checklist.
 
 ## Test plan
 
@@ -47,4 +47,4 @@ Use an isolated test installation and a restricted MQTT account. Install the mat
 
 Use the [bug report or feature request templates](https://github.com/BazzForge/avocardo/issues/new/choose). Include the test section, versions and result, a short reproduction, and only redacted technical diagnostics. Do not include broker URLs, private IPs, tokens, pairing codes, real titles, device IDs, screenshots containing personal data or full logs. For vulnerabilities follow [SECURITY.md](../SECURITY.md) rather than posting publicly.
 
-No new test results are claimed by this guide. A release may remain experimental even when all automated checks pass.
+No new test results are claimed by this guide's test plan; the linked readiness record documents separately reported results. A release may remain experimental even when all automated checks pass.
