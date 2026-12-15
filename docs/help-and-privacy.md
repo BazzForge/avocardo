@@ -13,7 +13,7 @@ AvoCARDo is an independent experimental project for Android and Home Assistant. 
 
 ## Optional external services
 
-Start with local media sessions. Enable additional services only for content and accounts you are authorised to use. External requests may disclose identifiers, matching text and network information to the provider.
+Start with local media sessions. Enable additional services only for content and accounts you are authorised to use. External requests may disclose identifiers, matching text and network information to the provider. From v0.9.8, Android provider lookups and connection probes explicitly disable HTTP response caching and request no-store handling. This does not prevent provider-side logging or replace the app's own documented data-retention controls.
 
 | Service | When it may be contacted |
 | --- | --- |
