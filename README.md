@@ -14,57 +14,90 @@
 
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-compatible-41BDF5) ![Android](https://img.shields.io/badge/Android-compatible-3DDC84) ![Android TV](https://img.shields.io/badge/Android%20TV-compatible-3DDC84) ![MQTT](https://img.shields.io/badge/MQTT-supported-660066) ![Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-green) ![Open Source](https://img.shields.io/badge/Open%20Source-yes-green) ![Personal Project](https://img.shields.io/badge/Personal%20Project-AvoCARDo-698b36) ![AI-Assisted Development](https://img.shields.io/badge/Development-AI%20assisted-698b36)
 
-[Getting started](#getting-started) · **[Phone-to-TV QR setup](#set-up-on-your-phone-scan-your-tv-and-youre-ready)** · **[Saved devices & recovery](#saved-devices-and-identity-recovery)** · [User guide](docs/quick-start.md) · [Media sources](#supported-media-sources) · [Showcase](docs/showcase.md) · [FAQ](#frequently-asked-questions)
+<a name="what-is-avocardo"></a>
 
-<a name="easy-setup-and-device-recovery"></a>
+## <img src="docs/assets/avocado/overview.png" width="38" alt=""> What is AvoCARDo?
 
-## Set up once. Take your settings with you.
+**AvoCARDo helps you see what’s playing and understand what you’ve watched or listened to, on Android, Android TV and in Home Assistant.** Track films, TV series, online videos, music, podcasts and audiobooks across compatible apps, display live playback information on your dashboard, and explore your viewing and listening history.
 
-**One of Buddy's most useful features is getting another device ready without starting from scratch.** Configure AvoCARDo on your phone, then use encrypted QR pairing or a password-protected settings file to copy what you choose to your TV or another Android device. The saved-device list helps you set up additional devices and recover previous MQTT identities when reinstalling.
+Use AvoCARDo Buddy on its own for local history, or connect it to Home Assistant through MQTT for live media cards and combined household statistics. AvoCARDo consists of three independently installable components. It works alongside your existing media apps; it is not a media player or streaming service.
 
-<a name="set-up-on-your-phone-scan-your-tv-and-youre-ready"></a>
+[Getting started](#getting-started) · [Supported media sources](#supported-media-sources) · [Screenshots](#a-first-look) · [User guide](docs/quick-start.md) · [QR setup](#easy-setup-and-device-recovery) · [FAQ](#frequently-asked-questions)
 
-### <img src="docs/assets/avocado/getting-started.png" width="32" alt=""> Set up on your phone, scan your TV and you're ready
+<a name="avocardo-now-playing"></a>
 
-**Set up once. Scan, send and approve. No more typing long passwords, MQTT addresses or API keys using your TV remote.**
+### <img src="docs/assets/avocado/now-playing.png" width="42" alt=""> AvoCARDo Now Playing
 
-Configure AvoCARDo Buddy on your Android phone first, then securely copy your chosen settings to your NVIDIA Shield, Android TV or another compatible device.
+A customisable Home Assistant media card that displays what's playing, including available titles, posters, artwork, descriptions, playback progress and remote controls. Adjust the layout, colours and information to suit your dashboard.
 
-**Configure phone → scan the TV's QR code → approve selected settings on the TV.**
+<a name="avocardo-history"></a>
 
-![Three steps: configure on your phone, scan the TV's pairing QR code, approve transfer on the TV. Encrypted local transfer; no cloud account required.](docs/assets/phone-to-tv-qr.svg)
+### <img src="docs/assets/avocado/history.png" width="42" alt=""> AvoCARDo History
 
-1. **Configure:** Save your MQTT connection, media sources and optional provider credentials on your phone.
-2. **Scan:** On your TV, open **Backup and restore → Transfer over home network → Receive settings**. On your phone, choose **Scan pairing QR** in the same menu and scan the code displayed on the TV.
-3. **Transfer:** In **Send to**, keep the receiving device's ID for a new installation or choose its previous saved identity for a reinstall. Choose your settings, tap **Send selected**, then review and select **Restore selected** on the TV.
+An interactive Home Assistant dashboard that brings together your viewing and listening statistics. Explore what you watch, when you watch it, your favourite genres, the apps and devices you use, and recent activity. Create your own dashboard using a library of statistics cards, flexible layouts and themes.
 
-Your chosen settings are transferred directly over your trusted home network using encryption. No cloud account is required. By default your TV keeps its own unique device identity; restoring a previous identity requires explicit confirmation on the destination. Grant its Android permissions separately, review the settings and enable MQTT when ready.
+<a name="avocardo-buddy"></a>
 
-**[Follow the full phone-to-TV QR setup guide](docs/phone-to-tv.md)**
+### <img src="docs/assets/avocado/buddy.png" width="42" alt=""> AvoCARDo Buddy
 
-<a name="saved-devices-and-identity-recovery"></a>
+An Android and Android TV app that helps bridge the gap between media applications and Home Assistant. Some media apps provide limited playback information: Home Assistant may know something is playing without knowing exactly what. Buddy reads available media sessions and, for supported apps, uses additional local detection methods. Optional metadata enrichment can add more information and artwork. It communicates directly with your MQTT broker and can keep local playback history independently of Home Assistant or MQTT.
 
-### <img src="docs/assets/avocado/buddy.png" width="32" alt=""> Saved devices and identity recovery
+<a name="contents"></a>
 
-**New TV? Reinstalled Buddy? Keep your existing device identity.** AvoCARDo remembers device names and their exact MQTT IDs in an encrypted local address book. With v0.9.12, you can populate it using existing MQTT discovery records instead of typing IDs by hand.
+## <img src="docs/assets/avocado/book.png" width="38" alt=""> Contents
 
-| Setting up a brand-new device | Reinstalling or replacing an existing device |
-|---|---|
-| Select **New device / keep recipient ID**. Your new TV or phone keeps its own identity, separate from your other devices. | Select the saved identity of the retired installation. After confirmation, your replacement can reconnect to the same existing Home Assistant entities, Now Playing cards and associated household History. |
-| Copy selected connection details, app preferences and optional provider settings. | Copy the same settings, plus the intended previous device name and MQTT ID. |
+- [What is AvoCARDo?](#what-is-avocardo)
+- [Key features](#key-features)
+- [A first look — screenshots](#a-first-look)
+- [Supported media sources](#supported-media-sources)
+- [Your data, your home](#your-data-your-home)
+- [How it works](#how-it-works)
+- [Getting started](#getting-started)
+- [Set up once — QR pairing and device recovery](#easy-setup-and-device-recovery)
+  - [Phone-to-TV QR setup](#set-up-on-your-phone-scan-your-tv-and-youre-ready)
+  - [Saved devices and identity recovery](#saved-devices-and-identity-recovery)
+- [Make it your own](#make-it-your-own)
+- [Recent improvements and testing](#recent-improvements-and-testing)
+- [Media information and artwork](#media-information-and-artwork)
+- [Frequently asked questions](#frequently-asked-questions)
+- [Feedback and contributions](#feedback-and-contributions)
+- [Licence and disclaimer](#licence-and-disclaimer)
 
-**One address book, multiple devices.** Share it through encrypted QR or file transfers so another Buddy installation can help you recover your settings later.
+<a name="key-features"></a>
 
-1. Open **MQTT connection → Saved devices → Find registered devices** (also available under **Backup and restore** and the transfer recipient selector).
-2. Review the detected devices and choose **Save selected**. Existing and legacy MQTT identities are supported. You can also add or edit entries manually.
-3. When exporting an encrypted settings file or scanning a pairing QR, choose **Send to** and select the intended device. Choose **New device / keep recipient ID** for an additional installation.
-4. On a reinstalled or replacement device, select and explicitly confirm the previous device identity when restoring. Review your broker settings before re-enabling MQTT.
+## <img src="docs/assets/avocado/features.png" width="38" alt=""> Key features
 
-The saved list is included in encrypted settings transfers and merged when the recipient approves the Saved devices category. It remains available locally after the broker is disconnected; it is not automatically synchronised in the background. Keep another installation or an encrypted backup so you can recover the list after uninstalling.
+Experimental functionality is subject to device compatibility and testing. Monitoring of explicitly selected compatible media-session apps, podcasts and audiobooks is available; additional music and podcast metadata providers remain planned.
 
-Discovery reads retained AvoCARDo MQTT configuration records, not playback data. It uses the existing broker credentials and requires read permission for the discovery topics. No additional Home Assistant integration, administrator recovery code or cloud login is required. Devices whose retained configuration was removed may need manual entry.
+### Now Playing
 
-**Important:** Retire the previous installation before reusing its ID. MQTT and offline recording must be off and outstanding offline journal records/enrollment resolved before changing identities. Recovery does not merge duplicate history or recover deleted local recordings. Both ends need the updated Buddy version for the new transfer format. The [v0.9.12 experimental release](https://github.com/BazzForge/avocardo/releases/tag/v0.9.12) includes device discovery; physical-device acceptance of this workflow is still pending.
+- Live playback information across multiple devices.
+- Film and TV posters, album artwork, descriptions, progress and timings.
+- Playback and remote controls where supported.
+- Multiple media sources with source-specific appearance options.
+- Customisable layouts, colours, text sizes and visibility using a visual editor.
+
+### History
+
+- Automatic playback history with daily, weekly, monthly, yearly and custom periods.
+- Film, TV, online video, music, podcast and audiobook statistics.
+- Hourly viewing patterns, viewing statistics, genres and recent activity.
+- Device and application filters, period comparisons and exports.
+- A library of statistics cards, drag-and-drop layouts, built-in and custom themes.
+- Export selected cards as CSV, PDF or JPG with independent date ranges and Day, Week, Month and Year shortcuts. Visual exports retain the dashboard chart colours; they are summary reports, not complete event logs.
+- Matching Android and Home Assistant export controls, including offline export of downloaded Android reports.
+
+### Buddy
+
+- Android phone, tablet and Android TV support.
+- Background monitoring and additional detection for supported applications.
+- MQTT connectivity, individual device identities and automatic reconnection.
+- Optional external metadata enrichment.
+- Set up once on your phone and securely copy selected settings to your Shield or Android TV by scanning its QR code.
+- Encrypted settings backups and manual transfer alternatives.
+- Local saved-device directory, recipient selection for encrypted transfers and on-demand import of registered MQTT device names and IDs.
+- Standalone local history and optional encrypted offline recording for household synchronisation.
+- Welcome status, a dedicated navigation menu, History refresh and export icons, and optional standalone update notifications.
 
 <a name="a-first-look"></a>
 
@@ -105,111 +138,6 @@ The Home Assistant editor lets you adjust the layout, colours and visible media 
 <p align="center"><a href="docs/showcase/buddy/media-sources.webp"><img src="docs/showcase/buddy/media-sources.webp" width="245" alt="Buddy media source selection"></a> <a href="docs/showcase/buddy/history-export.webp"><img src="docs/showcase/buddy/history-export.webp" width="245" alt="Buddy date ranges and export selection"></a> <a href="docs/showcase/buddy/backup-restore.webp"><img src="docs/showcase/buddy/backup-restore.webp" width="245" alt="Buddy encrypted backup and pairing setup"></a></p>
 
 **[Explore the complete screenshot gallery](docs/showcase.md)** · **[Example exported report](docs/showcase/history/features/history-report-redacted.webp)** · [Latest release](https://github.com/BazzForge/avocardo/releases/latest)
-
-<a name="contents"></a>
-
-## <img src="docs/assets/avocado/book.png" width="38" alt=""> Contents
-
-- [Set up once — QR pairing and device recovery](#easy-setup-and-device-recovery)
-- [Phone-to-TV QR setup](#set-up-on-your-phone-scan-your-tv-and-youre-ready)
-- [Saved devices and identity recovery](#saved-devices-and-identity-recovery)
-- [What is AvoCARDo?](#what-is-avocardo)
-- [Key features](#key-features)
-- [Recent improvements and testing](#recent-improvements-and-testing)
-- [Supported media sources](#supported-media-sources)
-- [Your data, your home](#your-data-your-home)
-- [How it works](#how-it-works)
-- [Getting started](#getting-started)
-- [Make it your own](#make-it-your-own)
-- [Media information and artwork](#media-information-and-artwork)
-- [Frequently asked questions](#frequently-asked-questions)
-- [Feedback and contributions](#feedback-and-contributions)
-- [Licence and disclaimer](#licence-and-disclaimer)
-
-<a name="what-is-avocardo"></a>
-
-## <img src="docs/assets/avocado/overview.png" width="38" alt=""> What is AvoCARDo?
-
-AvoCARDo brings your media playback information into Home Assistant, allowing you to see what's playing across your devices, control compatible media players and explore your viewing and listening history. It consists of three components that can be installed independently according to your needs.
-
-<a name="avocardo-now-playing"></a>
-
-### <img src="docs/assets/avocado/now-playing.png" width="42" alt=""> AvoCARDo Now Playing
-
-A customisable Home Assistant media card that displays what's playing, including available titles, posters, artwork, descriptions, playback progress and remote controls. Adjust the layout, colours and information to suit your dashboard.
-
-<a name="avocardo-history"></a>
-
-### <img src="docs/assets/avocado/history.png" width="42" alt=""> AvoCARDo History
-
-An interactive Home Assistant dashboard that brings together your viewing and listening statistics. Explore what you watch, when you watch it, your favourite genres, the apps and devices you use, and recent activity. Create your own dashboard using a library of statistics cards, flexible layouts and themes.
-
-<a name="avocardo-buddy"></a>
-
-### <img src="docs/assets/avocado/buddy.png" width="42" alt=""> AvoCARDo Buddy
-
-An Android and Android TV app that helps bridge the gap between media applications and Home Assistant. Some media apps provide limited playback information: Home Assistant may know something is playing without knowing exactly what. Buddy reads available media sessions and, for supported apps, uses additional local detection methods. Optional metadata enrichment can add more information and artwork. It communicates directly with your MQTT broker and can keep local playback history independently of Home Assistant or MQTT.
-
-You may think this whole project looks like it's been created by AI. That's because it has! I have no coding skills, but this is far from a one-prompt AI project. I've invested a considerable amount of my own time directing the development, designing the interface, testing, troubleshooting and repeatedly refining AvoCARDo to suit my own needs. It's a personal project that I've decided to share with the community. **— B**
-
-If you enjoy AvoCARDo and would like to buy me a coffee, you can support the project through GitHub Sponsors. It's entirely optional — AvoCARDo will remain free and open source.
-
-[![Buy me a coffee — GitHub Sponsors](https://img.shields.io/badge/Buy%20me%20a%20coffee-GitHub%20Sponsors-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/BazzForge)
-
-<a name="key-features"></a>
-
-## <img src="docs/assets/avocado/features.png" width="38" alt=""> Key features
-
-Experimental functionality is subject to device compatibility and testing. Monitoring of explicitly selected compatible media-session apps, podcasts and audiobooks is available; additional music and podcast metadata providers remain planned.
-
-### Now Playing
-
-- Live playback information across multiple devices.
-- Film and TV posters, album artwork, descriptions, progress and timings.
-- Playback and remote controls where supported.
-- Multiple media sources with source-specific appearance options.
-- Customisable layouts, colours, text sizes and visibility using a visual editor.
-
-### History
-
-- Automatic playback history with daily, weekly, monthly, yearly and custom periods.
-- Film, TV, online video, music, podcast and audiobook statistics.
-- Hourly viewing patterns, viewing statistics, genres and recent activity.
-- Device and application filters, period comparisons and exports.
-- A library of statistics cards, drag-and-drop layouts, built-in and custom themes.
-- Export selected cards as CSV, PDF or JPG with independent date ranges and Day, Week, Month and Year shortcuts. Visual exports retain the dashboard chart colours; they are summary reports, not complete event logs.
-- Matching Android and Home Assistant export controls, including offline export of downloaded Android reports.
-
-### Buddy
-
-- Android phone, tablet and Android TV support.
-- Background monitoring and additional detection for supported applications.
-- MQTT connectivity, individual device identities and automatic reconnection.
-- Optional external metadata enrichment.
-- Set up once on your phone and securely copy selected settings to your Shield or Android TV by scanning its QR code.
-- Encrypted settings backups and manual transfer alternatives.
-- Local saved-device directory, recipient selection for encrypted transfers and on-demand import of registered MQTT device names and IDs.
-- Standalone local history and optional encrypted offline recording for household synchronisation.
-- Welcome status, a dedicated navigation menu, History refresh and export icons, and optional standalone update notifications.
-
-<a name="recent-improvements-and-testing"></a>
-
-## <img src="docs/assets/avocado/features.png" width="38" alt=""> Recent improvements and testing
-
-- **History (v0.6.9–v0.7.2):** CSV, PDF and JPG exports, selected cards, date ranges and matching chart colours.
-- **Installation and updates (v0.7.3–v0.7.6):** separate experimental HA packages, clean install and restart-upgrade checks, improved retry behaviour and Marketplace packaging preparation.
-- **Security and release checks (v0.7.7–v0.9.1):** stricter MQTT request parsing, privacy regression checks, APK asset integrity and exact dependency inventory review.
-- **Interface and History (v0.9.2–v0.9.6):** persistent scrollbars, balanced Android History margins, calendar-aware comparisons, friendlier missing-history states, covered offline household comparisons and a simplified navigation menu. See the release notes for details.
-
-- **Navigation (v0.9.16 candidate):** software updates and troubleshooting share Diagnostics & updates; About and licences retains project information and attribution.
-- **History display repair (v0.9.15):** live household reports include recovered SmartTube display titles; offline snapshots exclude external display metadata. Matched public TMDB/TVmaze posters are loaded natively with provider consent and bounded visible-list memory caching. Device validation pending.
-- **Interface refinements (v0.9.14):** consistent native action spacing, grouped navigation, simpler settings panels, reduced idle UI refresh work and background Now Playing artwork decoding. Device performance and visual acceptance pending.
-- **Avocado Soft (v0.9.13):** warm cream and olive-green light theme, matching dark palette, rounded flat native controls and QR action tiles. API-27+ navigation-bar styling is isolated from the Android 8.0 base theme. Phone and TV visual acceptance pending.
-- **Device identity (v0.9.11–v0.9.12):** encrypted saved-device lists, targeted settings transfers, retained MQTT discovery import and improved recipient selection visibility. Physical-device validation of the discovery workflow remains outstanding.
-
-**Maintainer testing — v0.9.1:** All seven reported checks passed, covering Welcome/Now Playing, History and thumbnails, exports, settings, retained history after updating, Shield remote navigation and Samsung update checking. These results do not certify clean installations, other devices or official Marketplace availability.
-
-See [release notes](https://github.com/BazzForge/avocardo/releases), [device acceptance and readiness](docs/public-readiness.md) and [beta test guide](docs/beta-testing.md). The project remains experimental.
 
 <a name="supported-media-sources"></a>
 
@@ -290,6 +218,56 @@ Enable **Notify me when an update is available** in that section for optional An
 
 AvoCARDo is free and open source, with no subscription or developer account required.
 
+<a name="easy-setup-and-device-recovery"></a>
+
+## Set up once. Take your settings with you.
+
+**One of Buddy's most useful features is getting another device ready without starting from scratch.** Configure AvoCARDo on your phone, then use encrypted QR pairing or a password-protected settings file to copy what you choose to your TV or another Android device. The saved-device list helps you set up additional devices and recover previous MQTT identities when reinstalling.
+
+<a name="set-up-on-your-phone-scan-your-tv-and-youre-ready"></a>
+
+### <img src="docs/assets/avocado/getting-started.png" width="32" alt=""> Set up on your phone, scan your TV and you're ready
+
+**Set up once. Scan, send and approve. No more typing long passwords, MQTT addresses or API keys using your TV remote.**
+
+Configure AvoCARDo Buddy on your Android phone first, then securely copy your chosen settings to your NVIDIA Shield, Android TV or another compatible device.
+
+**Configure phone → scan the TV's QR code → approve selected settings on the TV.**
+
+![Three steps: configure on your phone, scan the TV's pairing QR code, approve transfer on the TV. Encrypted local transfer; no cloud account required.](docs/assets/phone-to-tv-qr.svg)
+
+1. **Configure:** Save your MQTT connection, media sources and optional provider credentials on your phone.
+2. **Scan:** On your TV, open **Backup and restore → Transfer over home network → Receive settings**. On your phone, choose **Scan pairing QR** in the same menu and scan the code displayed on the TV.
+3. **Transfer:** In **Send to**, keep the receiving device's ID for a new installation or choose its previous saved identity for a reinstall. Choose your settings, tap **Send selected**, then review and select **Restore selected** on the TV.
+
+Your chosen settings are transferred directly over your trusted home network using encryption. No cloud account is required. By default your TV keeps its own unique device identity; restoring a previous identity requires explicit confirmation on the destination. Grant its Android permissions separately, review the settings and enable MQTT when ready.
+
+**[Follow the full phone-to-TV QR setup guide](docs/phone-to-tv.md)**
+
+<a name="saved-devices-and-identity-recovery"></a>
+
+### <img src="docs/assets/avocado/buddy.png" width="32" alt=""> Saved devices and identity recovery
+
+**New TV? Reinstalled Buddy? Keep your existing device identity.** AvoCARDo remembers device names and their exact MQTT IDs in an encrypted local address book. With v0.9.12, you can populate it using existing MQTT discovery records instead of typing IDs by hand.
+
+| Setting up a brand-new device | Reinstalling or replacing an existing device |
+|---|---|
+| Select **New device / keep recipient ID**. Your new TV or phone keeps its own identity, separate from your other devices. | Select the saved identity of the retired installation. After confirmation, your replacement can reconnect to the same existing Home Assistant entities, Now Playing cards and associated household History. |
+| Copy selected connection details, app preferences and optional provider settings. | Copy the same settings, plus the intended previous device name and MQTT ID. |
+
+**One address book, multiple devices.** Share it through encrypted QR or file transfers so another Buddy installation can help you recover your settings later.
+
+1. Open **MQTT connection → Saved devices → Find registered devices** (also available under **Backup and restore** and the transfer recipient selector).
+2. Review the detected devices and choose **Save selected**. Existing and legacy MQTT identities are supported. You can also add or edit entries manually.
+3. When exporting an encrypted settings file or scanning a pairing QR, choose **Send to** and select the intended device. Choose **New device / keep recipient ID** for an additional installation.
+4. On a reinstalled or replacement device, select and explicitly confirm the previous device identity when restoring. Review your broker settings before re-enabling MQTT.
+
+The saved list is included in encrypted settings transfers and merged when the recipient approves the Saved devices category. It remains available locally after the broker is disconnected; it is not automatically synchronised in the background. Keep another installation or an encrypted backup so you can recover the list after uninstalling.
+
+Discovery reads retained AvoCARDo MQTT configuration records, not playback data. It uses the existing broker credentials and requires read permission for the discovery topics. No additional Home Assistant integration, administrator recovery code or cloud login is required. Devices whose retained configuration was removed may need manual entry.
+
+**Important:** Retire the previous installation before reusing its ID. MQTT and offline recording must be off and outstanding offline journal records/enrollment resolved before changing identities. Recovery does not merge duplicate history or recover deleted local recordings. Both ends need the updated Buddy version for the new transfer format. The [v0.9.12 experimental release](https://github.com/BazzForge/avocardo/releases/tag/v0.9.12) includes device discovery; physical-device acceptance of this workflow is still pending.
+
 <a name="make-it-your-own"></a>
 
 ## <img src="docs/assets/avocado/customisation.png" width="38" alt=""> Make it your own
@@ -334,6 +312,25 @@ Or create your own theme using the built-in colour editor, with individual colou
 Whether you prefer a minimalist media card or a comprehensive statistics dashboard, you can make AvoCARDo your own.
 
 **[Explore the visual showcase](docs/showcase.md)** — real device screenshots are planned; the existing artwork is illustrative.
+
+<a name="recent-improvements-and-testing"></a>
+
+## <img src="docs/assets/avocado/features.png" width="38" alt=""> Recent improvements and testing
+
+- **History (v0.6.9–v0.7.2):** CSV, PDF and JPG exports, selected cards, date ranges and matching chart colours.
+- **Installation and updates (v0.7.3–v0.7.6):** separate experimental HA packages, clean install and restart-upgrade checks, improved retry behaviour and Marketplace packaging preparation.
+- **Security and release checks (v0.7.7–v0.9.1):** stricter MQTT request parsing, privacy regression checks, APK asset integrity and exact dependency inventory review.
+- **Interface and History (v0.9.2–v0.9.6):** persistent scrollbars, balanced Android History margins, calendar-aware comparisons, friendlier missing-history states, covered offline household comparisons and a simplified navigation menu. See the release notes for details.
+
+- **Navigation (v0.9.16 candidate):** software updates and troubleshooting share Diagnostics & updates; About and licences retains project information and attribution.
+- **History display repair (v0.9.15):** live household reports include recovered SmartTube display titles; offline snapshots exclude external display metadata. Matched public TMDB/TVmaze posters are loaded natively with provider consent and bounded visible-list memory caching. Device validation pending.
+- **Interface refinements (v0.9.14):** consistent native action spacing, grouped navigation, simpler settings panels, reduced idle UI refresh work and background Now Playing artwork decoding. Device performance and visual acceptance pending.
+- **Avocado Soft (v0.9.13):** warm cream and olive-green light theme, matching dark palette, rounded flat native controls and QR action tiles. API-27+ navigation-bar styling is isolated from the Android 8.0 base theme. Phone and TV visual acceptance pending.
+- **Device identity (v0.9.11–v0.9.12):** encrypted saved-device lists, targeted settings transfers, retained MQTT discovery import and improved recipient selection visibility. Physical-device validation of the discovery workflow remains outstanding.
+
+**Maintainer testing — v0.9.1:** All seven reported checks passed, covering Welcome/Now Playing, History and thumbnails, exports, settings, retained history after updating, Shield remote navigation and Samsung update checking. These results do not certify clean installations, other devices or official Marketplace availability.
+
+See [release notes](https://github.com/BazzForge/avocardo/releases), [device acceptance and readiness](docs/public-readiness.md) and [beta test guide](docs/beta-testing.md). The project remains experimental.
 
 <a name="media-information-and-artwork"></a>
 
@@ -465,6 +462,12 @@ Of course! Feedback, bug reports, suggestions and code contributions are always 
 ## <img src="docs/assets/avocado/feedback.png" width="38" alt=""> Feedback and contributions
 
 Testing on a spare device? See the [beta testing guide and compatibility evidence](docs/beta-testing.md) for reproducible tests and safe reporting. The project remains experimental.
+
+You may think this whole project looks like it's been created by AI. That's because it has! I have no coding skills, but this is far from a one-prompt AI project. I've invested a considerable amount of my own time directing the development, designing the interface, testing, troubleshooting and repeatedly refining AvoCARDo to suit my own needs. It's a personal project that I've decided to share with the community. **— B**
+
+If you enjoy AvoCARDo and would like to buy me a coffee, you can support the project through GitHub Sponsors. It's entirely optional — AvoCARDo will remain free and open source.
+
+[![Buy me a coffee — GitHub Sponsors](https://img.shields.io/badge/Buy%20me%20a%20coffee-GitHub%20Sponsors-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/BazzForge)
 
 AvoCARDo started as a personal project, but sharing it with the community opens up opportunities to make it even better.
 
