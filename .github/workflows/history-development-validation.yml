@@ -199,3 +199,5 @@ jobs:
           path: ${{ runner.temp }}/avocardo-dependency-review/
           if-no-files-found: error
           retention-days: 14
+      - name: Verify dependency identities against reviewed inventory baseline
+        run: python3 tools/check_dependency_drift.py tools/dependency-baseline.json "$RUNNER_TEMP/avocardo-dependency-review/inventory.json"

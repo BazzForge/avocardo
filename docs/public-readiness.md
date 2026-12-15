@@ -19,7 +19,8 @@ Status: experimental test releases. This is a living acceptance record, not a ce
 - [x] v0.8.0 post-merge validation passed (run 49553322653); maintainer confirmed Shield delivery.
 - [x] v0.9.0 expanded frontend and built APK integrity checks passed in post-merge run 49556384201; maintainer confirmed Shield delivery. These checks do not establish legal clearance or device compatibility.
 
-- [ ] v0.9.1 exact dependency inventory and embedded notice review evidence: CI collection added; inspect actual candidate inventory before recording a pass. Missing notices require upstream review.
+- [x] v0.9.1 dependency inventory generated (post-merge run 49558262326, artifact 16888495032). 38 entries, 36 distinct coordinate/artifact pairs, all coordinates present in THIRD_PARTY_NOTICES.md. No embedded notice files detected. Upstream notice completeness remains outstanding.
+- [ ] Dependency identity drift gate added: verify CI before recording a pass. Changes require explicit baseline and notice review; matching identities do not establish byte-level equality or legal clearance.
 
 ## Before recommending general installation
 

@@ -1,0 +1,151 @@
+{
+  "source_run": 49558262326,
+  "source_version": "0.9.1",
+  "status": "inventory baseline; not licensing approval",
+  "artifacts": [
+    {
+      "coordinate": "androidx.activity:activity:1.8.1",
+      "artifact": "activity-1.8.1.aar"
+    },
+    {
+      "coordinate": "androidx.annotation:annotation-experimental:1.4.0",
+      "artifact": "annotation-experimental-1.4.0.aar"
+    },
+    {
+      "coordinate": "androidx.annotation:annotation-jvm:1.6.0",
+      "artifact": "annotation-jvm-1.6.0.jar"
+    },
+    {
+      "coordinate": "androidx.arch.core:core-common:2.2.0",
+      "artifact": "core-common-2.2.0.jar"
+    },
+    {
+      "coordinate": "androidx.arch.core:core-runtime:2.2.0",
+      "artifact": "core-runtime-2.2.0.aar"
+    },
+    {
+      "coordinate": "androidx.collection:collection:1.1.0",
+      "artifact": "collection-1.1.0.jar"
+    },
+    {
+      "coordinate": "androidx.concurrent:concurrent-futures:1.1.0",
+      "artifact": "concurrent-futures-1.1.0.jar"
+    },
+    {
+      "coordinate": "androidx.core:core-ktx:1.13.1",
+      "artifact": "core-ktx-1.13.1.aar"
+    },
+    {
+      "coordinate": "androidx.core:core:1.13.1",
+      "artifact": "core-1.13.1.aar"
+    },
+    {
+      "coordinate": "androidx.customview:customview:1.0.0",
+      "artifact": "customview-1.0.0.aar"
+    },
+    {
+      "coordinate": "androidx.fragment:fragment:1.8.5",
+      "artifact": "fragment-1.8.5.aar"
+    },
+    {
+      "coordinate": "androidx.interpolator:interpolator:1.0.0",
+      "artifact": "interpolator-1.0.0.aar"
+    },
+    {
+      "coordinate": "androidx.lifecycle:lifecycle-common:2.6.2",
+      "artifact": "lifecycle-common-2.6.2.jar"
+    },
+    {
+      "coordinate": "androidx.lifecycle:lifecycle-livedata-core:2.6.2",
+      "artifact": "lifecycle-livedata-core-2.6.2.aar"
+    },
+    {
+      "coordinate": "androidx.lifecycle:lifecycle-livedata:2.6.2",
+      "artifact": "lifecycle-livedata-2.6.2.aar"
+    },
+    {
+      "coordinate": "androidx.lifecycle:lifecycle-runtime:2.6.2",
+      "artifact": "lifecycle-runtime-2.6.2.aar"
+    },
+    {
+      "coordinate": "androidx.lifecycle:lifecycle-viewmodel-savedstate:2.6.2",
+      "artifact": "lifecycle-viewmodel-savedstate-2.6.2.aar"
+    },
+    {
+      "coordinate": "androidx.lifecycle:lifecycle-viewmodel:2.6.2",
+      "artifact": "lifecycle-viewmodel-2.6.2.aar"
+    },
+    {
+      "coordinate": "androidx.loader:loader:1.0.0",
+      "artifact": "loader-1.0.0.aar"
+    },
+    {
+      "coordinate": "androidx.profileinstaller:profileinstaller:1.3.1",
+      "artifact": "profileinstaller-1.3.1.aar"
+    },
+    {
+      "coordinate": "androidx.savedstate:savedstate:1.2.1",
+      "artifact": "savedstate-1.2.1.aar"
+    },
+    {
+      "coordinate": "androidx.startup:startup-runtime:1.1.1",
+      "artifact": "startup-runtime-1.1.1.aar"
+    },
+    {
+      "coordinate": "androidx.tracing:tracing:1.0.0",
+      "artifact": "tracing-1.0.0.aar"
+    },
+    {
+      "coordinate": "androidx.versionedparcelable:versionedparcelable:1.1.1",
+      "artifact": "versionedparcelable-1.1.1.aar"
+    },
+    {
+      "coordinate": "androidx.viewpager:viewpager:1.0.0",
+      "artifact": "viewpager-1.0.0.aar"
+    },
+    {
+      "coordinate": "com.google.guava:listenablefuture:1.0",
+      "artifact": "listenablefuture-1.0.jar"
+    },
+    {
+      "coordinate": "com.google.zxing:core:3.4.1",
+      "artifact": "core-3.4.1.jar"
+    },
+    {
+      "coordinate": "com.journeyapps:zxing-android-embedded:4.3.0",
+      "artifact": "zxing-android-embedded-4.3.0.aar"
+    },
+    {
+      "coordinate": "org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5",
+      "artifact": "org.eclipse.paho.client.mqttv3-1.2.5.jar"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib-common:1.8.22",
+      "artifact": "kotlin-stdlib-common-1.8.22.jar"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.22",
+      "artifact": "kotlin-stdlib-jdk7-1.8.22.jar"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22",
+      "artifact": "kotlin-stdlib-jdk8-1.8.22.jar"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib:1.8.22",
+      "artifact": "kotlin-stdlib-1.8.22.jar"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.4",
+      "artifact": "kotlinx-coroutines-android-1.6.4.jar"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.6.4",
+      "artifact": "kotlinx-coroutines-core-jvm-1.6.4.jar"
+    },
+    {
+      "coordinate": "org.jetbrains:annotations:13.0",
+      "artifact": "annotations-13.0.jar"
+    }
+  ]
+}

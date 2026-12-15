@@ -4,6 +4,10 @@ Reviewed 8 December 2026; release evidence collection updated 15 December 2026. 
 
 Starting with the v0.9.1 candidate, release CI collects the resolved Android runtime artifact inventory with SHA-256 hashes, sizes and embedded notice files into a review artifact. The local artifact index, which contains absolute runner paths, is not uploaded. An inventory is evidence for review, not a completed third-party licence bundle; upstream notices and provider terms still require assessment.
 
+## 15 December 2026 — v0.9.1 dependency inventory reconciliation
+
+The [post-merge build](https://github.com/BazzForge/avocardo/actions/runs/49558262326) produced 38 runtime entries (36 distinct coordinate/artifact pairs), with no embedded notice files detected. All 36 coordinates appear in the existing preliminary notice inventory. This confirms inventory coverage, not completeness of copyright or licence obligations. The observed coordinate/artifact pairs are recorded in `tools/dependency-baseline.json`; release validation rejects added or removed identities until the baseline and notices are explicitly reviewed. Artifact hashes remain in CI evidence but the drift gate compares identities, not bytes. Review upstream notices, provider terms and distribution rights separately.
+
 ## AvoCARDo's own code
 
 BazzForge approved Apache-2.0 for the original Android, dashboard and integration software on 8 December 2026. The full [licence](../LICENSE) and [project notice](../NOTICE) are committed. Apache-2.0 allows use, modification and redistribution with copyright/licence/notice obligations and an express patent grant. Contribution ownership and third-party obligations still need review. Licence approval alone does not authorise publication. The development repository is now public and experimental releases are published; the full rights review remains outstanding.
