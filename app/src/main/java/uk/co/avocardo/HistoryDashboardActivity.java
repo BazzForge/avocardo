@@ -75,7 +75,7 @@ public final class HistoryDashboardActivity extends Activity {
         switchScope.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("History source")
             .setSingleChoiceItems(new String[]{"This device only","All household devices"},household?1:0,(d,n)->{
                 d.dismiss();if(household!=(n==1)){household=n==1;getPreferences(MODE_PRIVATE).edit().putBoolean(SCOPE_PREF,household).apply();openPage();}
-            }).setNegativeButton("Cancel",null).show());
+            }).setNeutralButton("History settings",(d,w)->{setResult(RESULT_HISTORY_SETTINGS);finish();}).setNegativeButton("Cancel",null).show());
         android.widget.ImageButton export=toolbarIcon(R.drawable.history_export,"Export history");
         LinearLayout.LayoutParams exportSize=new LinearLayout.LayoutParams(dp(44),dp(44));exportSize.leftMargin=dp(5);bar.addView(export,exportSize);
         export.setOnClickListener(v->{if(web!=null&&!exportBusy&&pendingExport==null)web.evaluateJavascript("window.buddyOpenHistoryExport()",null);});
@@ -206,14 +206,16 @@ public final class HistoryDashboardActivity extends Activity {
                 String id="";
                 try{
                     JSONObject body=new JSONObject(message);id=body.getString("id");
-                    if(!id.matches("[0-9]{1,12}")||body.length()!=2)throw new IllegalArgumentException("Invalid request");
+                    final boolean comparison=body.optBoolean("offline_comparison",false);
+                    if(!id.matches("[0-9]{1,12}")||body.length()!=(comparison?3:2)||comparison&&(!shared||!Boolean.TRUE.equals(body.opt("offline_comparison"))))throw new IllegalArgumentException("Invalid request");
                     final String requestId=id;
                     Map<String,String> query=validateQuery(body.getJSONObject("query"));
                     jobs.execute(()->{
                         try{
                             if(!active||owner!=generation)return;
                             JSONObject data;
-                            if(shared)data=HistoryCache.fetch(HistoryDashboardActivity.this,query);
+                            if(comparison)data=HistoryCache.offlineComparison(HistoryDashboardActivity.this,query);
+                            else if(shared)data=HistoryCache.fetch(HistoryDashboardActivity.this,query);
                             else{
                                 Map<String,String> filters=new LinkedHashMap<>(query);
                                 String period=filters.remove("period"),first=filters.remove("start"),last=filters.remove("end");

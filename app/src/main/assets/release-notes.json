@@ -1,4 +1,10 @@
 {
+  "0.9.6": [
+    "Household period comparisons can use previously downloaded encrypted history when offline, where the complete earlier date range is covered.",
+    "Downloaded comparison totals are identified as such. Missing dates remain unavailable rather than being treated as zero, and older cached periods use accurate labels.",
+    "Offline comparison does not create extra history downloads or use filtered totals that cannot be reconstructed.",
+    "Removed the duplicate History settings entry from the main navigation menu. History settings remain accessible from the Source menu on the History screen."
+  ],
   "0.9.5": [
     "The standalone Period comparison card now offers Yearly instead of All time. Other statistics retain All time.",
     "Friendlier comparison messages distinguish missing earlier records from a recorded zero, loading and offline availability. The current period's total stays visible when earlier history is unavailable.",

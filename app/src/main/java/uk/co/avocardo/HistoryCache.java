@@ -201,6 +201,45 @@ final class HistoryCache {
         if(!binding.equals(route(c)))throw new IllegalStateException("MQTT route changed");
         return merged;
     }
+    /** Read only a bounded, unfiltered comparison from existing encrypted downloads.
+     * Never return this partial summary to a normal full-report request. */
+    static JSONObject offlineComparison(Context c,Map<String,String> query)throws Exception{
+        if(query.size()!=3||!"custom".equals(query.get("period"))||!query.containsKey("start")||!query.containsKey("end"))
+            throw new IllegalArgumentException("Offline comparison requires unfiltered dates");
+        String binding=route(c);
+        for(String period:new String[]{"all","month","week","today"}){
+            HistorySnapshotPolicy.checkCancelled();
+            JSONObject base;
+            try{base=load(c,binding,period);}catch(Exception failure){HistorySnapshotPolicy.rethrowCancellation(failure);continue;}
+            if(base==null)continue;
+            JSONObject summary=comparisonFromSnapshot(base,query.get("start"),query.get("end"));
+            if(summary!=null&&binding.equals(route(c)))return summary;
+        }
+        throw new IllegalStateException("Earlier dates not downloaded");
+    }
+
+    static JSONObject comparisonFromSnapshot(JSONObject base,String start,String end)throws Exception{
+        LocalDate first=LocalDate.parse(start),last=LocalDate.parse(end);
+        long days=java.time.temporal.ChronoUnit.DAYS.between(first,last)+1;
+        if(days<1||days>730||!"household".equals(base.optString("scope"))||base.optLong("cached_ms",0)<=0)return null;
+        LocalDate from=LocalDate.parse(base.getString("from")),to=LocalDate.parse(base.getString("to"));
+        String coverage=base.optString("coverage_start","");
+        if(coverage.isEmpty()||"null".equals(coverage)||first.isBefore(from)||last.isAfter(to)||first.isBefore(LocalDate.parse(coverage)))return null;
+        JSONObject daily=base.optJSONObject("daily");
+        if(daily==null)return null;
+        double total=0;
+        for(LocalDate date=first;!date.isAfter(last);date=date.plusDays(1)){
+            Object value=daily.opt(date.toString());
+            if(!(value instanceof Number))return null;
+            double seconds=((Number)value).doubleValue();
+            if(!Double.isFinite(seconds)||seconds<0||seconds>1e12)return null;
+            total+=seconds;
+        }
+        return new JSONObject().put("scope","household").put("from",start).put("to",end)
+            .put("zone",base.getString("zone")).put("coverage_start",coverage).put("seconds",total)
+            .put("cached_ms",base.getLong("cached_ms")).put("comparison_snapshot",true);
+    }
+
     private static JSONObject mergePending(Context c,String route,JSONObject base,Map<String,String> query)throws Exception{
         JSONObject snapshot=base.optJSONObject("journal_snapshot");
         if(snapshot==null)return base;

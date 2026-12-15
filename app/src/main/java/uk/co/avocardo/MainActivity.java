@@ -30,8 +30,8 @@ public class MainActivity extends Activity {
     private LinearLayout drawerOverlay,drawerPanel,drawerRows;
     private boolean drawerOpen;
     private final java.util.LinkedHashMap<String,Button> drawerItems=new java.util.LinkedHashMap<>();
-    private static final String[] DRAWER_ORDER={"Welcome","History","History settings","Monitoring","Media sources","Offline recording","MQTT connection","Backup and restore","Diagnostics","About and licences","Appearance & accessibility","Privacy"};
-    private static final String[] DRAWER_ICONS={"⌂","▥","⚙","◉","▤","⇄","↔","▣","≡","ⓘ","Aa","◇"};
+    private static final String[] DRAWER_ORDER={"Welcome","History","Monitoring","Media sources","Offline recording","MQTT connection","Backup and restore","Diagnostics","About and licences","Appearance & accessibility","Privacy"};
+    private static final String[] DRAWER_ICONS={"⌂","▥","◉","▤","⇄","↔","▣","≡","ⓘ","Aa","◇"};
     private android.graphics.drawable.GradientDrawable menuShape(int fill,int edge){
         android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();
         d.setColor(fill);d.setCornerRadius(dp(10));

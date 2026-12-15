@@ -101,3 +101,8 @@ assert.match(missing[1].detail,/Not enough history yet/);
 assert.ok(!missing.some(r=>r.label==="Change"));
 const recordedZero=tools.model(current,{...noEarlier,coverage_start:"2026-11-01"},"",{period:"month"},x=>x).cards.find(c=>c.key==="comparison").rows;
 assert.equal(recordedZero[1].seconds,0);
+
+assert.deepEqual(plain(compare({period:"today"},{from:"2026-12-14",to:"2026-12-14",cached_previous_period:true}).labels),["Downloaded range","Previous range"]);
+const downloadedComparison=tools.model(current,{...noEarlier,seconds:60,coverage_start:"2026-11-01",comparison_snapshot:true},"",{period:"month"},x=>x).cards.find(c=>c.key==="comparison");
+assert.match(downloadedComparison.note,/downloaded household history/);
+assert.equal(downloadedComparison.rows[1].seconds,60);

@@ -1,0 +1,23 @@
+"""Ensure History settings are reachable without a duplicate navigation row."""
+from pathlib import Path
+import re
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1] / "app/src/main/java/uk/co/avocardo"
+
+
+class HistoryNavigationTest(unittest.TestCase):
+    def test_drawer_and_icons_stay_aligned(self):
+        source = (ROOT / "MainActivity.java").read_text()
+        order = re.search(r'DRAWER_ORDER=\{([^}]+)\}', source).group(1)
+        icons = re.search(r'DRAWER_ICONS=\{([^}]+)\}', source).group(1)
+        names = re.findall(r'"([^"]+)"', order)
+        self.assertEqual(names[:3], ["Welcome", "History", "Monitoring"])
+        self.assertNotIn("History settings", names)
+        self.assertEqual(len(names), len(re.findall(r'"([^"]+)"', icons)))
+        self.assertIn('finishPage("History settings")', source)
+        self.assertIn('if(result==HistoryDashboardActivity.RESULT_HISTORY_SETTINGS)showNativePage("History settings")', source)
+
+    def test_history_source_dialog_retains_settings(self):
+        source = (ROOT / "HistoryDashboardActivity.java").read_text()
+        self.assertIn('.setNeutralButton("History settings",(d,w)->{setResult(RESULT_HISTORY_SETTINGS);finish();})', source)
