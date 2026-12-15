@@ -48,9 +48,19 @@ for(const source of ["YouTube","YouTube (test)","SmartTube"]){
  assert.equal(local.children[0].href,"https://www.youtube.com/");
  assert.equal(local.children[0].textContent,"YouTube content · local Android media session");
 }
-const legacy=sandbox.testCredits({source:"SmartTube",metadataSource:"YouTube Data API",artworkSource:"YouTube thumbnail"});
+// Explicit current provenance has its own credit; older markers still use the legacy label.
+const apiTitle=sandbox.testCredits({source:"SmartTube",metadataSource:"YouTube Data API",artworkSource:"YouTube thumbnail"});
+assert.equal(apiTitle.children.length,1);
+assert.equal(apiTitle.children[0].textContent,"Title: YouTube Data API");
+assert.equal(apiTitle.children[0].href,"https://www.youtube.com/");
+const thumbnail=sandbox.testCredits({source:"SmartTube",metadataSource:"Android media session",artworkSource:"YouTube display thumbnail"});
+assert.equal(thumbnail.children.length,1);
+assert.equal(thumbnail.children[0].textContent,"Thumbnail: YouTube");
+assert.equal(thumbnail.children[0].href,"https://www.youtube.com/");
+const legacy=sandbox.testCredits({source:"SmartTube",metadataSource:"local",artworkSource:"YouTube thumbnail"});
 assert.equal(legacy.children.length,1);
 assert.match(legacy.children[0].textContent,/legacy external data/);
+assert.equal(legacy.children[0].href,"https://www.youtube.com/");
 // Mixed-provider data and artwork retain both credits without trusting foreign record URLs.
 const mixed=sandbox.testCredits({metadataSource:"TVmaze",artworkSource:"TMDB",metadataUrl:"https://www.tvmaze.com/episodes/123?private=1"});
 assert.equal(mixed.children.length,4);
