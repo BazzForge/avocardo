@@ -17,7 +17,9 @@ Status: experimental test releases. This is a living acceptance record, not a ce
 - [x] Documented beta acceptance scenarios and compatibility evidence: [beta testing guide](beta-testing.md). This is a test plan, not completed device acceptance.
 
 - [x] v0.8.0 post-merge validation passed (run 49553322653); maintainer confirmed Shield delivery.
-- [ ] v0.9.0 expanded frontend and built APK integrity checks: implementation added; verify candidate CI before recording a pass. These checks do not establish legal clearance or device compatibility.
+- [x] v0.9.0 expanded frontend and built APK integrity checks passed in post-merge run 49556384201; maintainer confirmed Shield delivery. These checks do not establish legal clearance or device compatibility.
+
+- [ ] v0.9.1 exact dependency inventory and embedded notice review evidence: CI collection added; inspect actual candidate inventory before recording a pass. Missing notices require upstream review.
 
 ## Before recommending general installation
 
