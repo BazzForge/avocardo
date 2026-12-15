@@ -209,7 +209,12 @@ public class MainActivity extends Activity {
         long published=d.optLong("last_successful_state_publish_ms",0);
         boolean mqttOn=prefs.getBoolean("mqtt_enabled",false);
         String status=MediaListener.mqttStatus;
-        connectionHealth.setText(FriendlyStatus.connection(mqttOn,status,published,System.currentTimeMillis()));
+        String transport="";
+        if(mqttOn){
+            try{transport="\n"+MqttTransportPolicy.description(prefs.getString("broker",""));}
+            catch(RuntimeException unavailable){transport="\nConnection security unavailable";}
+        }
+        connectionHealth.setText(FriendlyStatus.connection(mqttOn,status,published,System.currentTimeMillis())+transport);
         connectionHealth.setTextColor(FriendlyStatus.connected(mqttOn,status)?GREEN:WHITE);
         connectionTechnical.setText(getString(R.string.connection_overview,
             getString(mqttOn?R.string.mqtt_on:R.string.mqtt_off),status,d.optInt("connections_this_process",0),
@@ -805,8 +810,36 @@ public class MainActivity extends Activity {
         LinearLayout mqttConnection=mqttPanel;
         mqttConnection.addView(label("Use an encrypted MQTT connection (ssl://) where possible. Plain tcp:// is only for trusted private networks or encrypted tunnels. Save your settings before turning MQTT on.",13,MUTED));
         EditText name=field(mqttConnection,"Device name","device_name","Living Room TV / Android phone",false), broker=field(mqttConnection,"MQTT broker address","broker","ssl://broker.example:8883",false), user=field(mqttConnection,"MQTT username","username","Dedicated MQTT account",false), pass=field(mqttConnection,"MQTT password","password","Password",true);
-        button(mqttConnection,"Save MQTT settings",()->{String address=broker.getText().toString().trim();if(!address.isEmpty()&&!ConnectionChecks.validBroker(address)){broker.setError("Enter the MQTT address and port, starting with ssl:// or tcp://.");return;}if(!prefs.edit().putString("device_name",name.getText().toString()).putString("broker",address).putString("username",user.getText().toString()).putString("password",pass.getText().toString()).commit()){credentialSaveFailed();return;}Toast.makeText(this,"Settings saved",Toast.LENGTH_SHORT).show();});
-        connectionButton(mqttConnection,"Test MQTT connection",()->{String uri=broker.getText().toString().trim(),u=user.getText().toString(),p=pass.getText().toString();return ()->ConnectionChecks.mqtt(uri,u,p);});
+        TextView transportStatus=label("",14,MUTED);mqttConnection.addView(transportStatus);
+        CheckBox plainConsent=new CheckBox(this);plainConsent.setText(MqttTransportPolicy.ACKNOWLEDGEMENT);plainConsent.setTextColor(WHITE);mqttConnection.addView(plainConsent);
+        Runnable showTransport=()->{
+            String address=broker.getText().toString().trim();
+            boolean plain=MqttTransportPolicy.isPlain(address);
+            transportStatus.setText(MqttTransportPolicy.description(address)+(plain?"\n"+MqttTransportPolicy.WARNING:""));
+            transportStatus.setTextColor(plain?Appearance.warning(this):MUTED);
+            plainConsent.setVisibility(plain?View.VISIBLE:View.GONE);
+        };
+        broker.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence value,int start,int count,int after){}
+            public void onTextChanged(CharSequence value,int start,int before,int count){plainConsent.setChecked(false);showTransport.run();}
+            public void afterTextChanged(android.text.Editable value){}
+        });
+        showTransport.run();
+        button(mqttConnection,"Save MQTT settings",()->{
+            String address=broker.getText().toString().trim();
+            if(!address.isEmpty()&&!ConnectionChecks.validBroker(address)){broker.setError("Enter the MQTT address and port, starting with ssl:// or tcp://.");return;}
+            if(!MqttTransportPolicy.maySave(address,plainConsent.isChecked())){
+                Toast.makeText(this,"Acknowledge the unencrypted MQTT warning before saving.",Toast.LENGTH_LONG).show();return;
+            }
+            if(!prefs.edit().putString("device_name",name.getText().toString()).putString("broker",address).putString("username",user.getText().toString()).putString("password",pass.getText().toString()).commit()){credentialSaveFailed();return;}
+            Toast.makeText(this,"Settings saved",Toast.LENGTH_SHORT).show();
+        });
+        connectionButton(mqttConnection,"Test MQTT connection",()->{
+            String uri=broker.getText().toString().trim(),u=user.getText().toString(),p=pass.getText().toString();
+            boolean accepted=plainConsent.isChecked();
+            return ()->MqttTransportPolicy.mayTest(uri,accepted)?ConnectionChecks.mqtt(uri,u,p):
+                new ConnectionChecks.Result(false,"Check the broker address and acknowledge the unencrypted MQTT warning if shown.");
+        });
         mqttConnection.addView(label("Test your connection before saving. The test does not send viewing data, discovery information or MQTT messages.",13,MUTED));
         LinearLayout mqttAdvanced=settingsSection(mqttPanel,"Advanced: device identity");
         EditText identity=field(mqttAdvanced,"MQTT device ID (advanced)","device_id","ac_ or legacy mb_ plus 16 lowercase hex digits",false);
@@ -999,7 +1032,7 @@ public class MainActivity extends Activity {
         ScrollView scroll=new ScrollView(this);scroll.addView(text);
         new android.app.AlertDialog.Builder(this).setTitle("What’s new · v"+version).setView(scroll).setPositiveButton("Close",null).show();
     }
-    private static final int UPDATE_ALERT_PERMISSION=78;
+    private static final int UPDATE_ALERT_PERMISSION=81;
     private TextView updateAlertStatus;
     private void refreshUpdateAlerts(){
         if(updateAlertStatus==null)return;
