@@ -21,3 +21,19 @@ class HistoryNavigationTest(unittest.TestCase):
     def test_history_source_dialog_retains_settings(self):
         source = (ROOT / "HistoryDashboardActivity.java").read_text()
         self.assertIn('.setNeutralButton("History settings",(d,w)->{setResult(RESULT_HISTORY_SETTINGS);finish();})', source)
+
+    def test_updates_live_with_diagnostics_and_notification_routes_follow(self):
+        source = (ROOT / "MainActivity.java").read_text()
+        order = re.search(r'DRAWER_ORDER=\{([^}]+)\}', source).group(1)
+        self.assertIn('"Diagnostics & updates"', order)
+        self.assertNotIn('"Diagnostics"', order)
+        about = source.split('LinearLayout about=root;',1)[1].split('finishPage("About and licences")',1)[0]
+        combined = source.split('finishPage("About and licences");',1)[1].split('finishPage("Diagnostics & updates")',1)[0]
+        self.assertNotIn("Software updates", about)
+        self.assertIn('visibleSection(root,"Software updates")', combined)
+        self.assertIn('visibleSection(root,"Diagnostics")', combined)
+        for action in ("Check for updates", "Download & install", "Share safe diagnostic report", "Notify me when an update is available"):
+            self.assertIn(action, combined)
+        self.assertIn('OPEN_UPDATES.equals(getIntent().getAction())?"Diagnostics & updates"', source)
+        self.assertIn('OPEN_UPDATES.equals(intent.getAction())){closeDrawer();showNativePage("Diagnostics & updates")', source)
+        self.assertIn('if("Diagnostics".equals(destination))destination="Diagnostics & updates"', source)

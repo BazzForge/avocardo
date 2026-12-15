@@ -1,4 +1,8 @@
 {
+  "0.9.16": [
+    "Moved software updates, release notes and update notification settings into Diagnostics & updates. About and licences now focuses on project information and credits.",
+    "Update notifications open the combined page. The Welcome update banner and existing update checks remain unchanged."
+  ],
   "0.9.15": [
     "Restored SmartTube title recovery in live household History reports, without storing external titles or descriptions in offline snapshots.",
     "Plex and other matched TMDB/TVmaze posters now load through the bounded native History artwork bridge when the corresponding metadata provider is enabled. WebView networking remains blocked.",
