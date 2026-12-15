@@ -20,9 +20,11 @@ public class SetupActivity extends Activity {
     static final String SEEN="setup_wizard_seen";
     private int GREEN,WHITE,MUTED,AMBER;
     @Override protected void attachBaseContext(Context base){super.attachBaseContext(Appearance.context(base));}
-    private static final String[] APPS={"Plex","SmartTube","TiviMate","Spotify","YouTube","Grayjay"};
-    private static final String[] KEYS={"monitor_plex","monitor_smarttube","monitor_tivimate","monitor_spotify","youtube","monitor_grayjay"};
+    private static final String[] APPS={"Plex","SmartTube","TiviMate","Spotify","YouTube","Grayjay","AntennaPod","Smart AudioBook Player"};
+    private static final String[] KEYS={"monitor_plex","monitor_smarttube","monitor_tivimate","monitor_spotify","youtube","monitor_grayjay","monitor_antennapod","monitor_audiobook"};
     private final boolean[] selected=new boolean[APPS.length];
+    private final boolean[] accepted=new boolean[APPS.length];
+    private boolean homeAssistant;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private SharedPreferences prefs;
     private boolean tv, tested, busy, connectedByWizard, changed;
@@ -43,7 +45,11 @@ public class SetupActivity extends Activity {
         broker=prefs.getString("broker","");
         user=prefs.getString("username","");
         password=prefs.getString("password","");
-        for(int i=0;i<selected.length;i++)selected[i]=prefs.getBoolean(KEYS[i],i<3);
+        for(int i=0;i<selected.length;i++){
+            String key=KEYS[i];
+            selected[i]=ProviderConsent.managed(key)?ProviderConsent.enabled(prefs,key,false):prefs.getBoolean(key,i<3);
+            accepted[i]=ProviderConsent.managed(key)&&ProviderConsent.acknowledged(prefs,key);
+        }
         // Re-open at the welcome screen after process death/rotation; saved settings are retained.
         ScreenshotPolicy.apply(this,getWindow(),true);
         render();
@@ -148,7 +154,7 @@ public class SetupActivity extends Activity {
             final ConnectionChecks.Result r=result;
             runOnUiThread(()->{
                 busy=false;
-                if(isFinishing()||isDestroyed()||step!=3)return;
+                if(isFinishing()||isDestroyed()||step!=SetupFlow.MQTT)return;
                 testButton.setEnabled(true);
                 if(attempt!=generation){tested=false;saveButton.setEnabled(false);testResult.setText(R.string.setup_details_changed_test_again_before_saving);return;}
                 tested=r.ok;saveButton.setEnabled(tested);
@@ -166,7 +172,44 @@ public class SetupActivity extends Activity {
         if(!editor.commit()){
             testResult.setText(R.string.setup_could_not_save_settings_try_again);return;
         }
-        connectedByWizard=true;changed=true;go(4);
+        connectedByWizard=true;changed=true;go(SetupFlow.FINISH);
+    }
+    private void selectApp(int idx,CheckBox box,boolean on){
+        String key=KEYS[idx];
+        if(!on){selected[idx]=false;return;}
+        if(!ProviderConsent.managed(key)||ProviderConsent.legacyProfile()||accepted[idx]){
+            selected[idx]=true;return;
+        }
+        selected[idx]=false;
+        box.setChecked(false);
+        new android.app.AlertDialog.Builder(this).setTitle("Monitor "+APPS[idx]+"?")
+            .setMessage(ProviderConsent.disclosure(key))
+            .setNegativeButton("Not now",null)
+            .setPositiveButton("Acknowledge and enable",(dialog,which)->{
+                accepted[idx]=true;box.setChecked(true);
+            }).show();
+    }
+    private void saveApps(){
+        SharedPreferences.Editor editor=prefs.edit();
+        for(int i=0;i<KEYS.length;i++){
+            String key=KEYS[i];
+            boolean managed=ProviderConsent.managed(key)&&!ProviderConsent.legacyProfile();
+            if(managed&&selected[i]&&!accepted[i])continue;
+            editor.putBoolean(key,selected[i]);
+            if(managed&&selected[i])editor.putInt(ProviderConsent.revisionKey(key),ProviderConsent.revision());
+        }
+        if(!editor.commit()){Toast.makeText(this,"Couldn’t save your app choices. Try again.",Toast.LENGTH_LONG).show();return;}
+        if(!selected[2])TivimateReader.clearObservation();
+        changed=true;go(SetupFlow.HISTORY);
+    }
+    private void saveHistory(boolean enabled){
+        try{
+            LocalHistory history=LocalHistory.open(this);
+            if(history.enabled()!=enabled&&!history.saveEnabled(enabled)){
+                Toast.makeText(this,"Couldn’t save history settings. Try again.",Toast.LENGTH_LONG).show();return;
+            }
+            changed=true;go(SetupFlow.afterHistory(homeAssistant));
+        }catch(RuntimeException failure){Toast.makeText(this,"Local history is unavailable. You can skip this step.",Toast.LENGTH_LONG).show();}
     }
     private void render(){
         permission=null;playback=null;testResult=null;nameField=null;brokerField=null;userField=null;passwordField=null;testButton=null;saveButton=null;
@@ -182,13 +225,17 @@ public class SetupActivity extends Activity {
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.bridge_icon);logo.setContentDescription("AvoCARDo");
         brand.addView(logo,new LinearLayout.LayoutParams(dp(64),dp(64)));
         TextView word=text("AvoCARDo",28,GREEN);word.setTypeface(null,Typeface.BOLD);brand.addView(word);root.addView(brand);
-        root.addView(text("Your media, ripe and ready.  ·  Step "+(step+1)+" of 5",13,GREEN));
-        ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);p.setMax(5);p.setProgress(step+1);p.setProgressTintList(android.content.res.ColorStateList.valueOf(GREEN));root.addView(p,new LinearLayout.LayoutParams(-1,dp(7)));
+        int total=SetupFlow.total(homeAssistant),position=SetupFlow.position(step,homeAssistant);
+        root.addView(text(step==0?"Your media, ripe and ready.":"Step "+position+" of "+total,13,GREEN));
+        ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);p.setMax(total);p.setProgress(position);p.setProgressTintList(android.content.res.ColorStateList.valueOf(GREEN));root.addView(p,new LinearLayout.LayoutParams(-1,dp(7)));
         switch(step){
             case 0:
-                heading("Welcome!","Let's bring your media into Home Assistant. We'll set up only the essentials. Extras like artwork lookups, history and backups can come later.");
-                paragraph("You'll need your Home Assistant MQTT broker address and login if you want to connect now. You can also try playback detection without MQTT.");
-                button("Let's get started",()->go(1));button("Skip setup for now",this::finishSetup);break;
+                heading("Welcome to AvoCARDo","See what’s playing and keep track of what you watch and listen to. Choose how you want to use the app.");
+                button("Use on this device only",()->{homeAssistant=false;go(SetupFlow.ACCESS);});
+                paragraph("No Home Assistant, MQTT broker or account needed. Existing connection settings stay unchanged.");
+                button("Connect to Home Assistant",()->{homeAssistant=true;go(SetupFlow.ACCESS);});
+                paragraph("Connect your devices using your existing MQTT broker. You can also set this up later.");
+                button("Skip setup for now",this::finishSetup);break;
             case 1:
                 heading("Let us see what's playing","Android media access lets AvoCARDo read playback titles, artwork and timing when apps make them available. We don't read everyday notification messages or record your screen.");
                 permission=text("",16,MUTED);root.addView(permission);
@@ -199,12 +246,18 @@ public class SetupActivity extends Activity {
                 button("Continue",()->go(2));break;
             case 2:
                 heading("Choose your apps","Tick the apps you'd like AvoCARDo to monitor. You can change these choices later.");
-                for(int i=0;i<APPS.length;i++){final int idx=i;CheckBox c=new CheckBox(this);c.setText(APPS[i]);c.setTextColor(WHITE);c.setChecked(selected[i]);focusStyle(c);c.setOnCheckedChangeListener((v,on)->selected[idx]=on);root.addView(c);}
-                paragraph("TiviMate's extra channel reader, Plex metadata and YouTube lookups are optional settings for later.");
+                for(int i=0;i<APPS.length;i++){final int idx=i;CheckBox c=new CheckBox(this);c.setText(APPS[i]);c.setTextColor(WHITE);c.setChecked(selected[i]);focusStyle(c);c.setOnCheckedChangeListener((v,on)->selectApp(idx,c,on));root.addView(c);}
+                paragraph("Extra readers, metadata lookups and listening-history permissions are separate optional settings. No API keys are needed for basic media detection.");
                 playback=text("",14,MUTED);root.addView(playback);
                 button("Check current playback",this::refreshChecks);
-                button("Save app choices and continue",()->{SharedPreferences.Editor e=prefs.edit();for(int i=0;i<KEYS.length;i++)e.putBoolean(KEYS[i],selected[i]);e.apply();if(!selected[2])TivimateReader.clearObservation();changed=true;go(3);});break;
-            case 3:
+                button("Save app choices and continue",this::saveApps);break;
+            case SetupFlow.HISTORY:
+                heading("Remember what you watch","Optional device history records supported playback on this device and works offline. It does not automatically join household totals.");
+                CheckBox record=new CheckBox(this);record.setText("Record history on this device");record.setTextColor(WHITE);focusStyle(record);record.setChecked(prefs.getBoolean(LocalHistory.ENABLED,false));root.addView(record);
+                paragraph("Recording is optional and uses encrypted playback payloads with roughly 30 days of device history. Listening history for some apps needs separate permission in Media sources. You can change or clear local history in History settings.");
+                button("Save history choice and continue",()->saveHistory(record.isChecked()));
+                button("Keep current history settings",()->go(SetupFlow.afterHistory(homeAssistant)));break;
+            case SetupFlow.MQTT:
                 heading("Connect to Home Assistant","MQTT is the messenger that sends playback updates to Home Assistant. Enter the details of your existing broker, then test them.");
                 nameField=field("Device name",name,"Living Room TV",false);
                 brokerField=field("MQTT broker address",broker,"ssl://broker.example:8883",false);
@@ -214,18 +267,19 @@ public class SetupActivity extends Activity {
                 testResult=text("Test your connection before saving.",14,MUTED);root.addView(testResult);
                 testButton=button("Test connection",this::testConnection);testButton.setEnabled(!busy);
                 saveButton=button("Save and connect",this::saveConnection);saveButton.setEnabled(false);
-                button("Connect later",()->go(4));break;
-            case 4:
-                heading("You're ready for the next step!",connectedByWizard?"Your connection settings are saved and the broker accepted the test. Next, check that Home Assistant receives live playback updates.":"You've reached the end of the guide. Existing saved MQTT settings are unchanged unless you explicitly saved new ones.");
-                paragraph("Open Home Assistant → Settings → Devices & services → MQTT, find your device, then add AvoCARDo Player. History is optional.");
+                button("Connect later",()->go(SetupFlow.FINISH));break;
+            case SetupFlow.FINISH:
+                heading("You’re ready!",connectedByWizard?"Your broker connection test passed and your settings were saved. Check Home Assistant to confirm live playback.":"You can use AvoCARDo without Home Assistant. Existing MQTT settings were not changed by skipping connection setup.");
+                if(connectedByWizard)paragraph("In Home Assistant, open Settings → Devices & services → MQTT, find your device, then add AvoCARDo Now Playing.");
+                paragraph("Open History and choose This device only to see local recordings. You can enable update notifications under About and licences → Software updates.");
                 paragraph("You can open Setup guide again or customise the app in its normal settings.");
                 button("Finish setup",this::finishSetup);break;
         }
-        if(step>0&&step<4)button("Back",()->go(step-1));
+        if(step>0)button("Back",()->go(SetupFlow.previous(step,homeAssistant)));
         if(step>0)button("Leave setup",this::confirmExit);
         refreshChecks();
     }
     @Override protected void onResume(){super.onResume();refreshChecks();}
-    @Override public void onBackPressed(){if(step>0&&step<4)go(step-1);else confirmExit();}
+    @Override public void onBackPressed(){if(step>0)go(SetupFlow.previous(step,homeAssistant));else confirmExit();}
     @Override protected void onDestroy(){generation++;worker.shutdownNow();password="";super.onDestroy();}
 }

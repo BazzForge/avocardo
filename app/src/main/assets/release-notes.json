@@ -1,4 +1,9 @@
 {
+  "0.6.2": [
+    "Choose standalone device use or Home Assistant in the setup guide. Standalone setup skips broker entry and lets you choose local recording.",
+    "Setup includes optional podcast and audiobook monitoring with provider consent. New unconfigured History views default to this device only.",
+    "Existing MQTT settings and saved History scope selections remain unchanged."
+  ],
   "0.6.1": [
     "Public installation and privacy guides now match the experimental app, including standalone history and optional update alerts.",
     "Fixed missing README images and links, added a public readiness checklist and automated documentation checks."
