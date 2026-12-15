@@ -4,7 +4,7 @@ Curious how much time you've spent watching films, which apps you use most, or h
 
 ## Get it working
 
-Make sure your AvoCARDo app is already sending playback updates to Home Assistant.
+Make sure your AvoCARDo app is already sending playback updates to Home Assistant. Download and extract the named `AvoCARDo-vX.Y.Z-source.zip` from [official releases](https://github.com/BazzForge/avocardo/releases/latest). Follow the [Home Assistant installation guide](../docs/home-assistant-install.md). Use only the branded integration for a new installation.
 
 1. Copy the [avocardo_history](../custom_components/avocardo_history/) folder into your Home Assistant configuration folder's `custom_components/` directory.
 2. Restart Home Assistant.
@@ -27,7 +27,7 @@ Open the integration's **Configure** options and select additional playback sens
 
 ### Optional offline recording
 
-Only approve offline devices you control, using the exact MQTT device ID and selected sensor in **Offline devices**. Once an enrollment is committed, that device's accounting is journal-only; merely turning off offline recording does not restore live accounting. Do not enable this feature casually during an upgrade. An explicit migration is needed to change ownership. Compatible Android clients can download an encrypted unfiltered current-week household snapshot and combine only matching pending records using the server watermark and enrollment proof. Offline snapshots can lag sync or title-consent changes. Independent local-only history is never added to household totals.
+Only approve offline devices you control, using the exact MQTT device ID and selected sensor in **Offline devices**. Once an enrollment is committed, that device's accounting is journal-only; merely turning off offline recording does not restore live accounting. Do not enable this feature casually during an upgrade. An explicit migration is needed to change ownership. Compatible Android clients can download encrypted unfiltered daily, weekly, monthly and all-time household snapshots and combine only matching pending records using the server watermark and enrollment proof. Offline snapshots can lag sync or title-consent changes. Independent local-only history is never added to household totals.
 
 ## What do the numbers mean?
 
@@ -59,7 +59,7 @@ The same five-minute adjacent-session grouping now applies to all supported apps
 
 ## Licence
 
-Original AvoCARDo software: [Apache-2.0](../LICENSE). See [NOTICE](../NOTICE) and [preliminary third-party notices](../THIRD_PARTY_NOTICES.md). Public distribution and compatibility verification remain pending.
+Original AvoCARDo software: [Apache-2.0](../LICENSE). See [NOTICE](../NOTICE) and [preliminary third-party notices](../THIRD_PARTY_NOTICES.md). Experimental public distribution is available; official catalogue installation and wider compatibility verification remain pending.
 
 ### YouTube local-only observations (v0.2.56)
 

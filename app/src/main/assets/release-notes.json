@@ -1,4 +1,9 @@
 {
+  "0.6.8": [
+    "Added a clear Home Assistant installation guide using the source ZIP from the matching release.",
+    "Clarified Now Playing and optional History setup, including safe upgrades and the legacy integration warning.",
+    "Fixed integration documentation and support links and added automated installation-file checks."
+  ],
   "0.6.7": [
     "Improved recent-activity thumbnail loading when image requests are interrupted or the queue is busy.",
     "Removed obsolete thumbnail references when recent activity is no longer displayed, while retaining the bounded temporary cache for quick reopening.",

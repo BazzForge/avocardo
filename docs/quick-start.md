@@ -33,7 +33,7 @@ Set up the [Home Assistant MQTT integration](https://www.home-assistant.io/integ
 
 Leave MQTT switched off while editing. Test the connection, select **Save MQTT settings**, then enable MQTT. Check discovery in Home Assistant under Settings → Devices & services → MQTT. Give every device a unique identity; do not copy the advanced ID between installations.
 
-Follow the [Now Playing card guide](../home-assistant-card/README.md) and [History guide](../home-assistant-history/README.md) for manual Home Assistant setup. Back up existing configuration and History data before upgrades; do not delete an integration to upgrade it. Official Marketplace catalogue installation is not yet verified.
+Follow the [Home Assistant installation guide](home-assistant-install.md) for a complete manual setup from the named release source ZIP, including Now Playing and optional History. Back up existing configuration and History data before upgrades; do not delete an integration to upgrade it. Official Marketplace catalogue installation is not yet verified.
 
 ## 5. Make it yours
 
