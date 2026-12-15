@@ -96,6 +96,65 @@ jobs:
             --mount "type=bind,source=$GITHUB_WORKSPACE/tools/ha_runtime_smoke.py,target=/smoke.py,readonly" \
             -e PYTHONPATH=/config \
             "$image" /smoke.py
+      - name: Check out immutable v0.7.4 upgrade baseline
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 9bf9ad62fde41ac678120260e958f825d407ddea
+          path: avocardo-upgrade-baseline
+          persist-credentials: false
+      - name: Seed the released integration and verify the candidate after a full restart
+        run: |
+          set -euo pipefail
+          image=ghcr.io/home-assistant/home-assistant@sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d
+          config="$RUNNER_TEMP/ha-upgrade-config"
+          baseline="$RUNNER_TEMP/ha-upgrade-baseline-packages"
+          mkdir "$config" "$baseline"
+          cp "$RUNNER_TEMP/ha-smoke-config/configuration.yaml" "$config/configuration.yaml"
+          touch "$config/.avocardo-disposable-test"
+          python3 avocardo-upgrade-baseline/tools/package_ha.py --output "$baseline"
+          (cd "$baseline" && sha256sum --check SHA256SUMS)
+          install_package() {
+            python3 - "$config" "$1" <<'PY'
+          import pathlib, shutil, sys, tempfile, zipfile
+          config, packages = map(pathlib.Path, sys.argv[1:])
+          assert config.name == "ha-upgrade-config"
+          assert (config / ".avocardo-disposable-test").is_file()
+          prefix = "custom_components/avocardo_history/"
+          files = list(packages.glob("AvoCARDo-History-*.zip"))
+          assert len(files) == 1
+          with tempfile.TemporaryDirectory(dir=config) as directory:
+              staging = pathlib.Path(directory)
+              with zipfile.ZipFile(files[0]) as z:
+                  assert z.testzip() is None
+                  for item in z.infolist():
+                      if item.filename.startswith(prefix):
+                          name = pathlib.PurePosixPath(item.filename)
+                          assert not name.is_absolute() and ".." not in name.parts
+                          z.extract(item, staging)
+              source = staging / prefix
+              assert (source / "manifest.json").is_file()
+              target = config / prefix
+              if target.exists():
+                  shutil.rmtree(target)
+              target.parent.mkdir(parents=True, exist_ok=True)
+              shutil.move(str(source), str(target))
+          PY
+          }
+          run_smoke() {
+            docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+              --user "$(id -u):$(id -g)" -e HOME=/tmp \
+              --entrypoint python3 \
+              --mount "type=bind,source=$config,target=/config" \
+              --mount "type=bind,source=$GITHUB_WORKSPACE/tools/ha_runtime_smoke.py,target=/smoke.py,readonly" \
+              -e PYTHONPATH=/config \
+              "$image" /smoke.py "$@"
+          }
+          install_package "$baseline"
+          run_smoke
+          test -s "$config/.avocardo-upgrade-fixture.json"
+          (cd "$RUNNER_TEMP/ha-smoke-packages" && sha256sum --check SHA256SUMS)
+          install_package "$RUNNER_TEMP/ha-smoke-packages"
+          run_smoke --verify-upgrade
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 30
