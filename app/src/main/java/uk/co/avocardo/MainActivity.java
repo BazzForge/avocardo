@@ -881,8 +881,12 @@ public class MainActivity extends Activity {
         details=label("",14,MUTED);details.setTextIsSelectable(true);technicalPanel.addView(details);
         button(diagPanel,"Clear recent troubleshooting logs",()->{MediaListener.clearDiagnosticHistory();Toast.makeText(this,"Troubleshooting logs cleared. Live information is unchanged.",Toast.LENGTH_SHORT).show();});
         button(diagPanel,"Show or hide technical media data",()->{showRaw=!showRaw;refresh();});raw=label("",12,MUTED);raw.setTextIsSelectable(true);raw.setVisibility(View.GONE);diagPanel.addView(raw);
-        button(diagPanel,"Share diagnostic report",()->{String report=MediaListener.export();new android.app.AlertDialog.Builder(this).setTitle("Review before sharing").setMessage("The report can include viewing history, titles and app-provided details. Check it before sharing. MQTT credentials are not deliberately included.").setNegativeButton("Cancel",null).setPositiveButton("Share",(d,w)->{Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,report);startActivity(Intent.createChooser(send,"Share diagnostics"));}).show();});
-        button(diagPanel,"Copy diagnostic report",()->{new android.app.AlertDialog.Builder(this).setTitle("Copy troubleshooting report?").setMessage("Review before sharing. This includes recent viewing titles.").setNegativeButton("Cancel",null).setPositiveButton("Copy",(d,w)->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("AvoCARDo diagnostics",MediaListener.export()));Toast.makeText(this,"Copied",Toast.LENGTH_SHORT).show();}).show();});
+        diagPanel.addView(label("The standard report contains app version, Android version and technical health checks only. It excludes media titles, viewing history, server addresses, device identifiers and credentials.",13,MUTED));
+        button(diagPanel,"Share safe diagnostic report",()->previewDiagnostics(false,false));
+        button(diagPanel,"Copy safe diagnostic report",()->previewDiagnostics(false,true));
+        LinearLayout privateDiagnostics=settingsSection(diagPanel,"Advanced · private diagnostic data");
+        privateDiagnostics.addView(label("Full reports can include sensitive information from media apps, including titles, URLs and recent activity. Use only for private troubleshooting. Do not post them publicly.",13,MUTED));
+        button(privateDiagnostics,"Review full diagnostic report",()->previewDiagnostics(true,false));
         root.addView(label("Selected media sessions and optional TiviMate observations are captured. No screen recording or notification messages are read. TiviMate estimates are not confirmed playback.",13,MUTED));
         finishPage("Diagnostics");
         // All pages are built once. Hiding a page does not destroy fields, unsaved edits or listeners.
@@ -891,6 +895,49 @@ public class MainActivity extends Activity {
         String destination=UpdateAlerts.OPEN_UPDATES.equals(getIntent().getAction())?"About and licences":saved==null?"Welcome":saved.getString(STATE_PAGE,"Welcome");
         showNativePage(pages.containsKey(destination)?destination:"Welcome");
         updateDashboard();
+    }
+    private String safeDiagnostics() throws Exception{
+        boolean mqtt=prefs.getBoolean("mqtt_enabled",false);
+        return SafeDiagnostics.report(BuildConfig.VERSION_NAME,Build.VERSION.SDK_INT,tvLayout,
+            enabledComponent("enabled_notification_listeners",MediaListener.class),
+            MediaListener.listenerReady,prefs.getBoolean("monitor",true),
+            MonitoringService.running(),MonitoringService.authorized(this),
+            MonitoringService.batteryExempt(this),MonitoringService.backgroundRestricted(this),
+            mqtt,MediaListener.mqttStatus,LocalHistory.open(this).enabled(),
+            UpdateAlerts.enabled(this),UpdateAlerts.canPost(this),MqttBridge.diagnostics(),
+            MediaListener.latest.state);
+    }
+    private void previewDiagnostics(boolean full,boolean copy){
+        final String report;
+        try{report=full?MediaListener.export():safeDiagnostics();}
+        catch(Exception failure){
+            Toast.makeText(this,"Couldn’t prepare the report. Try again.",Toast.LENGTH_LONG).show();return;
+        }
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(20),dp(8),dp(20),dp(8));
+        panel.addView(label(full?"Private report: review every field. It may contain personal titles, URLs and activity. Never share it publicly.":"Review the technical information below. Your media titles, history, addresses and credentials are not included.",14,MUTED));
+        TextView preview=label(report,13,WHITE);preview.setTextIsSelectable(true);
+        ScrollView scroll=new ScrollView(this);scroll.addView(preview);
+        panel.addView(scroll,new LinearLayout.LayoutParams(-1,dp(tvLayout?200:280)));
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
+            .setTitle(full?"Private diagnostic report":"Safe diagnostic report")
+            .setView(panel).setNegativeButton("Cancel",null)
+            .setPositiveButton(copy?"Copy report":"Share report",(d,w)->{
+                if(copy){
+                    ClipData clip=ClipData.newPlainText("AvoCARDo diagnostics",report);
+                    if(Build.VERSION.SDK_INT>=33){
+                        PersistableBundle extras=new PersistableBundle();
+                        extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE,true);
+                        clip.getDescription().setExtras(extras);
+                    }
+                    ((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(clip);
+                    Toast.makeText(this,"Report copied",Toast.LENGTH_SHORT).show();
+                }else{
+                    Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,report);
+                    startActivity(Intent.createChooser(send,"Share diagnostics"));
+                }
+            }).create();
+        if(full)ScreenshotPolicy.apply(this,dialog.getWindow(),true);
+        dialog.show();
     }
     private void confirmIdentityRestore(EditText identity){
         String id=identity.getText().toString().trim();
