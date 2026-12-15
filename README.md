@@ -148,7 +148,7 @@ The Home Assistant editor lets you adjust the layout, colours and visible media 
 - **Security and release checks (v0.7.7–v0.9.1):** stricter MQTT request parsing, privacy regression checks, APK asset integrity and exact dependency inventory review.
 - **Interface and History (v0.9.2–v0.9.6):** persistent scrollbars, balanced Android History margins, calendar-aware comparisons, friendlier missing-history states, covered offline household comparisons and a simplified navigation menu. See the release notes for details.
 
-- **Unified corners (v0.9.17 candidate):** the original Send settings 18dp curve is the shared shape for Buddy buttons, settings panels, navigation, TV dialogs and Android History controls. Visual acceptance pending.
+- **Unified corners (v0.9.17 candidate):** the original Send settings 18dp curve is the shared shape for Buddy buttons, settings panels, navigation, TV dialogs and Android History controls. Visual acceptance pending. Both the light and dark themes share this dimension; the original QR tile shape is unchanged.
 - **Navigation (v0.9.16):** software updates and troubleshooting share Diagnostics & updates; About and licences retains project information and attribution.
 - **History display repair (v0.9.15):** live household reports include recovered SmartTube display titles; offline snapshots exclude external display metadata. Matched public TMDB/TVmaze posters are loaded natively with provider consent and bounded visible-list memory caching. Device validation pending.
 - **Interface refinements (v0.9.14):** consistent native action spacing, grouped navigation, simpler settings panels, reduced idle UI refresh work and background Now Playing artwork decoding. Device performance and visual acceptance pending.
