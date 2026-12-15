@@ -61,3 +61,10 @@ for(const path of ["custom_components/avocardo_history/history-card.js","app/src
  `,context);
 }
 console.log("Expanded activity accordion and full-width artwork regression checks passed");
+
+for(const path of ["custom_components/avocardo_history/history-card.js","app/src/main/assets/history-dashboard/history-card.js"]){
+ const css=fs.readFileSync(path,"utf8");
+ assert.match(css,/\.layout-tile>\.activity \.feed,\.result>\.activity \.feed\{height:auto;min-height:0;max-height:none;overflow:auto;flex:1 1 clamp\(320px,80cqw,620px\)/);
+ assert.doesNotMatch(css,/\.layout-tile>\.activity \.feed\{max-height:clamp/);
+}
+console.log("Recent activity flexible height regression checks passed");
