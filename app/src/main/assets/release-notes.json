@@ -1,4 +1,9 @@
 {
+  "0.9.10": [
+    "Recover a previous MQTT device name and ID from the Home Assistant household device directory during setup or in MQTT connection settings.",
+    "An administrator selects retired identities and creates a short-lived one-use code. Recovery refuses recent activity, ambiguous identities and unresolved offline-history enrollment. The old installation must be retired and broker access revoked manually.",
+    "Recovery leaves MQTT disabled until the user checks the original broker settings. Requires the matching updated Home Assistant History integration and HTTPS. Existing manual identity restore remains available for eligible devices."
+  ],
   "0.9.9": [
     "Backup password validation avoids unnecessary immutable text copies and uses the existing cleared character buffer for encryption and decryption.",
     "Discovering other media apps no longer decrypts all saved credentials merely to enumerate preferences.",

@@ -842,6 +842,7 @@ public class MainActivity extends Activity {
                 new ConnectionChecks.Result(false,"Check the broker address and acknowledge the unencrypted MQTT warning if shown.");
         });
         mqttConnection.addView(label("Test your connection before saving. The test does not send viewing data, discovery information or MQTT messages.",13,MUTED));
+        button(mqttPanel,"Recover existing device",()->startActivityForResult(new Intent(this,DeviceRecoveryActivity.class),SETUP_GUIDE));
         LinearLayout mqttAdvanced=settingsSection(mqttPanel,"Advanced: device identity");
         EditText identity=field(mqttAdvanced,"MQTT device ID (advanced)","device_id","ac_ or legacy mb_ plus 16 lowercase hex digits",false);
         identity.setText(MqttBridge.deviceId(prefs));
@@ -979,8 +980,8 @@ public class MainActivity extends Activity {
             identity.setError("Enter a valid device ID.");
             return;
         }
-        if(prefs.getBoolean("mqtt_enabled",false)){
-            Toast.makeText(this,"Turn off MQTT before changing this setting.",Toast.LENGTH_LONG).show();
+        if(!DeviceRecoveryActivity.eligible(this,prefs)){
+            Toast.makeText(this,"Turn off MQTT and offline recording; reconcile any enrolled or pending offline history first.",Toast.LENGTH_LONG).show();
             return;
         }
         new android.app.AlertDialog.Builder(this)
@@ -989,8 +990,8 @@ public class MainActivity extends Activity {
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Restore",(dialog,which)->{
                 synchronized(prefs){
-                    if(prefs.getBoolean("mqtt_enabled",false)){
-                        Toast.makeText(this,"Turn off MQTT before changing this setting.",Toast.LENGTH_LONG).show();
+                    if(!DeviceRecoveryActivity.eligible(this,prefs)){
+                        Toast.makeText(this,"Turn off MQTT and offline recording; reconcile any enrolled or pending offline history first.",Toast.LENGTH_LONG).show();
                         return;
                     }
                     if(!prefs.edit().putString("device_id",id).commit()){

@@ -18,6 +18,7 @@ import java.util.concurrent.Executors;
 /** Optional guided setup. No secrets in instance state, logs, or diagnostic output. */
 public class SetupActivity extends Activity {
     static final String SEEN="setup_wizard_seen";
+    private static final int RECOVER_DEVICE=81;
     private int GREEN,WHITE,MUTED,AMBER;
     @Override protected void attachBaseContext(Context base){super.attachBaseContext(Appearance.context(base));}
     private static final String[] APPS={"Plex","SmartTube","TiviMate","Spotify","YouTube","Grayjay","AntennaPod","Smart AudioBook Player"};
@@ -275,6 +276,7 @@ public class SetupActivity extends Activity {
                 button("Keep current history settings",()->go(SetupFlow.afterHistory(homeAssistant)));break;
             case SetupFlow.MQTT:
                 heading("Connect to Home Assistant","MQTT is the messenger that sends playback updates to Home Assistant. Enter the details of your existing broker, then test them.");
+                button("Recover existing device",()->{captureDraft();startActivityForResult(new Intent(this,DeviceRecoveryActivity.class),RECOVER_DEVICE);});
                 nameField=field("Device name",name,"Living Room TV",false);
                 brokerField=field("MQTT broker address",broker,"ssl://broker.example:8883",false);
                 userField=field("MQTT username",user,"Your MQTT account",false);
@@ -298,6 +300,10 @@ public class SetupActivity extends Activity {
         if(step>0)button("Back",()->go(SetupFlow.previous(step,homeAssistant)));
         if(step>0)button("Leave setup",this::confirmExit);
         refreshChecks();
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request==RECOVER_DEVICE&&result==RESULT_OK){name=prefs.getString("device_name",name);changed=true;generation++;tested=false;render();}
     }
     @Override protected void onResume(){super.onResume();refreshChecks();}
     @Override public void onBackPressed(){if(step>0)go(SetupFlow.previous(step,homeAssistant));else confirmExit();}

@@ -129,6 +129,10 @@ final class OfflineJournal extends SQLiteOpenHelper {
         if(boundary<=0)throw new Blocked("Invalid activation boundary");
         return new Enrollment(token,bound,boundary);
     }
+    synchronized boolean canChangeIdentity(){
+        SQLiteDatabase db=getReadableDatabase();
+        return count(db)==0&&meta(db,"destination")==null&&meta(db,"enrollment")==null&&meta(db,"boundary")==null;
+    }
     synchronized String enrollment(){return meta(getReadableDatabase(),"enrollment");}
     synchronized long lastSync(){String value=meta(getReadableDatabase(),"last_sync");return value==null?0:Long.parseLong(value);}
     synchronized long boundary(String destination)throws Exception{

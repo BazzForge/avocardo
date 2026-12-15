@@ -24,6 +24,67 @@ async def eventually(predicate, description, timeout=45):
         await asyncio.sleep(0.2)
     raise AssertionError(description)
 
+async def recovery_smoke(hass):
+    # The immutable old upgrade fixture predates this feature.
+    if not (CONFIG/"custom_components"/DOMAIN/"device_recovery.py").is_file():
+        return
+    from custom_components.avocardo_history.device_recovery import KEY, Tickets, status
+    from homeassistant.helpers import entity_registry as er
+    assert "avocardo_history/recovery/list" in hass.data["websocket_api"]
+    assert "avocardo_history/recovery/issue" in hass.data["websocket_api"]
+    clock = [0]
+    tickets = Tickets(lambda: clock[0])
+    a, b = "ac_0123456789abcdef", "mb_0123456789abcdef"
+    token = tickets.issue([a,b])
+    assert tickets.allowed(token) == {a,b}
+    assert not tickets.allowed("0"*64)
+    assert not tickets.consume(token,"ac_1111111111111111")
+    assert tickets.consume(token,a) and not tickets.consume(token,b)
+    assert not tickets.available(a)
+    token = tickets.issue([b])
+    clock[0] = 180
+    assert not tickets.allowed(token)
+    assert status(1,"idle",200000,False,False,False,199999) == "active"
+    assert status(1,"idle",200000,True,False,False) == "offline_history_enrolled"
+    assert status(1,"idle",200000,False,True,False) == "recently_recovered"
+    assert status(1,"idle",200000,False,False,True) == "disabled"
+    assert status(1,"idle",200000,False,False,False) == "available"
+    registry = er.async_get(hass)
+    entry = registry.async_get_or_create("sensor","mqtt",a+"_state",
+        suggested_object_id="avocardo_recovery_test", original_name="Synthetic recovery device")
+    await hass.async_block_till_done()
+    hass.states.async_remove(entry.entity_id)
+    recovery = hass.data[KEY]
+    endpoint = "http://127.0.0.1:8123/api/avocardo_history/v1/device_recovery"
+    try:
+        rows = await recovery.directory()
+        assert any(d["id"] == a and d["status"] == "available" for d in rows), rows
+        # Use only the disposable local HTTP endpoint; Buddy requires HTTPS.
+        async with ClientSession() as session:
+            async with session.post(endpoint,json={"action":"list"}) as response:
+                assert response.status == 403, response.status
+            token = recovery.tickets.issue([a])
+            headers = {"Authorization":"Bearer "+token}
+            async with session.post(endpoint,json={"action":"list"},headers=headers) as response:
+                assert response.status == 200, response.status
+                assert response.headers["Cache-Control"] == "no-store"
+                rows = (await response.json())["devices"]
+                assert len(rows)==1 and rows[0]["id"]==a
+                assert set(rows[0])=={"id","name","status"}
+            hass.states.async_set(entry.entity_id,"idle",{"captured_at_ms":time.time()*1000})
+            async with session.post(endpoint,json={"action":"claim","id":a},headers=headers) as response:
+                assert response.status == 400, response.status
+            hass.states.async_remove(entry.entity_id)
+            async with session.post(endpoint,json={"action":"claim","id":a},headers=headers) as response:
+                assert response.status == 200, response.status
+                assert (await response.json())["device"]["id"] == a
+            async with session.post(endpoint,json={"action":"claim","id":a},headers=headers) as response:
+                assert response.status == 403, response.status
+    finally:
+        hass.states.async_remove(entry.entity_id)
+        registry.async_remove(entry.entity_id)
+    print("PASS: device directory, capability scope, expiry, active refusal and single-use claim", flush=True)
+
 async def main():
     assert __version__ == "2026.12.2", __version__
     assert (CONFIG / ".avocardo-disposable-test").is_file()
@@ -70,6 +131,7 @@ async def main():
             async with session.get("http://127.0.0.1:8123"+RESOURCE+"?v="+digest) as response:
                 assert response.status == 200, response.status
                 assert hashlib.sha256(await response.read()).hexdigest() == digest
+        await recovery_smoke(hass)
         print("PASS: real config flow, administrator dashboard, versioned resource and read API registration", flush=True)
         # Synthetic advancing samples through the installed runtime; no broker,
         # devices or third-party services are used. Avoid crossing midnight.
@@ -155,6 +217,7 @@ async def verify_upgrade():
             async with session.get("http://127.0.0.1:8123"+RESOURCE+"?v="+digest) as response:
                 assert response.status == 200
                 assert hashlib.sha256(await response.read()).hexdigest() == digest
+        await recovery_smoke(hass)
         print("HA_UPGRADE_SMOKE_PASS: entry, settings, recorded history, dashboard and resource preserved", flush=True)
     finally:
         await hass.async_stop(force=True)
