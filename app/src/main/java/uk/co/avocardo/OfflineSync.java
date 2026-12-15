@@ -37,10 +37,16 @@ final class OfflineSync {
     }
     static String dashboard(){
         String s=status;
+        if(s.contains("destination changed"))s="Sync paused — connection settings changed. Review your offline recording settings.";
+        else if(s.contains("queue unavailable"))s="Offline recording is unavailable. Try reopening the app.";
+        else if(s.contains("enrolled history remains journal-only"))s="Recording paused. New playback won’t be added to household history until you resume.";
+        else if(s.contains("journal ready")||s.contains("journal up to date"))s="Offline recording ready";
+        else if(s.contains("queue full"))s="Offline storage is full. Review your saved playback before continuing.";
+        else if(s.contains("queue blocked")||s.contains("sync blocked"))s="History sync paused. Check Home Assistant approval and connection settings.";
         if(pending<0)return s;
-        return s+"\nPending: "+pending+" records · "+bytes+" encrypted bytes"
-            +(expired>0?"\nExpired records: "+expired+" (review required)":"")
-            +"\nLast confirmed sync: "+(lastSync>0?new java.text.SimpleDateFormat("dd MMM HH:mm",java.util.Locale.getDefault()).format(new java.util.Date(lastSync)):"Never");
+        return s+"\nWaiting to upload: "+pending+" playback records"
+            +(expired>0?"\n"+expired+" older records need your attention":"")
+            +"\nLast successful upload: "+(lastSync>0?new java.text.SimpleDateFormat("dd MMM HH:mm",java.util.Locale.getDefault()).format(new java.util.Date(lastSync)):"Not yet");
     }
     private boolean opted(){return prefs.getBoolean("offline_journal_enabled",false);}
     private String route(String broker,String username)throws Exception{

@@ -43,10 +43,10 @@
       reportIds.set(data,id);reports.set(id,data);while(reports.size>8)reports.delete(reports.keys().next().value);
       p.resolve(data);
       const messages=[];
-      if(data.cached_ms)messages.push("Offline household snapshot");
-      if(Number(data.pending_seconds)>0)messages.push("Includes unsynchronised playback");
-      if(data.pending_unavailable||data.snapshot_may_be_stale)messages.push("Household totals may be incomplete");
-      if(data.cache_unavailable)messages.push("Offline cache unavailable");
+      if(data.cached_ms)messages.push("Showing downloaded household history");
+      if(Number(data.pending_seconds)>0)messages.push("Includes playback waiting to sync");
+      if(data.pending_unavailable||data.snapshot_may_be_stale)messages.push("Some household activity may not be included yet");
+      if(data.cache_unavailable)messages.push("Couldn’t save a copy for offline viewing");
       document.getElementById("notice").textContent=messages.join(" · ");
     }catch(e){p.reject(e);}
   };
