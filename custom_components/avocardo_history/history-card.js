@@ -344,8 +344,8 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       :host([studio-standalone]) .brand-copy{flex-direction:row;flex-wrap:wrap;align-items:baseline;justify-content:flex-start;column-gap:10px;row-gap:3px}
       :host([studio-standalone]) .version-line{margin:0}
       .studio-layout{position:relative}
-      .studio-layout.is-editing{margin-top:20px;row-gap:10px;grid-auto-flow:row}
-      .studio-layout.is-editing>.row-move-tools{grid-column:1/-1;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:8px 12px;margin:14px 0 0;border:1px solid var(--av-line);border-top:2px solid var(--av-accent);border-radius:9px;background:var(--av-panel);color:var(--av-text)}
+      .studio-layout.is-editing{margin-top:20px;row-gap:14px;padding-block:12px 24px;grid-auto-flow:row}
+      .studio-layout.is-editing>.row-move-tools{grid-column:1/-1;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:8px 12px;margin:24px 0 0;border:1px solid var(--av-line);border-top:2px solid var(--av-accent);border-radius:9px;background:var(--av-panel);color:var(--av-text)}
       .studio-layout.is-editing>.row-move-tools.is-first{margin-top:0}
       .row-move-tools>span{flex:1 1 auto;font-size:13px;font-weight:700;white-space:nowrap}
       .row-move-tools button span{font-size:11px;font-weight:600;white-space:nowrap}
@@ -356,7 +356,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       .row-move-tools button:disabled{cursor:default;opacity:.35}
       .row-move-tools[hidden]{display:none!important}
       .layout-row-break{grid-column:1/-1;height:0;margin-block:-6px;pointer-events:none}
-      .row-drop-indicator{position:absolute;left:0;right:0;height:3px;background:var(--av-accent);z-index:5;pointer-events:none;text-align:center;font-size:11px;font-weight:700;color:var(--av-accent);line-height:1;box-shadow:0 0 8px var(--av-accent);border-radius:3px}
+      .row-drop-indicator{position:absolute;left:0;right:0;height:24px;transform:translateY(-50%);display:grid;place-items:center;background:var(--av-panel);border:1px dashed var(--av-accent);z-index:5;pointer-events:none;text-align:center;font-size:11px;font-weight:700;color:var(--av-accent);line-height:1;box-shadow:0 0 6px var(--av-accent);border-radius:6px}
       .row-drop-indicator[hidden]{display:none}
       :host([history-theme]:not([history-theme="avocado"])){--av-accent:var(--ht-accent);--av-panel:var(--ht-panel);--av-line:var(--ht-line);--av-text:var(--ht-text);--av-muted:var(--ht-muted)}
       :host([history-theme]:not([history-theme="avocado"])) ha-card{background:var(--ht-canvas);border-radius:17px}
@@ -939,9 +939,12 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       if(!rows.length)return null;
       for(let i=0;i<=rows.length;i++){
         const prev=rows[i-1],next=rows[i];
-        const low=prev?prev.bottom-3:rows[0].top-16;
-        const high=next?next.top+3:rows[rows.length-1].bottom+16;
-        if(y>=low&&y<=high)return {before:next?next.index:layout.length,y:prev&&next?(prev.bottom+next.top)/2:next?next.top-5:prev.bottom+5};
+        const low=prev?prev.bottom-3:bounds.top-8;
+        const high=next?next.top+3:bounds.bottom+8;
+        const header=next?rowControls.get(next.index)?.bar:null;
+        const gapEnd=header&&!header.hidden?header.getBoundingClientRect().top:next?next.top:bounds.bottom;
+        const gapStart=prev?prev.bottom:bounds.top;
+        if(y>=low&&y<=high)return {before:next?next.index:layout.length,y:(gapStart+gapEnd)/2};
       }
       return null;
     };

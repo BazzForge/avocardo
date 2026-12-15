@@ -78,3 +78,10 @@ assert.match(rowEditorSource,/grid\.insertBefore\(control\.bar,tile\)/);
 assert.match(rowEditorSource,/for\(const \{bar\} of rowControls\.values\(\)\)bar\.hidden=true/);
 assert.match(rowEditorSource,/if\(width===lastRowWidth\)return/);
 console.log("Full-width editing row headers and resize guard regression checks passed");
+
+assert.match(rowEditorSource,/\.studio-layout\.is-editing\{margin-top:20px;row-gap:14px;padding-block:12px 24px/);
+assert.match(rowEditorSource,/\.row-drop-indicator\{[^}]*height:24px/);
+assert.match(rowEditorSource,/const low=prev\?prev\.bottom-3:bounds\.top-8/);
+assert.match(rowEditorSource,/const high=next\?next\.top\+3:bounds\.bottom\+8/);
+assert.match(rowEditorSource,/y:\(gapStart\+gapEnd\)\/2/);
+console.log("Larger row insertion target regression checks passed");
