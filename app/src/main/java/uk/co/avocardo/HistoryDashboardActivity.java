@@ -271,7 +271,7 @@ public final class HistoryDashboardActivity extends Activity {
         root.addView(web,new LinearLayout.LayoutParams(-1,0,1));
         web.setFocusable(true);web.setFocusableInTouchMode(true);
         try{
-            String html=asset("index.html").replace("/* ANDROID_SCROLLBAR_GUTTER */6px",VisibleScrollbars.widthDp(this)+"px").replace("/* SHARED_CARD */",asset("history-card.js").replace("/* BUDDY_CORNER */18px",(SoftUi.corner(this)/getResources().getDisplayMetrics().density)+"px")).replace("/* ANDROID_ADAPTER */",asset("adapter.js"));
+            String html=asset("index.html").replace("/* ANDROID_SCROLLBAR_GUTTER */6px",VisibleScrollbars.widthDp(this)+"px").replace("/* SHARED_CARD */",asset("history-card.js").replace("/* BUDDY_CORNER */18px",(SoftUi.corner(this)/getResources().getDisplayMetrics().density)+"px")).replace("/* ANDROID_ADAPTER */",(TivimateReader.isTv(this)?"window.buddyTvNavigation=true;\n":"")+asset("adapter.js"));
             web.loadDataWithBaseURL(ORIGIN,html,"text/html","UTF-8",null);
         }catch(Exception e){
             closePage();scopeLabel.setText("Dashboard unavailable");new android.app.AlertDialog.Builder(this).setTitle("History dashboard unavailable").setMessage("Open History settings to view your recorded activity.").setPositiveButton("Open settings",(d,w)->{setResult(RESULT_HISTORY_SETTINGS);finish();}).setNegativeButton("Back",(d,w)->finish()).show();

@@ -1,4 +1,8 @@
 {
+  "0.9.18": [
+    "Android TV: predictable directional navigation in the menu and native pages, clearer focus, and fewer accidental focus stops.",
+    "History: TV-specific directional movement between visible controls; native text fields, dropdowns and phone touch behavior remain unchanged. Physical Shield testing is pending."
+  ],
   "0.9.17": [
     "Unified the app’s rounded shape around the original Send settings tile: 18dp corners for native buttons, cards, menus, setup, TV dialogs and History controls.",
     "Shared shape resource for light and dark themes, with consistent focus outlines. Chart bars, circular indicators and Android system widgets retain their intended shapes."
