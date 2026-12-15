@@ -1,4 +1,8 @@
 {
+  "0.7.1": [
+    "Added Day, Week, Month and Year shortcuts to History export, alongside the custom start and end dates.",
+    "Presets use calendar periods up to today, retain the selected filters and respect available history. Same controls in Android and Home Assistant."
+  ],
   "0.7.0": [
     "Choose an independent start and end date when exporting History, without changing the dashboard's selected period.",
     "Compact two-column card selection with tick boxes beside their labels, a selection count and fixed export controls.",
