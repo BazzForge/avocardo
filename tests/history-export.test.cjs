@@ -57,3 +57,24 @@ for(const format of ["jpg","pdf"]){
   assert.equal(saved.kind,format);assert.ok(saved.bytes.length>0);
   for(const color of ["#ff5151","#e5a00d","#a4d86b","#63b9a0","#f5ab42","#d777af"])assert.ok(drawn.includes(color),format+" rendered "+color);
 }
+
+const compare=vm.runInContext("historyComparison",context);
+for(const [period,from,to,start,end,labels] of [
+ ["today","2026-12-15","2026-12-15","2026-12-14","2026-12-14",["Today","Yesterday"]],
+ ["yesterday","2026-12-14","2026-12-14","2026-12-13","2026-12-13",["Yesterday","Day before yesterday"]],
+ ["week","2026-12-14","2026-12-15","2026-12-07","2026-12-08",["This week","Last week"]],
+ ["month","2026-12-01","2026-12-15","2026-11-01","2026-11-15",["This month","Last month"]],
+ ["month","2026-03-01","2026-03-31","2026-02-01","2026-02-28",["This month","Last month"]],
+ ["year","2026-01-01","2026-01-15","2025-01-01","2025-01-15",["This year","Last year"]],
+ ["custom","2026-12-10","2026-12-12","2026-12-07","2026-12-09",["Selected range","Previous range"]]
+]){
+ const got=plain(compare({period},{from,to}));
+ assert.deepEqual([got.start,got.end,got.labels],[start,end,labels]);
+ const report=tools.model({from,to,seconds:120,zone:"UTC"},{from:start,to:end,seconds:60},"",{period},x=>x);
+ const rows=report.cards.find(c=>c.key==="comparison").rows;
+ assert.deepEqual(plain(rows.slice(0,2).map(r=>r.label)),labels);
+}
+assert.equal(compare({period:"all"},{from:"2026-01-01",to:"2026-12-15"}),null);
+assert.equal(compare({period:"month"},{from:"2026-03-01",to:"2026-03-31"}).shorter,true);
+assert.deepEqual(plain(compare({period:"year"},{from:"2026-11-16",to:"2026-12-15"}).labels),["Selected range","Previous range"]);
+for(const p of paths)assert.match(fs.readFileSync(p,"utf8"),/if\(\["overview","provider","device","type","genre","film_genres","tv_genres"\]\.includes\(this.config.panel\)\)/);

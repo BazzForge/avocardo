@@ -92,6 +92,20 @@ function element(tag, parent, text) {
 
 
 // BEGIN SHARED HISTORY EXPORT
+function historyComparison(query,data){
+  const day=86400000,first=Date.parse(data?.from+"T00:00:00Z"),last=Date.parse(data?.to+"T00:00:00Z");
+  const count=Math.round((last-first)/day)+1,period=query?.period;
+  if(!Number.isFinite(count)||count<1||count>730||period==="all")return null;
+  let start=first-count*day,end=first-day,labels=["Selected range","Previous range"];
+  const d=new Date(first),y=d.getUTCFullYear(),m=d.getUTCMonth(),date=d.getUTCDate();
+  if(period==="today"&&count===1)labels=["Today","Yesterday"];
+  if(period==="yesterday"&&count===1)labels=["Yesterday","Day before yesterday"];
+  if(period==="week"&&d.getUTCDay()===1&&count<=7){start=first-7*day;end=start+(count-1)*day;labels=["This week","Last week"];}
+  if(period==="month"&&date===1&&new Date(last).getUTCMonth()===m&&new Date(last).getUTCFullYear()===y){start=Date.UTC(y,m-1,1);end=Math.min(first-day,start+(count-1)*day);labels=["This month","Last month"];}
+  if(period==="year"&&m===0&&date===1&&new Date(last).getUTCFullYear()===y){start=Date.UTC(y-1,0,1);end=Math.min(first-day,start+(count-1)*day);labels=["This year","Last year"];}
+  return {start:new Date(start).toISOString().slice(0,10),end:new Date(end).toISOString().slice(0,10),labels,shorter:(end-start)/day+1<count};
+}
+
 // Local-only exports from the currently loaded report; no network or raw metadata.
 const HistoryExportTools=(()=>{
   const keys=["totals","trend","habits","provider","device","type","genre","film_genres","tv_genres","recent","heatmap","ranked","comparison","insights","music"];
@@ -143,7 +157,8 @@ const HistoryExportTools=(()=>{
     if(!partial&&num(stats?.video_sessions)>0&&typeof stats.video_seconds==="number")counts.push(row("Average video session",num(stats.video_seconds)/stats.video_sessions));
     counts.push(row("Active playback days",null,"",daily.filter(([,v])=>v>0).length));
     add("ranked",counts,"Distinct titles, not completed programmes.");
-    add("comparison",previous&&/^\d{4}-\d{2}-\d{2}$/.test(previous.from)&&/^\d{4}-\d{2}-\d{2}$/.test(previous.to)?[row("Selected range",total,data.from+" to "+data.to),row("Previous range",num(previous.seconds),previous.from+" to "+previous.to),row("Change",null,num(previous.seconds)>0?((total-num(previous.seconds))/num(previous.seconds)*100).toFixed(1)+"%":"Unavailable")]:[row("Previous range",null,clean(comparisonNote)||"Not available")]);
+    const comparison=historyComparison(query,data);
+    add("comparison",comparison&&previous&&previous.from===comparison.start&&previous.to===comparison.end&&/^\d{4}-\d{2}-\d{2}$/.test(previous.from)&&/^\d{4}-\d{2}-\d{2}$/.test(previous.to)?[row(comparison.labels[0],total,data.from+" to "+data.to),row(comparison.labels[1],num(previous.seconds),previous.from+" to "+previous.to),row("Change",null,num(previous.seconds)>0?((total-num(previous.seconds))/num(previous.seconds)*100).toFixed(1)+"%":"Unavailable")]:[row(comparison?.labels[1]||"Previous range",null,query?.period==="all"?"All time has no preceding retained period":clean(comparisonNote)||"Not available")],comparison?.shorter?"The previous calendar period is shorter.":"");
     const best=[...daily].sort((a,b)=>b[1]-a[1])[0];
     add("insights",[row("Average daily playback",daily.length?total/daily.length:0),row("Active days",null,"",daily.filter(([,v])=>v>0).length),row("Busiest recorded date",null,best&&best[1]>0?best[0]:"Unavailable")],"Averages use retained calendar days.");
     add("music",["music","podcast","audiobook"].map((k,i)=>row(["Music","Podcasts","Audiobooks"][i],num(groups.type?.[k]))),"Recorded listening time.");
@@ -343,9 +358,9 @@ class AvocardoHistoryQueryCard extends HTMLElement {
           if(!dialog.open||!this.isConnected||connection!==this.connection)return;
           if(!HistoryExportTools.exactRange(data,first,last)){message.textContent="Available range is "+String(data?.from||"unknown")+" to "+String(data?.to||"unknown")+". Choose those dates or a shorter retained range.";return;}
           let previous=null,note="Previous range unavailable.";
-          if(selectedKeys.has("comparison")&&!data.cached_ms){
-            const day=86400000,f=Date.parse(first+"T00:00:00Z"),l=Date.parse(last+"T00:00:00Z"),span=l-f+day;
-            const pStart=new Date(f-span).toISOString().slice(0,10),pEnd=new Date(f-day).toISOString().slice(0,10);
+          const comparison=historyComparison(requested,data);
+          if(selectedKeys.has("comparison")&&!data.cached_ms&&comparison){
+            const pStart=comparison.start,pEnd=comparison.end;
             const pArgs={...args,query:HistoryExportTools.rangeQuery(query,pStart,pEnd)};
             try{const candidate=await requestOverview(connection,pArgs);if(HistoryExportTools.exactRange(candidate,pStart,pEnd))previous=candidate;}catch{}
           }
@@ -853,7 +868,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
     }else element("p",trend,"No recorded viewing").className="empty";
     }
     if(wants("habits"))this.viewingHabits(this.result,data);
-    if(["overview","provider","device","type","genre"].includes(this.config.panel)){
+    if(["overview","provider","device","type","genre","film_genres","tv_genres"].includes(this.config.panel)){
     const grid=element("div",this.result);grid.className="grid";
     const groups=data.breakdowns||{};
     for(const [key,label,icon] of [["provider","Apps used","▶"],["device","Devices used","▣"],["type","Content types","▤"]])
@@ -954,10 +969,12 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       filtered.forEach((item,i)=>{const row=element("div",section);row.className="insight-ranked";element("span",row,String(i+1));element("span",row,item.title);element("strong",row,this.duration(item.seconds));});
       note("Ranked by retained playback duration, not completion count.");
     }else if(key==="comparison"){
-      if(!this.compareData){empty(this.comparisonNote||"Reading the preceding equivalent period…");return;}
+      const comparison=historyComparison(this.lastQuery,data);
+      if(!comparison){empty(this.lastQuery?.period==="all"?"All time has no preceding retained period. Select a shorter range to compare.":"Comparison unavailable.");return;}
+      if(!this.compareData||this.compareData.from!==comparison.start||this.compareData.to!==comparison.end){empty(this.comparisonNote||"Reading the preceding equivalent period…");return;}
       const before=Number(this.compareData.seconds)||0;
       stat("Change",before>0?((total-before)/before*100).toFixed(1)+"%":total>0?"New recorded activity":"—");
-      stat("Selected range",this.duration(total));stat("Previous range",this.duration(before));note(this.compareData.from+" – "+this.compareData.to);
+      stat(comparison.labels[0],this.duration(total));stat(comparison.labels[1],this.duration(before));note(comparison.labels[0]+": "+data.from+" – "+data.to+" · "+comparison.labels[1]+": "+this.compareData.from+" – "+this.compareData.to);if(comparison.shorter)note("The previous calendar period is shorter.");
       if(this.compareData.coverage_start==null)note("No retained activity in the previous range; zero is not proof of no viewing.");
     }else if(key==="insights"){
       const active=daily.filter(([,v])=>Number(v)>0),best=[...daily].sort((a,b)=>Number(b[1])-Number(a[1]))[0];
@@ -969,9 +986,9 @@ class AvocardoHistoryQueryCard extends HTMLElement {
   }
   async loadExtendedData(query,result,request){
     if(this.config.panel!=="overview"&&this.config.panel!=="comparison")return;
-    const parse=s=>Date.parse(s+"T00:00:00Z"),day=86400000,first=parse(result.from),last=parse(result.to),count=Math.round((last-first)/day)+1;
-    if(!Number.isFinite(count)||count<1||count>730){this.comparisonNote="Previous range unavailable.";return;}
-    const previous={...query,period:"custom",start:new Date(first-count*day).toISOString().slice(0,10),end:new Date(first-day).toISOString().slice(0,10)};
+    const comparison=historyComparison(query,result);
+    if(!comparison){this.compareData=null;this.comparisonNote="Previous range unavailable.";return;}
+    const previous={...query,period:"custom",start:comparison.start,end:comparison.end};
     try{const args={type:"avocardo_history/overview",query:previous};if(this.config.entry_id)args.entry_id=this.config.entry_id;const value=await requestOverview(this.connection,args);if(request!==this.request||!this.isConnected)return;if(value.from!==previous.start||value.to!==previous.end){this.comparisonNote="Previous range is outside available retention.";}else this.compareData=value;}
     catch{if(request!==this.request)return;this.comparisonNote="Previous range could not be loaded.";}
     if(request===this.request&&this.isConnected){if(!this.layoutDraft)this.show(this.latestData);else{const panel=this.result.querySelector('[data-panel="comparison"]');if(panel){const parent=document.createElement("div");this.renderInsight(parent,"comparison",this.latestData);panel.replaceWith(parent.firstElementChild);}}}
@@ -1107,7 +1124,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
         const plot=element("div",sample);plot.className="library-bars";for(const n of (id==="trend"?[25,58,38,74,48,86,52,70]:[8,12,18,25,42,85,65,28])){const bar=element("i",plot);bar.style.height=n+"%";}
         element("small",sample,id==="trend"?"Playback by day":"Average video minutes by hour");
       }else if(id==="heatmap"){const heat=element("div",sample);heat.className="heatmap-grid";for(let y=0;y<7;y++){element("span",heat,["M","T","W","T","F","S","S"][y]);for(let h=0;h<24;h++){const cell=element("span",heat);cell.className="heatmap-cell";cell.style.backgroundColor="rgba(var(--ht-rgb,132,190,81),"+(.1+((h+y*3)%11)/13)+")";}}
-      }else if(["comparison","insights","music","ranked"].includes(id)){for(const [label,value] of ({comparison:[["Change","+12.5%"],["Selected range","24h"],["Previous range","21h"]],insights:[["Average daily playback","2h 15m"],["Active days","12"]],music:[["Listening time","3h 10m"],["Example track","42m"]],ranked:[["Films played","12"],["TV episodes played","38"],["Online videos played","64"],["Active playback days","21"]]}[id])){const row=element("div",sample);row.className="insight-stat";element("small",row,label);element("strong",row,value);}}
+      }else if(["comparison","insights","music","ranked"].includes(id)){for(const [label,value] of ({comparison:[["Change","+12.5%"],["This month","24h"],["Last month","21h"]],insights:[["Average daily playback","2h 15m"],["Active days","12"]],music:[["Listening time","3h 10m"],["Example track","42m"]],ranked:[["Films played","12"],["TV episodes played","38"],["Online videos played","64"],["Active playback days","21"]]}[id])){const row=element("div",sample);row.className="insight-stat";element("small",row,label);element("strong",row,value);}}
       else if(id==="recent"){
         for(const [title,detail] of [["Example film","Plex · 48m"],["Example series","TiviMate · 24m"],["Example video","YouTube · 12m"]]){const row=element("div",sample);row.className="library-event";element("span",row,"▶");const copy=element("div",row);element("strong",copy,title);element("small",copy,detail);}
       }else{
