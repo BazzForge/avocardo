@@ -40,7 +40,7 @@ Use actual screenshots from the current installed version. Existing showcase art
 - Use synthetic playback data or media/artwork that you have permission to display. Do not assume commercial posters, logos or thumbnails may be republished just because the app can display them.
 - Remove household titles, names, device IDs, addresses, broker details, credentials, QR codes, notifications and other private information. Use irreversible redaction before uploading. Do not include active pairing QR codes.
 - Note the capture's app version, component version where relevant, device category and theme. Avoid implying broad compatibility from a single device.
-- Put approved captures in `docs/showcase/screenshots/`, with the filenames above. Keep filenames stable, provide descriptive alt text, and link full-size files from the gallery. Use a few selected images in the main README; keep the complete gallery in the showcase.
+- Put approved captures in `docs/showcase/`, with the filenames above. Keep filenames stable, provide descriptive alt text, and link full-size files from the gallery. Use a few selected images in the main README; keep the complete gallery in the showcase.
 - Use smaller web-friendly copies if necessary, retaining readable text and aspect ratio. Do not commit unreviewed originals. No placeholder links to files that do not yet exist.
 
 [Back to the showcase](showcase.md)
