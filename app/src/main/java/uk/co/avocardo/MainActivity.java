@@ -34,13 +34,13 @@ public class MainActivity extends Activity {
     private static final String[] DRAWER_ICONS={"⌂","▥","◉","▤","⇄","↔","▣","≡","ⓘ","Aa","◇"};
     private android.graphics.drawable.GradientDrawable menuShape(int fill,int edge){
         android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();
-        d.setColor(fill);d.setCornerRadius(dp(10));
+        d.setColor(fill);d.setCornerRadius(dp(24));
         if(edge!=0)d.setStroke(dp(2),edge);
         return d;
     }
     private void styleDrawerRow(Button b,boolean selected){
         int base=Appearance.background(this),surface=Appearance.surface(this);
-        int selectedFill=Appearance.light(this)?0xffd5e9ca:0xff254936;
+        int selectedFill=SoftUi.soft(this);
         if(Appearance.high(this))selectedFill=surface;
         int fill=selected?selectedFill:base;
         android.graphics.drawable.StateListDrawable bg=new android.graphics.drawable.StateListDrawable();
@@ -228,7 +228,7 @@ public class MainActivity extends Activity {
     }
     private LinearLayout overviewCard(LinearLayout root,String title){
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(14),dp(12),dp(14),dp(12));
-        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(Appearance.surface(this));bg.setCornerRadius(dp(12));card.setBackground(bg);
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(Appearance.surface(this));bg.setCornerRadius(dp(18));card.setBackground(bg);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);root.addView(card,lp);
         card.addView(label(title,18,GREEN));return card;
     }
@@ -274,7 +274,7 @@ public class MainActivity extends Activity {
             view.setMinimumHeight(dp(48));
             if(!tvLayout)return;
             android.graphics.drawable.GradientDrawable outline=new android.graphics.drawable.GradientDrawable();
-            outline.setColor(Color.TRANSPARENT);outline.setCornerRadius(dp(8));outline.setStroke(dp(3),GREEN);
+            outline.setColor(Color.TRANSPARENT);outline.setCornerRadius(dp(view instanceof Button&&!(view instanceof CompoundButton)?24:12));outline.setStroke(dp(3),GREEN);
             android.graphics.drawable.StateListDrawable focus=new android.graphics.drawable.StateListDrawable();
             focus.addState(new int[]{android.R.attr.state_focused},outline);
             focus.addState(new int[]{},new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
@@ -284,7 +284,26 @@ public class MainActivity extends Activity {
     private void jumpTo(View target){
         if(target!=null)target.post(()->{target.requestFocus();target.requestRectangleOnScreen(new android.graphics.Rect(0,0,target.getWidth(),target.getHeight()),false);});
     }
-    private void button(LinearLayout layout,String name,Runnable action){Button b=new Button(this);b.setText(name);b.setAllCaps(false);b.setOnClickListener(v->action.run());layout.addView(b);}
+    private void button(LinearLayout layout,String name,Runnable action){actionButton(layout,name,SoftUi.Kind.OUTLINE,action);}
+    private Button actionButton(LinearLayout layout,String name,SoftUi.Kind kind,Runnable action){
+        Button b=new Button(this);b.setText(name);SoftUi.button(b,kind);b.setOnClickListener(v->action.run());
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(4);lp.bottomMargin=dp(4);layout.addView(b,lp);return b;
+    }
+    private void pairingTiles(LinearLayout parent){
+        LinearLayout row=new LinearLayout(this);
+        boolean horizontal=tvLayout||(getResources().getConfiguration().screenWidthDp>=360&&Appearance.sizeChoice(this)<=1);
+        row.setOrientation(horizontal?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);parent.addView(row);
+        String[] labels={"Scan QR pairing","Receive settings","Send settings"};
+        int[] icons={R.drawable.buddy_qr,R.drawable.buddy_receive,R.drawable.buddy_send};
+        Runnable[] actions={this::scanLanQr,this::chooseLanReceiver,this::showLanSender};
+        for(int i=0;i<labels.length;i++){
+            Button b=new Button(this);b.setText(labels[i]);SoftUi.tile(b,i==0?SoftUi.Kind.SOFT:SoftUi.Kind.OUTLINE,icons[i]);
+            final Runnable action=actions[i];b.setOnClickListener(v->action.run());
+            LinearLayout.LayoutParams lp=horizontal?new LinearLayout.LayoutParams(0,-2,1):new LinearLayout.LayoutParams(-1,-2);
+            if(horizontal)lp.leftMargin=i==0?0:dp(6);else lp.topMargin=dp(6);
+            row.addView(b,lp);
+        }
+    }
     private void toggle(LinearLayout layout,String title,String key,boolean defaultValue){Switch sw=new Switch(this);sw.setText(title);sw.setTextColor(WHITE);sw.setPadding(0,dp(8),0,dp(8));sw.setChecked(prefs.getBoolean(key,defaultValue));if(key.equals("monitor"))monitorSwitch=sw;bindProviderSwitch(sw,title,key,defaultValue,()->{if(key.equals("monitor")&&!sw.isChecked())MonitoringService.stop(this);});layout.addView(sw);}
     private void bindProviderSwitch(Switch sw,String title,String key,boolean def,Runnable changed){
         if(!ProviderConsent.managed(key)||ProviderConsent.legacyProfile()){
@@ -314,7 +333,7 @@ public class MainActivity extends Activity {
     }
     private LinearLayout appPanel(LinearLayout parent,String name,String key,boolean def,int accent){
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(10),dp(8),dp(10),dp(8));
-        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(Appearance.surface(this));bg.setCornerRadius(dp(12));bg.setStroke(dp(1),Appearance.border(this));card.setBackground(bg);
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(Appearance.surface(this));bg.setCornerRadius(dp(18));bg.setStroke(dp(1),Appearance.border(this));card.setBackground(bg);
         LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(-1,-2);cardParams.bottomMargin=dp(8);parent.addView(card,cardParams);
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);card.addView(header);
         TextView title=label(name,19,accent);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
@@ -336,7 +355,7 @@ public class MainActivity extends Activity {
         LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(12),dp(12),dp(12),dp(12));
         android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
-        bg.setColor(Appearance.surface(this));bg.setCornerRadius(dp(12));bg.setStroke(dp(1),Appearance.border(this));body.setBackground(bg);
+        bg.setColor(Appearance.surface(this));bg.setCornerRadius(dp(18));bg.setStroke(dp(1),Appearance.border(this));body.setBackground(bg);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);parent.addView(body,lp);
         if(heading!=null&&!heading.isEmpty()){
             TextView title=label(heading,18,GREEN);title.setTypeface(null,android.graphics.Typeface.BOLD);body.addView(title);
@@ -347,7 +366,7 @@ public class MainActivity extends Activity {
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(8),dp(4),dp(8),dp(4));
         android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
-        bg.setColor(Appearance.surface(this));bg.setCornerRadius(dp(10));bg.setStroke(dp(1),Appearance.border(this));card.setBackground(bg);
+        bg.setColor(Appearance.surface(this));bg.setCornerRadius(dp(18));bg.setStroke(dp(1),Appearance.border(this));card.setBackground(bg);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(6);parent.addView(card,lp);
         Button header=new Button(this);header.setAllCaps(false);header.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
         header.setText(name+"  ▾");header.setContentDescription("Expand "+name);card.addView(header);
@@ -368,7 +387,7 @@ public class MainActivity extends Activity {
     }
     private interface ConnectionTask { ConnectionChecks.Result run(); }
     private void connectionButton(LinearLayout parent,String title,java.util.function.Supplier<ConnectionTask> prepare){
-        Button b=new Button(this);b.setAllCaps(false);b.setText(title);parent.addView(b);
+        Button b=new Button(this);b.setText(title);SoftUi.button(b,SoftUi.Kind.SOFT);parent.addView(b);
         TextView result=label("",13,MUTED);result.setVisibility(View.GONE);parent.addView(result);
         b.setOnClickListener(v->{
             ConnectionTask task=prepare.get();b.setEnabled(false);result.setText(R.string.main_checking);result.setTextColor(MUTED);result.setVisibility(View.VISIBLE);
@@ -454,9 +473,9 @@ public class MainActivity extends Activity {
         technical.setOnClickListener(v->{boolean open=connectionTechnical.getVisibility()!=View.VISIBLE;connectionTechnical.setVisibility(open?View.VISIBLE:View.GONE);technical.setText(open?"Technical details ▴":"Technical details ▾");});
         LinearLayout sourcesCard=overviewCard(root,"Media sources");sourceHealth=label("",14,WHITE);sourcesCard.addView(sourceHealth);
         LinearLayout offlineCard=overviewCard(root,"Offline recording");offlineHealth=label("",14,WHITE);offlineCard.addView(offlineHealth);
-        button(root,prefs.getBoolean(SetupActivity.SEEN,false)?"Setup guide":"Get started · Setup guide",()->startActivityForResult(new Intent(this,SetupActivity.class),SETUP_GUIDE));
+        actionButton(root,prefs.getBoolean(SetupActivity.SEEN,false)?"Setup guide":"Get started · Setup guide",SoftUi.Kind.PRIMARY,()->startActivityForResult(new Intent(this,SetupActivity.class),SETUP_GUIDE));
         LinearLayout playingCard=new LinearLayout(this);playingCard.setOrientation(LinearLayout.VERTICAL);playingCard.setPadding(dp(12),dp(8),dp(12),dp(8));
-        android.graphics.drawable.GradientDrawable playingBg=new android.graphics.drawable.GradientDrawable();playingBg.setColor(Appearance.surface(this));playingBg.setCornerRadius(dp(12));playingCard.setBackground(playingBg);root.addView(playingCard);
+        android.graphics.drawable.GradientDrawable playingBg=new android.graphics.drawable.GradientDrawable();playingBg.setColor(Appearance.surface(this));playingBg.setCornerRadius(dp(18));playingCard.setBackground(playingBg);root.addView(playingCard);
         LinearLayout sourceRow=new LinearLayout(this);sourceRow.setGravity(Gravity.CENTER_VERTICAL);playingCard.addView(sourceRow);
         playerSource=label("Now playing",15,GREEN);playerSource.setTypeface(null,android.graphics.Typeface.BOLD);
         sourceRow.addView(playerSource,new LinearLayout.LayoutParams(0,-2,1));
@@ -501,7 +520,7 @@ public class MainActivity extends Activity {
         finishPage("Privacy");
         LinearLayout appearance=overviewCard(root,"Appearance & accessibility");
         appearance.addView(label("Theme",16,WHITE));
-        Spinner themeChoice=appearanceChoice(appearance,new String[]{"Night","Day","Follow Android system"},Appearance.themeChoice(this));
+        Spinner themeChoice=appearanceChoice(appearance,new String[]{"Avocado Soft · Dark","Avocado Soft · Light","Follow Android system"},Appearance.themeChoice(this));
         appearance.addView(label("Text size",16,WHITE));
         Spinner textChoice=appearanceChoice(appearance,new String[]{"System default","Larger (+15%)","Large (+30%)","Extra large (+50%)"},Appearance.sizeChoice(this));
         Switch contrast=new Switch(this);contrast.setText(R.string.main_high_contrast);contrast.setTextColor(WHITE);contrast.setChecked(Appearance.high(this));appearance.addView(contrast);
@@ -849,18 +868,21 @@ public class MainActivity extends Activity {
         button(mqttAdvanced,"Restore this device’s MQTT ID",()->confirmIdentityRestore(identity));
         finishPage("MQTT connection");
         LinearLayout backupPanel=visibleSection(root,null);
-        backupPanel.addView(label("Choose which saved settings to include in a password-encrypted backup. Saved device names and IDs travel with approved encrypted transfers. Choose a recipient identity only if replacing that device. Import only your own trusted file. Broadcasting stays off after ordinary settings restore until you enable it. EPG credentials are optional and restored separately; refresh remains paused until reviewed.",14,MUTED));
-        button(backupPanel,"Saved devices",this::showSavedDevices);
-        button(backupPanel,"Back up settings to a file",()->chooseBackup(EXPORT_SETTINGS));
-        button(backupPanel,"Transfer settings using an encrypted file",()->chooseBackup(TRANSFER_SETTINGS));
+        LinearLayout intro=visibleSection(backupPanel,"Keep your setup safe");
+        intro.setBackground(SoftUi.shape(this,SoftUi.soft(this),Appearance.border(this),0,20));
+        intro.addView(label("Back up your saved settings, move them to another device or restore them from a file.",15,WHITE));
+        LinearLayout files=visibleSection(backupPanel,"Backup & restore");
+        actionButton(files,"Back up settings to a file",SoftUi.Kind.PRIMARY,()->chooseBackup(EXPORT_SETTINGS));
+        button(files,"Restore settings from a file",()->chooseBackup(IMPORT_SETTINGS));
+        button(files,"Check a backup file",()->chooseBackup(VERIFY_SETTINGS));
         LinearLayout lanPanel=visibleSection(backupPanel,"Transfer over home network");
-        lanPanel.addView(label("Install AvoCARDo on both devices. On the destination choose Receive; on the configured device choose Scan pairing QR. Use a trusted local network, not public Wi-Fi. A one-use pairing key expires after two minutes. Select a saved recipient identity if replacing a device. The receiver must approve any identity change.",13,MUTED));
-        button(lanPanel,"Receive settings",this::chooseLanReceiver);
-        button(lanPanel,"Scan pairing QR code",this::scanLanQr);
-        button(lanPanel,"Send settings manually",this::showLanSender);
-        backupPanel.addView(label("Transfer creates an encrypted settings file with no device identity. Install the same signed APK on the destination, then import this file. Its own MQTT ID is retained.",13,MUTED));
-        button(backupPanel,"Check a backup file",()->chooseBackup(VERIFY_SETTINGS));
-        button(backupPanel,"Restore settings from a file",()->chooseBackup(IMPORT_SETTINGS));
+        lanPanel.addView(label("Move settings securely between devices on the same trusted network. On the destination choose Receive; on the configured device scan its one-use QR code.",14,MUTED));
+        pairingTiles(lanPanel);
+        button(lanPanel,"Transfer settings using an encrypted file",()->chooseBackup(TRANSFER_SETTINGS));
+        LinearLayout devices=visibleSection(backupPanel,"Saved devices");
+        devices.addView(label("Remember existing names and MQTT IDs for new installations and device recovery.",14,MUTED));
+        actionButton(devices,"Saved devices",SoftUi.Kind.SOFT,this::showSavedDevices);
+        backupPanel.addView(label("Transfers are encrypted. Choose the intended recipient to recover an identity; the receiver must approve it. MQTT stays off after ordinary restore until reviewed. EPG credentials are optional and restored separately. Use only trusted files and networks.",13,MUTED));
         finishPage("Backup and restore");
         LinearLayout about=visibleSection(root,null);
         about.addView(label("AvoCARDo v"+BuildConfig.VERSION_NAME+" • Android and Android TV",14,WHITE));
@@ -1008,13 +1030,7 @@ public class MainActivity extends Activity {
     private TextView updateVersions,updateStatus,updateDownloadStatus,welcomeUpdateStatus,aboutDownloadStatus;
     private Button updateAction,aboutUpdateAction,welcomeNotesButton,aboutAvailableNotes,pauseUpdatesButton;
     private Button updateButton(String text,boolean primary,Runnable action){
-        Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setTextSize(14);b.setMinHeight(dp(44));b.setPadding(dp(12),dp(7),dp(12),dp(7));b.setTextColor(primary?0xff173322:Appearance.foreground(this));
-        int fill=primary?0xffb5df83:Appearance.surface(this);
-        android.graphics.drawable.StateListDrawable bg=new android.graphics.drawable.StateListDrawable();
-        bg.addState(new int[]{android.R.attr.state_focused},menuShape(fill,Appearance.accent(this)));
-        bg.addState(new int[]{android.R.attr.state_pressed},menuShape(fill,Appearance.accent(this)));
-        bg.addState(new int[]{},menuShape(fill,primary?0:Appearance.border(this)));
-        b.setBackgroundTintList(null);b.setBackground(bg);b.setOnClickListener(v->action.run());
+        Button b=new Button(this);b.setText(text);b.setTextSize(14);SoftUi.button(b,primary?SoftUi.Kind.PRIMARY:SoftUi.Kind.OUTLINE);b.setOnClickListener(v->action.run());
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(7);b.setLayoutParams(lp);return b;
     }
     private void updatePauseLabel(){if(pauseUpdatesButton!=null)pauseUpdatesButton.setText(updateDisabledInProcess?"Resume in-app checks":"Pause in-app checks");}
@@ -1895,7 +1911,7 @@ public class MainActivity extends Activity {
 /** Presentation settings only. No credentials, network requests or capture changes. */
 final class Appearance {
     private static SharedPreferences prefs(Context c){return SecureSettings.open(c);}
-    static int themeChoice(Context c){return Math.max(0,Math.min(2,prefs(c).getInt("appearance_theme",0)));}
+    static int themeChoice(Context c){return Math.max(0,Math.min(2,prefs(c).getInt("appearance_theme",1)));}
     static int sizeChoice(Context c){return Math.max(0,Math.min(3,prefs(c).getInt("appearance_size",0)));}
     static boolean high(Context c){return prefs(c).getBoolean("appearance_contrast",false);}
     static boolean light(Context c){
@@ -1911,13 +1927,13 @@ final class Appearance {
         override.uiMode=themeChoice(base)==2?0:(system.uiMode&~android.content.res.Configuration.UI_MODE_NIGHT_MASK)|(light(base)?android.content.res.Configuration.UI_MODE_NIGHT_NO:android.content.res.Configuration.UI_MODE_NIGHT_YES);
         return base.createConfigurationContext(override);
     }
-    static int theme(Context c){return light(c)?android.R.style.Theme_Material_Light_NoActionBar:android.R.style.Theme_Material_NoActionBar;}
-    static int background(Context c){return high(c)?(light(c)?Color.WHITE:Color.BLACK):(light(c)?0xffedf4eb:0xff08271c);}
-    static int surface(Context c){return high(c)?background(c):(light(c)?0xfff8fcf6:0xff18262c);}
-    static int border(Context c){return high(c)?foreground(c):(light(c)?0xffa5b6a5:0xff34444c);}
-    static int foreground(Context c){return light(c)?0xff13251b:0xfff6f8f5;}
-    static int muted(Context c){return high(c)?foreground(c):(light(c)?0xff43594b:0xffc2d1cc);}
-    static int accent(Context c){return light(c)?0xff245c23:0xffb5ef4b;}
+    static int theme(Context c){return light(c)?R.style.BuddyLight:R.style.BuddyDark;}
+    static int background(Context c){return high(c)?(light(c)?Color.WHITE:Color.BLACK):(light(c)?0xfffaf9f4:0xff18221b);}
+    static int surface(Context c){return high(c)?background(c):(light(c)?0xffffffff:0xff222e25);}
+    static int border(Context c){return high(c)?foreground(c):(light(c)?0xffa9ada0:0xff75866f);}
+    static int foreground(Context c){return light(c)?0xff20251d:0xfff3f5ed;}
+    static int muted(Context c){return high(c)?foreground(c):(light(c)?0xff64685e:0xffc4cec1);}
+    static int accent(Context c){return light(c)?0xff496d20:0xffb5d97c;}
     static int warning(Context c){return light(c)?0xff884000:0xffffc166;}
     static double linear(int v){double f=v/255.0;return f<=0.04045?f/12.92:Math.pow((f+0.055)/1.055,2.4);}
     static double luminance(int color){return .2126*linear(Color.red(color))+.7152*linear(Color.green(color))+.0722*linear(Color.blue(color));}

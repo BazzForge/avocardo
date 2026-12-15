@@ -64,14 +64,17 @@ public class SetupActivity extends Activity {
         v.setMinimumHeight(dp(48));v.setFocusable(true);
         if(!tv)return;
         android.graphics.drawable.GradientDrawable border=new android.graphics.drawable.GradientDrawable();
-        border.setColor(Color.TRANSPARENT);border.setCornerRadius(dp(8));border.setStroke(dp(3),GREEN);
+        border.setColor(Color.TRANSPARENT);border.setCornerRadius(dp(v instanceof Button&&!(v instanceof android.widget.CompoundButton)?24:12));border.setStroke(dp(3),GREEN);
         android.graphics.drawable.StateListDrawable focus=new android.graphics.drawable.StateListDrawable();
         focus.addState(new int[]{android.R.attr.state_focused},border);
         focus.addState(new int[]{},new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
         v.setForeground(focus);
     }
     private Button button(String title,Runnable action){
-        Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setOnClickListener(v->action.run());focusStyle(b);root.addView(b);return b;
+        Button b=new Button(this);b.setText(title);
+        boolean primary=title.equals("Continue")||title.equals("Finish setup")||title.startsWith("Save ")||title.equals("Connect to Home Assistant");
+        SoftUi.button(b,primary?SoftUi.Kind.PRIMARY:SoftUi.Kind.OUTLINE);b.setOnClickListener(v->action.run());focusStyle(b);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(4);lp.bottomMargin=dp(4);root.addView(b,lp);return b;
     }
     private void heading(String title,String info){TextView t=text(title,26,WHITE);t.setTypeface(null,Typeface.BOLD);root.addView(t);paragraph(info);}
     private EditText field(String label,String value,String hint,boolean secret){
