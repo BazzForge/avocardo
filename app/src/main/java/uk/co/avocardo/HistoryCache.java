@@ -44,6 +44,22 @@ final class HistoryCache {
         if(cachePeriod(q)!=null&&!isWeek(q))raw.put("display_titles","0");
         return raw;
     }
+    // Interactive reports use server-decorated display metadata. Never persist it.
+    static Map<String,String> interactiveQuery(Map<String,String> q){
+        Map<String,String> live=new LinkedHashMap<>(q);live.put("display_titles","1");return live;
+    }
+    static JSONObject rawSnapshot(JSONObject report)throws Exception{
+        JSONObject copy=new JSONObject(report.toString());
+        JSONArray recent=copy.optJSONArray("recent");
+        if(recent!=null)for(int i=0;i<recent.length();i++){
+            JSONObject row=recent.optJSONObject(i);if(row==null)continue;
+            if("YouTube Data API".equals(row.optString("display_synopsis_source"))){
+                JSONObject details=row.optJSONObject("details");if(details!=null)details.remove("synopsis");
+            }
+            for(String key:new String[]{"display_title","display_title_source","display_synopsis","display_synopsis_source","display_thumbnail","display_thumbnail_source","android_display_jpeg"})row.remove(key);
+        }
+        return copy;
+    }
     static String route(Context context)throws Exception{
         SecureSettings prefs=SecureSettings.open(context);
         if(!prefs.ready()||!prefs.getBoolean("mqtt_enabled",false))throw new IllegalStateException("MQTT unavailable");
@@ -175,11 +191,11 @@ final class HistoryCache {
             long requestStarted=System.currentTimeMillis();
             HistorySnapshotPolicy.Ticket ticket=period==null?null:begin(period);
             try{
-                report=MqttBridge.readHousehold(rawQuery(query));
+                report=MqttBridge.readHousehold(interactiveQuery(query));
                 HistorySnapshotPolicy.checkCancelled();
                 if(!binding.equals(route(c)))throw new IllegalStateException("MQTT route changed");
                 if(period!=null)try{
-                    if(save(c,binding,period,report,ticket))report.put("downloaded_ms",System.currentTimeMillis());
+                    if(save(c,binding,period,rawSnapshot(report),ticket))report.put("downloaded_ms",System.currentTimeMillis());
                 }catch(Exception failure){HistorySnapshotPolicy.rethrowCancellation(failure);report.put("cache_unavailable",true);}
                 report.put("updated_ms",System.currentTimeMillis());
                 if(ticket!=null)report.put("request_started_ms",ticket.startedMs);

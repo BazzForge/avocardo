@@ -54,7 +54,7 @@ const normalizeTheme=raw=>({id:raw?.id==="custom"?"custom":Object.hasOwn(history
 function themeInk(hex){const rgb=hex.slice(1).match(/../g).map(v=>parseInt(v,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2]>.179?"#101418":"#ffffff";}
 const typeLabels={film:"Films",episode:"TV shows",video:"Online videos",music:"Music",podcast:"Podcasts",audiobook:"Audiobooks",live_tv:"Live TV",other:"Other"};
 const knownGenre=name=>typeof name==="string"&&name.trim()!==""&&!["unknown","unclassified"].includes(name.trim().toLowerCase());
-const validPoster=url=>false&&typeof url==="string"&&url.length<=300&&!url.includes("..")&&(/^https:\/\/image\.tmdb\.org\/t\/p\/(?:w\d+|original)\/[A-Za-z0-9._-]+$/.test(url)||/^https:\/\/static\.tvmaze\.com\/uploads\/images\/[A-Za-z0-9_./-]+\.(?:jpg|jpeg|png)$/.test(url));
+const validPoster=url=>typeof url==="string"&&url.length<=300&&!url.includes("..")&&(/^https:\/\/image\.tmdb\.org\/t\/p\/(?:w\d+|original)\/[A-Za-z0-9._-]+$/.test(url)||/^https:\/\/static\.tvmaze\.com\/uploads\/images\/[A-Za-z0-9_./-]+\.(?:jpg|jpeg|png)$/.test(url));
 // Local, bounded JPEG payload; no third-party image fetch is needed.
 function localSmartTubeArtwork(activity){
  const detail=activity?.details;
@@ -71,7 +71,10 @@ function historyArtwork(activity){
  if(activity?.provider==="SmartTube"&&typeof id==="string"&&/^[A-Za-z0-9_-]{11}$/.test(id)&&typeof embedded==="string"&&embedded.length>=4&&embedded.length<=43692&&embedded.startsWith("/9j/")&&/^[A-Za-z0-9+/]+={0,2}$/.test(embedded))return "data:image/jpeg;base64,"+embedded;
  if(activity?.provider==="SmartTube"&&typeof id==="string"&&/^[A-Za-z0-9_-]{11}$/.test(id)&&activity.display_thumbnail_source==="YouTube"&&activity.display_thumbnail==="https://i.ytimg.com/vi/"+id+"/mqdefault.jpg")return activity.display_thumbnail;
  const url=activity?.details?.poster_url;
- return validPoster(url)?url:"";
+ if(["film","episode"].includes(activity?.type)&&activity?.title&&validPoster(url)&&
+    ((activity.details.source==="TMDB"&&url.startsWith("https://image.tmdb.org/"))||(activity.details.source==="TVmaze"&&url.startsWith("https://static.tvmaze.com/")))&&
+    typeof embedded==="string"&&embedded.length>=4&&embedded.length<=43692&&embedded.startsWith("/9j/")&&/^[A-Za-z0-9+/]+={0,2}$/.test(embedded))return "data:image/jpeg;base64,"+embedded;
+ return "";
 }
 
 const minutes = value => new Intl.NumberFormat(undefined, {maximumFractionDigits: 1}).format(Math.max(0, Number(value) || 0) / 60) + " min";

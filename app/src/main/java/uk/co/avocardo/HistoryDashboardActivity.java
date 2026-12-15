@@ -133,7 +133,7 @@ public final class HistoryDashboardActivity extends Activity {
     @Override protected void onDestroy(){active=false;closePage();super.onDestroy();}
     private void closePage(){
         generation++;
-        artworkToken=-1;thumbnails.invalidate();artworkInFlight.clear();
+        artworkToken=-1;thumbnails.clear();artworkInFlight.clear();
         synchronized(allowedReports){allowedReports.clear();}
         if(artworkExecutor!=null){artworkExecutor.shutdownNow();artworkExecutor=null;}
         if(executor!=null){executor.shutdownNow();executor=null;}
@@ -236,7 +236,7 @@ public final class HistoryDashboardActivity extends Activity {
                 }catch(Exception failure){if(id.matches("[0-9]{1,12}"))reply(owner,id,false,"");}
             }
             @JavascriptInterface public String visible(String report,String rawIds){
-                if(!active||owner!=generation||rawIds==null||rawIds.length()>200)return "{}";
+                if(!active||owner!=generation||rawIds==null||rawIds.length()>4096)return "{}";
                 try{
                     Set<String> allowed;
                     synchronized(allowedReports){allowed=allowedReports.get(report);}
@@ -246,13 +246,11 @@ public final class HistoryDashboardActivity extends Activity {
                     java.util.LinkedHashSet<String> ids=new java.util.LinkedHashSet<>();
                     for(int n=0;n<input.length();n++){
                         String id=input.getString(n);
-                        if(!allowed.contains(id)||!SmartTubeDisplay.validId(id))return "{}";
+                        if(!allowed.contains(id)||!HistoryThumbnailCache.validKey(id))return "{}";
                         ids.add(id);
                     }
                     SecureSettings prefs=SecureSettings.open(HistoryDashboardActivity.this);
-                    if(!ProviderConsent.enabled(prefs,"smarttube_id_thumbnail",false)){
-                        thumbnails.clear();return "{}";
-                    }
+                    ids.removeIf(id->!artworkConsent(prefs,id));
                     String binding=artworkBinding(shared);
                     if(!active||owner!=generation||artworkJobs.isShutdown())return "{}";
                     long token=thumbnails.select(binding,ids);
@@ -287,8 +285,21 @@ public final class HistoryDashboardActivity extends Activity {
             JSONObject row=recent.optJSONObject(n);
             String id=SmartTubeDisplay.historyId(row);
             if(!id.isEmpty())ids.add(id);
+            String poster=posterKey(row);if(!poster.isEmpty())ids.add(poster);
         }
         return ids;
+    }
+    private static String posterKey(JSONObject row){
+        if(row==null||row.isNull("title")||!java.util.Arrays.asList("film","episode").contains(row.optString("type")))return "";
+        JSONObject details=row.optJSONObject("details");if(details==null)return "";
+        String source=details.optString("source"),url=details.optString("poster_url");
+        if(!MetadataEnricher.validHistoryPoster(url))return "";
+        return ("TMDB".equals(source)&&url.startsWith("https://image.tmdb.org/")||"TVmaze".equals(source)&&url.startsWith("https://static.tvmaze.com/"))?url:"";
+    }
+    private static boolean artworkConsent(SecureSettings prefs,String id){
+        if(SmartTubeDisplay.validId(id))return ProviderConsent.enabled(prefs,"smarttube_id_thumbnail",false);
+        if(!MetadataEnricher.validHistoryPoster(id))return false;
+        return id.startsWith("https://image.tmdb.org/")?ProviderConsent.enabled(prefs,"metadata_enabled",false):ProviderConsent.enabled(prefs,"tvmaze_enabled",true);
     }
     private static boolean needsDisplayMetadata(JSONObject data){
         org.json.JSONArray recent=data.optJSONArray("recent");
@@ -326,12 +337,12 @@ public final class HistoryDashboardActivity extends Activity {
     }
     private boolean artworkAllowed(int owner,long token,boolean shared,String binding,String id)throws Exception{
         return active&&owner==generation&&token==artworkToken&&!Thread.currentThread().isInterrupted()&&thumbnails.accepts(token,id)
-                &&ProviderConsent.enabled(SecureSettings.open(this),"smarttube_id_thumbnail",false)&&binding.equals(artworkBinding(shared));
+                &&artworkConsent(SecureSettings.open(this),id)&&binding.equals(artworkBinding(shared));
     }
     private void loadArtwork(int owner,long token,boolean shared,String binding,String id){
         try{
             if(!artworkAllowed(owner,token,shared,binding,id))return;
-            android.graphics.Bitmap bitmap=MetadataEnricher.historyPoster(SmartTubeDisplay.thumbnail(id));
+            android.graphics.Bitmap bitmap=MetadataEnricher.historyPoster(SmartTubeDisplay.validId(id)?SmartTubeDisplay.thumbnail(id):id);
             if(bitmap==null)return;
             try{
                 int[] fit=MetadataEnricher.fittedSize(bitmap.getWidth(),bitmap.getHeight(),192);

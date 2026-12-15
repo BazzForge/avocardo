@@ -31,7 +31,7 @@
       // list is rendered. Only the current visible rows may carry a JPEG.
       for(const activity of visible){if(activity.android_display_jpeg){delete activity.android_display_jpeg;delete activity.display_thumbnail_source;}}
       visible=recent;artworkToken="";
-      const ids=data.cached_ms?[]:[...new Set(recent.map(videoId).filter(Boolean))].slice(0,10);
+      const ids=data.cached_ms?[]:[...new Set(recent.map(artworkKey).filter(Boolean))].slice(0,10);
       visibleIds=new Set(ids);
       const report=reportIds.get(data);
       if(!report)return;
@@ -74,11 +74,19 @@
     const video=activity?.details?.history_video_id;
     return activity?.provider==="SmartTube"&&activity.title&&typeof video==="string"&&/^[A-Za-z0-9_-]{11}$/.test(video)?video:"";
   }
+  function posterKey(activity){
+    const detail=activity?.details,url=detail?.poster_url;
+    if(!activity?.title||!["film","episode"].includes(activity.type)||typeof url!=="string"||url.length>300||url.includes(".."))return "";
+    if(detail.source==="TMDB"&&/^https:\/\/image\.tmdb\.org\/t\/p\/(?:w\d+|original)\/[A-Za-z0-9._-]+$/.test(url))return url;
+    if(detail.source==="TVmaze"&&/^https:\/\/static\.tvmaze\.com\/uploads\/images\/[A-Za-z0-9_./-]+\.(?:jpg|jpeg|png)$/.test(url))return url;
+    return "";
+  }
+  function artworkKey(activity){return videoId(activity)||posterKey(activity);}
   function applyImages(images){
     for(const activity of visible){
-      const video=videoId(activity),image=video&&images[video];
+      const video=artworkKey(activity),image=video&&images[video];
       if(visibleIds.has(video)&&typeof image==="string"&&image.length<=43692&&image.startsWith("/9j/")&&/^[A-Za-z0-9+/]+={0,2}$/.test(image)){
-        activity.android_display_jpeg=image;activity.display_thumbnail_source="YouTube";
+        activity.android_display_jpeg=image;if(videoId(activity))activity.display_thumbnail_source="YouTube";
       }
     }
   }
