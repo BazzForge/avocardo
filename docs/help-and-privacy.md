@@ -38,6 +38,14 @@ Review [YouTube terms](https://www.youtube.com/t/terms), [Google privacy](https:
 
 Tell other household users about monitoring. Keep broker accounts restricted and do not expose plain MQTT to the internet. The app warns before testing or saving plain MQTT addresses because the protocol itself does not encrypt credentials or playback data. A trusted encrypted tunnel is a separate transport protection; the app cannot verify it. The maintainer cannot remotely delete records from your self-hosted systems.
 
+## Recovering a previous MQTT device identity
+
+With Buddy v0.9.10 and History integration 0.1.31 or newer, an administrator can open AvoCARDo History → dashboard settings (cog) → Recover device. The directory comes from registered AvoCARDo MQTT state entities, including legacy identities, not a developer-hosted service. Keep the old entity registration to preserve its identity. Disabled, ambiguous, recently active and offline-history-enrolled identities cannot be recovered by this flow.
+
+Permanently retire the old installation and remove its MQTT broker access before authorising an identity. A shared broker account cannot be selectively revoked by AvoCARDo. The administrator selects eligible identities and issues a one-use code that expires after three minutes. A second code invalidates the first. In Buddy's setup or MQTT connection page, choose Recover existing device, enter the trusted HTTPS Home Assistant origin and code, then select the intended device. The app saves its previous name and ID without enabling MQTT or changing broker credentials. Review and test the original household broker before enabling it. Keep recovery codes private.
+
+This preserves existing entity identity and its associated household history when the original entity registration still exists. It does not merge duplicates already created, recover deleted registry entries, recover local history after uninstall, transfer offline journal records, or guarantee exclusive access at the MQTT broker. Recoveries involving enrolled offline journals need explicit reconciliation; the app will not erase or reassign them automatically. The short-lived code is not persisted; the device directory is derived from Home Assistant's existing registry.
+
 ## Sharing Now Playing designs
 
 From v0.9.7, the Home Assistant card's Copy design JSON excludes device titles, entity bindings, scripts, dashboard identifiers, History destinations, editor access and external artwork preferences. Importing a design or resetting its appearance preserves those local settings. Review any previously exported design before sharing; older versions could include a custom device title and channel-logo preference. Design JSON is not a credential backup, and custom appearance values should still be reviewed before publication.
