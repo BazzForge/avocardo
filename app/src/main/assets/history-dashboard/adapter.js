@@ -44,6 +44,9 @@
       p.resolve(data);
       const messages=[];
       if(data.cached_ms)messages.push("Showing downloaded household history");
+      if(data.cached_previous_period)messages.push("Previous period shown — check the dates");
+      const stamp=Number(data.cached_ms||data.downloaded_ms||0);
+      if(stamp>0&&Number.isFinite(stamp))messages.push("Last downloaded "+new Date(stamp).toLocaleString());
       if(Number(data.pending_seconds)>0)messages.push("Includes playback waiting to sync");
       if(data.pending_unavailable||data.snapshot_may_be_stale)messages.push("Some household activity may not be included yet");
       if(data.cache_unavailable)messages.push("Couldn’t save a copy for offline viewing");

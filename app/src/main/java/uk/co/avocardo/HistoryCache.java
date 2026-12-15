@@ -24,14 +24,26 @@ import javax.crypto.spec.GCMParameterSpec;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** One bounded, encrypted unfiltered current-week household snapshot.
+/** Four bounded, encrypted unfiltered household snapshots.
  * No separate device history is ever added to household accounting. */
 final class HistoryCache {
     static final String AUTO="history_auto_download";
     private static final String ALIAS="avocardo_household_history_v1";
     private static final int MAX=1048576;
-    static Map<String,String> week(){Map<String,String> q=new LinkedHashMap<>();q.put("period","week");return q;}
-    static boolean isWeek(Map<String,String> q){return q.size()==1&&"week".equals(q.get("period"));}
+    static Map<String,String> query(String period){
+        if(!HistorySnapshotPolicy.cacheable(period))throw new IllegalArgumentException("Invalid history period");
+        Map<String,String> q=new LinkedHashMap<>();q.put("period",period);return q;
+    }
+    static String cachePeriod(Map<String,String> q){
+        return q.size()==1&&HistorySnapshotPolicy.cacheable(q.get("period"))?q.get("period"):null;
+    }
+    static boolean isWeek(Map<String,String> q){return "week".equals(cachePeriod(q));}
+    // Display-only external metadata must not become a permanent offline cache.
+    static Map<String,String> rawQuery(Map<String,String> q){
+        Map<String,String> raw=new LinkedHashMap<>(q);
+        if(cachePeriod(q)!=null&&!isWeek(q))raw.put("display_titles","0");
+        return raw;
+    }
     static String route(Context context)throws Exception{
         SecureSettings prefs=SecureSettings.open(context);
         if(!prefs.ready()||!prefs.getBoolean("mqtt_enabled",false))throw new IllegalStateException("MQTT unavailable");
@@ -40,7 +52,14 @@ final class HistoryCache {
                 prefs.getString("username",""),prefs.getString("password",""))).toString().getBytes(StandardCharsets.UTF_8));
         }
     }
-    private static AtomicFile file(Context c){return new AtomicFile(new File(c.getNoBackupFilesDir(),"avocardo_week_history.enc"));}
+    private static AtomicFile file(Context c,String period){
+        if(!HistorySnapshotPolicy.cacheable(period))throw new IllegalArgumentException("Invalid history period");
+        return new AtomicFile(new File(c.getNoBackupFilesDir(),"avocardo_"+period+"_history.enc"));
+    }
+    // Keep the original weekly file and authenticated binding readable after upgrade.
+    private static byte[] aad(String binding,String period){
+        return ("week".equals(period)?binding:binding+"|"+period).getBytes(StandardCharsets.UTF_8);
+    }
     private static SecretKey key(boolean create)throws Exception{
         KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);
         if(ks.containsAlias(ALIAS))return (SecretKey)ks.getKey(ALIAS,null);
@@ -51,30 +70,45 @@ final class HistoryCache {
             .setRandomizedEncryptionRequired(true).build());
         return g.generateKey();
     }
-    private static final HistorySnapshotPolicy ordering=new HistorySnapshotPolicy();
-    static HistorySnapshotPolicy.Ticket begin(){return ordering.begin(System.currentTimeMillis());}
-    static synchronized void clear(Context c){ordering.clear();file(c).delete();}
-    static synchronized void save(Context c,String binding,JSONObject report,HistorySnapshotPolicy.Ticket ticket)throws Exception{
+    private static final Map<String,HistorySnapshotPolicy> ordering=new LinkedHashMap<>();
+    static {
+        for(String period:HistorySnapshotPolicy.periods())ordering.put(period,new HistorySnapshotPolicy());
+    }
+    private static HistorySnapshotPolicy policy(String period){
+        HistorySnapshotPolicy value=ordering.get(period);
+        if(value==null)throw new IllegalArgumentException("Invalid history period");
+        return value;
+    }
+    static synchronized HistorySnapshotPolicy.Ticket begin(String period){return policy(period).begin(System.currentTimeMillis());}
+    static synchronized void clear(Context c){
+        for(String period:HistorySnapshotPolicy.periods()){policy(period).clear();file(c,period).delete();}
+    }
+    static synchronized boolean save(Context c,String binding,String period,JSONObject report,HistorySnapshotPolicy.Ticket ticket)throws Exception{
         HistorySnapshotPolicy.checkCancelled();
-        if(!ordering.maySave(ticket))return;
+        HistorySnapshotPolicy order=policy(period);
+        if(!order.maySave(ticket))return false;
+        if(!"household".equals(report.optString("scope")))throw new IllegalArgumentException("Invalid history report");
+        LocalDate today=LocalDate.now(ZoneId.of(report.getString("zone")));
+        LocalDate first=LocalDate.parse(report.getString("from")),end=LocalDate.parse(report.getString("to"));
+        if(!HistorySnapshotPolicy.validRange(period,first,end,today))throw new IllegalArgumentException("Invalid history date range");
         if(!binding.equals(route(c)))throw new IllegalStateException("MQTT route changed");
         byte[] plain=new JSONObject().put("saved_ms",System.currentTimeMillis()).put("request_started_ms",ticket.startedMs).put("report",report).toString().getBytes(StandardCharsets.UTF_8);
         if(plain.length>MAX){Arrays.fill(plain,(byte)0);throw new IllegalArgumentException("History snapshot too large");}
-        AtomicFile file=file(c);FileOutputStream out=null;
+        AtomicFile file=file(c,period);FileOutputStream out=null;
         try{
             Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.ENCRYPT_MODE,key(!file.getBaseFile().exists()));
-            cipher.updateAAD(binding.getBytes(StandardCharsets.UTF_8));
+            cipher.updateAAD(aad(binding,period));
             byte[] sealed=cipher.doFinal(plain);
             if(cipher.getIV().length!=12)throw new IllegalStateException("Invalid IV");
             out=file.startWrite();out.write(cipher.getIV());out.write(sealed);
             HistorySnapshotPolicy.checkCancelled();
             if(!binding.equals(route(c)))throw new IllegalStateException("MQTT route changed");
-            file.finishWrite(out);out=null;ordering.saved(ticket);
+            file.finishWrite(out);out=null;order.saved(ticket);return true;
         }finally{if(out!=null)file.failWrite(out);Arrays.fill(plain,(byte)0);}
     }
-    static synchronized JSONObject load(Context c,String binding)throws Exception{
-        AtomicFile file=file(c);
+    static synchronized JSONObject load(Context c,String binding,String period)throws Exception{
+        AtomicFile file=file(c,period);
         HistorySnapshotPolicy.checkCancelled();
         if(!binding.equals(route(c)))return null;
         // openRead() performs AtomicFile's recovery of an interrupted previous write.
@@ -86,35 +120,73 @@ final class HistoryCache {
         if(sealed.length<29||sealed.length>MAX+28)return null;
         Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.DECRYPT_MODE,key(false),new GCMParameterSpec(128,Arrays.copyOf(sealed,12)));
-        cipher.updateAAD(binding.getBytes(StandardCharsets.UTF_8));
+        cipher.updateAAD(aad(binding,period));
         byte[] plain=cipher.doFinal(sealed,12,sealed.length-12);
         try{
             JSONObject envelope=new JSONObject(new String(plain,StandardCharsets.UTF_8));
             JSONObject report=envelope.getJSONObject("report");
             ZoneId zone=ZoneId.of(report.getString("zone"));
             LocalDate today=LocalDate.now(zone),end=LocalDate.parse(report.getString("to"));
-            if(end.isAfter(today)||!end.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).equals(today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))))return null;
+            LocalDate first=LocalDate.parse(report.getString("from"));
+            if(!"household".equals(report.optString("scope"))||!HistorySnapshotPolicy.validRange(period,first,end,today))return null;
+            if(HistorySnapshotPolicy.previousPeriod(period,end,today))report.put("cached_previous_period",true);
             HistorySnapshotPolicy.checkCancelled();
             if(!binding.equals(route(c)))return null;
             return report.put("cached_ms",envelope.getLong("saved_ms")).put("request_started_ms",envelope.optLong("request_started_ms",0));
         }finally{Arrays.fill(plain,(byte)0);}
     }
+    private static final java.util.concurrent.atomic.AtomicBoolean batchRunning=new java.util.concurrent.atomic.AtomicBoolean();
+    /** One download at a time, with independent per-period ordering and a bounded total of 4 MiB. */
+    static int syncAll(Context c,boolean automatic)throws Exception{
+        if(!batchRunning.compareAndSet(false,true))return -1;
+        try{
+            String binding=route(c);
+            Map<String,HistorySnapshotPolicy.Ticket> tickets=new LinkedHashMap<>();
+            synchronized(HistoryCache.class){
+                for(String period:HistorySnapshotPolicy.periods())tickets.put(period,begin(period));
+            }
+            int completed=0;
+            for(Map.Entry<String,HistorySnapshotPolicy.Ticket> item:tickets.entrySet()){
+                HistorySnapshotPolicy.checkCancelled();
+                if(!binding.equals(route(c)))throw new IllegalStateException("MQTT route changed");
+                if(automatic&&!SecureSettings.open(c).getBoolean(AUTO,true))break;
+                try{
+                    JSONObject report=MqttBridge.readHousehold(rawQuery(query(item.getKey())));
+                    if(automatic&&!SecureSettings.open(c).getBoolean(AUTO,true))break;
+                    if(save(c,binding,item.getKey(),report,item.getValue()))completed++;
+                }catch(Exception failure){
+                    HistorySnapshotPolicy.rethrowCancellation(failure);
+                    if(!FriendlyStatus.connected(true,MediaListener.mqttStatus))break;
+                }
+            }
+            return completed;
+        }finally{batchRunning.set(false);}
+    }
     static JSONObject fetch(Context c,Map<String,String> query)throws Exception{
         HistorySnapshotPolicy.checkCancelled();
-        String binding=route(c);
+        String binding=route(c),period=cachePeriod(query);
         JSONObject report=null;
-        HistorySnapshotPolicy.Ticket ticket=begin();
-        try{
-            report=MqttBridge.readHousehold(query);
-            HistorySnapshotPolicy.checkCancelled();
-            if(!binding.equals(route(c)))throw new IllegalStateException("MQTT route changed");
-            if(isWeek(query))try{save(c,binding,report,ticket);}catch(Exception failure){HistorySnapshotPolicy.rethrowCancellation(failure);report.put("cache_unavailable",true);}
-            report.put("downloaded_ms",System.currentTimeMillis()).put("request_started_ms",ticket.startedMs);
-        }catch(Exception failure){
-            HistorySnapshotPolicy.rethrowCancellation(failure);
-            if(!isWeek(query))throw failure;
-            report=load(c,binding);
-            if(report==null)throw failure;
+        // Known offline states should not delay a valid downloaded report by a network timeout.
+        // A live request is still attempted when no download exists.
+        if(period!=null&&!FriendlyStatus.connected(true,MediaListener.mqttStatus)){
+            try{report=load(c,binding,period);}catch(Exception failure){HistorySnapshotPolicy.rethrowCancellation(failure);}
+        }
+        if(report==null){
+            HistorySnapshotPolicy.Ticket ticket=period==null?null:begin(period);
+            try{
+                report=MqttBridge.readHousehold(rawQuery(query));
+                HistorySnapshotPolicy.checkCancelled();
+                if(!binding.equals(route(c)))throw new IllegalStateException("MQTT route changed");
+                if(period!=null)try{save(c,binding,period,report,ticket);}catch(Exception failure){HistorySnapshotPolicy.rethrowCancellation(failure);report.put("cache_unavailable",true);}
+                report.put("downloaded_ms",System.currentTimeMillis());
+                if(ticket!=null)report.put("request_started_ms",ticket.startedMs);
+                else report.put("request_started_ms",System.currentTimeMillis());
+            }catch(Exception failure){
+                HistorySnapshotPolicy.rethrowCancellation(failure);
+                if(period==null)throw failure;
+                report=load(c,binding,period);
+                if(report==null)throw failure;
+            }
         }
         if(!binding.equals(route(c)))throw new IllegalStateException("MQTT route changed");
         JSONObject merged;
@@ -122,7 +194,6 @@ final class HistoryCache {
             HistorySnapshotPolicy.rethrowCancellation(failure);
             merged=report.put("pending_unavailable",true);
         }
-        // Even the degraded result must belong to the current account.
         HistorySnapshotPolicy.checkCancelled();
         if(!binding.equals(route(c)))throw new IllegalStateException("MQTT route changed");
         return merged;
@@ -139,7 +210,9 @@ final class HistoryCache {
         ZoneId zone=ZoneId.of(base.getString("zone"));
         LocalDate today=LocalDate.now(zone);
         LocalDate first=LocalDate.parse(base.getString("from")),last=LocalDate.parse(base.getString("to"));
-        if(isWeek(query)&&base.has("cached_ms"))last=today;
+        // Preserve actual dates for an older downloaded period. Only the legacy
+        // current-week report may extend to include today's pending playback.
+        if(isWeek(query)&&base.has("cached_ms")&&!base.optBoolean("cached_previous_period"))last=today;
         Map<String,String> filters=new LinkedHashMap<>(query);
         filters.remove("period");filters.remove("start");filters.remove("end");
         if(entity.equals(filters.get("device")))filters.put("device",display);

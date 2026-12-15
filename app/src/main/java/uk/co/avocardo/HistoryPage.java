@@ -174,6 +174,19 @@ final class HistoryPage {
         filterToggle.setOnClickListener(v->{boolean open=controls.getVisibility()!=View.VISIBLE;controls.setVisibility(open?View.VISIBLE:View.GONE);filterToggle.setText(open?"Filters ▴":"Filters ▾");});
         Switch auto=new Switch(activity);auto.setText("Keep household history available offline");auto.setChecked(SecureSettings.open(activity).getBoolean(HistoryCache.AUTO,true));controls.addView(auto);
         auto.setOnCheckedChangeListener((v,on)->{if(!SecureSettings.open(activity).edit().putBoolean(HistoryCache.AUTO,on).commit())auto.setChecked(!on);});
+        TextView syncStatus=text(controls,"Daily, weekly, monthly and all-time summaries can be viewed offline after downloading.",false);
+        button(controls,"Sync history now",()->{
+            syncStatus.setText("Downloading your history…");
+            artworkWorker.execute(()->{
+                String message;
+                try{
+                    int count=HistoryCache.syncAll(activity,false);
+                    message=count<0?"History is already syncing.":count==4?"All four history summaries are up to date.":count+" of 4 summaries updated. Previous downloads are kept if a connection fails.";
+                }catch(Exception failure){message="Couldn’t sync history. Check your Home Assistant connection and try again.";}
+                final String result=message;
+                activity.runOnUiThread(()->{if(!activity.isDestroyed())syncStatus.setText(result);});
+            });
+        });
         button(controls,"Clear downloaded history",()->new AlertDialog.Builder(activity).setTitle("Remove downloaded history from this device?")
             .setMessage("This removes the downloaded copy from this device. Your Home Assistant history and playback waiting to upload are safe. Automatic downloads may restore the copy.")
             .setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,w)->{HistoryCache.clear(activity);clearReport("Downloaded history cleared.");}).show());
@@ -375,8 +388,8 @@ final class HistoryPage {
                 }
             }catch(Exception failure){
                 if(failure instanceof InterruptedException||Thread.currentThread().isInterrupted()){Thread.currentThread().interrupt();return;}
-                error=shared?"Household unavailable. Check MQTT and the Home Assistant History integration. Local history remains available offline."
-                    :"Local history unavailable. Check the date range and secure storage.";
+                error=shared?"No downloaded history for this selection. Connect to Home Assistant to load it, or choose an available downloaded period. This device’s own history also works offline."
+                    :"Couldn’t open history on this device. Check the dates and try again.";
             }
             JSONObject report=data;
             String message=error;
@@ -397,6 +410,7 @@ final class HistoryPage {
         double pending=report.optDouble("pending_seconds",0);
         if(shared){
             if(report.has("cached_ms"))notices.add("Downloaded history");
+            if(report.optBoolean("cached_previous_period"))notices.add("Previous period shown — check the dates");
             if(pending>0)notices.add(duration(pending)+" waiting to sync");
             if(report.optBoolean("pending_unavailable"))notices.add("Some playback waiting to upload isn’t included");
             if(report.optBoolean("snapshot_may_be_stale"))notices.add("Waiting for updated Home Assistant totals");
