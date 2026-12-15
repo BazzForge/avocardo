@@ -17,7 +17,7 @@ HISTORY = "custom_components/avocardo_history/"
 HISTORY_MIN_HA = "2026.12.2"
 PLAYER_FILENAME = "avocardo-now-playing.js"
 NOTICE_FILES = ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "docs/licensing-review.md")
-HISTORY_REQUIRED = ("__init__.py", "config_flow.py", "const.py", "dashboard_install.py", "device_recovery.py",
+HISTORY_REQUIRED = ("__init__.py", "config_flow.py", "const.py", "dashboard_install.py",
                     "history-card.js", "history.py", "journal_receiver.py", "journal_router.py",
                     "manifest.json", "mqtt_overview.py", "overview.py", "read_api.py", "sensor.py",
                     "strings.json", "translations/en.json", "video_titles.py", "brand/icon.png")

@@ -1087,56 +1087,12 @@ class AvocardoHistoryQueryCard extends HTMLElement {
     dialog.addEventListener("close",()=>{if(!committed){this.historyTheme=original;this.applyHistoryTheme();}dialog.remove();this.layoutControls?.querySelector(".theme-settings-button")?.focus();},{once:true});
     paint();dialog.showModal();
   }
-  async openDeviceRecovery(){
-    if(!this.connection?.user?.is_admin||!this.connection?.callWS)return;
-    const connection=this.connection;
-    const dialog=element("dialog",this.shadowRoot);
-    dialog.style.maxWidth="min(540px,90vw)";dialog.style.maxHeight="80vh";dialog.style.overflow="auto";
-    element("h3",dialog,"Recover existing device");
-    element("p",dialog,"Choose identities to make available on the replacement app. Permanently retire the previous installation and revoke its broker access first. Recovery does not revoke MQTT credentials or transfer an offline journal.");
-    const content=element("div",dialog,"Loading device directory…");
-    const close=element("button",dialog,"Close");close.type="button";close.onclick=()=>dialog.close();
-    dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();
-    try{
-      const result=await connection.callWS({type:"avocardo_history/recovery/list"});
-      if(!dialog.open||connection.user?.id!==this.connection?.user?.id)return;
-      content.replaceChildren();
-      const selections=[];
-      const names={active:"Recently active",disabled:"Disabled",offline_history_enrolled:"Offline history requires reconciliation",recently_recovered:"Recently recovered",activity_unknown:"Activity unknown",ambiguous:"Duplicate registration"};
-      for(const d of result.devices||[]){
-        const label=element("label",content);label.style.display="block";label.style.padding="7px 0";
-        const check=element("input",label);check.type="checkbox";check.disabled=d.status!=="available";
-        label.append(document.createTextNode(" "+d.name+" · "+d.id+(check.disabled?" — "+(names[d.status]||"Unavailable"):"")));
-        selections.push([check,d.id]);
-      }
-      if(!selections.length)element("p",content,"No registered AvoCARDo devices found.");
-      const confirmation=element("label",content);confirmation.style.display="block";
-      const retired=element("input",confirmation);retired.type="checkbox";
-      confirmation.append(document.createTextNode(" I have retired the old installations and removed their broker access for every selected identity."));
-      const issue=element("button",content,"Create recovery code");issue.type="button";
-      const output=element("div",content);
-      issue.onclick=async()=>{
-        const devices=selections.filter(([c])=>c.checked&&!c.disabled).map(([,id])=>id);
-        if(!retired.checked||!devices.length){output.textContent="Select an available identity and confirm the old installation is retired.";return;}
-        issue.disabled=true;output.textContent="Creating code…";
-        try{
-          const ticket=await connection.callWS({type:"avocardo_history/recovery/issue",devices,retired:true});
-          if(!dialog.open)return;
-          output.replaceChildren();
-          element("p",output,"In AvoCARDo Buddy, select Recover existing device. Enter your trusted HTTPS Home Assistant address and the one-use code below. Expires in three minutes.");
-          const code=element("input",output);code.readOnly=true;code.value=ticket.code;code.setAttribute("aria-label","Recovery code");
-          const copy=element("button",output,"Copy code");copy.type="button";copy.onclick=async()=>{try{await navigator.clipboard.writeText(code.value);copy.textContent="Copied";}catch{code.select();}};
-        }catch{output.textContent="Recovery approval unavailable. Reload the directory and retry.";issue.disabled=false;}
-      };
-    }catch{content.textContent="Device recovery requires the updated History integration and administrator access.";}
-  }
   showLayoutControls(){
     const box=this.layoutControls;box.replaceChildren();box.hidden=!this.layoutDraft;
     if(!this.layoutDraft)return;
     const button=(label,action,parent=box)=>{const b=element("button",parent,label);b.type="button";b.title=label;b.setAttribute("aria-label",label);b.addEventListener("click",action);return b;};
     const add=button("Add card ▾",()=>this.openCardLibrary());add.title="Browse cards with descriptions and previews";add.setAttribute("aria-haspopup","dialog");
     button("Theme",()=>this.openThemeSettings()).classList.add("theme-settings-button");
-    if(this.connection?.user?.is_admin)button("Recover device",()=>this.openDeviceRecovery());
     const preset=element("select",box);preset.setAttribute("aria-label","Layout preset");for(const [id,label] of [["overview","Overview"],["analytics","Analytics"],["compact","Compact"],["media","Media focused"]])element("option",preset,label).value=id;
     button("Apply preset",()=>{const ids={overview:defaultLayout().map(x=>x.panel),analytics:["totals","trend","habits","provider","device","type"],compact:["totals","provider","device","recent"],media:["recent","totals","type","film_genres","tv_genres","genre"]}[preset.value];this.layoutDraft=ids.map(panel=>({panel,size:preset.value==="compact"?"half":["totals","trend","habits","recent"].includes(panel)?"full":"half"}));this.show(this.latestData);});
     button("Export layout",()=>this.downloadJSON("avocardo-layout.json",JSON.stringify(cleanLayout(this.layoutDraft),null,2),"application/json"));
