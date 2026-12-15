@@ -36,6 +36,13 @@ def scan(z, prefix, directory, found):
             with zipfile.ZipFile(io.BytesIO(z.read(member))) as nested:
                 scan(nested, member + "!/", directory, found)
 
+def artifact_digest(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
 for item in json.loads(index.read_text()):
     coordinate = item["coordinate"]
     artifact = Path(item["path"])
@@ -44,7 +51,9 @@ for item in json.loads(index.read_text()):
     if artifact.suffix.lower() in (".aar", ".jar", ".zip"):
         with zipfile.ZipFile(artifact) as archive:
             scan(archive, "", directory, found)
-    report.append({"coordinate": coordinate, "artifact": artifact.name, "embedded_notices": found,
+    report.append({"coordinate": coordinate, "artifact": artifact.name,
+                   "sha256": artifact_digest(artifact), "bytes": artifact.stat().st_size,
+                   "embedded_notices": found,
                    "status": "review-embedded-notices" if found else "obtain-upstream-licence-and-notices"})
 (destination / "inventory.json").write_text(json.dumps(report, indent=2) + "\n")
 lines = ["# Resolved runtime artifact notice inventory", "", "Embedded files only; every artifact requires human review.", ""]
