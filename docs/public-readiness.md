@@ -16,6 +16,9 @@ Status: experimental test releases. This is a living acceptance record, not a ce
 - [x] v0.7.7 public release and post-merge validation, with maintainer-confirmed Shield delivery.
 - [x] Documented beta acceptance scenarios and compatibility evidence: [beta testing guide](beta-testing.md). This is a test plan, not completed device acceptance.
 
+- [x] v0.8.0 post-merge validation passed (run 49553322653); maintainer confirmed Shield delivery.
+- [ ] v0.9.0 expanded frontend and built APK integrity checks: implementation added; verify candidate CI before recording a pass. These checks do not establish legal clearance or device compatibility.
+
 ## Before recommending general installation
 
 - [ ] Fresh Android installation with no Home Assistant or MQTT: setup, permissions, local recording, history and clear controls.
