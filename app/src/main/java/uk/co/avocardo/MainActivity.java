@@ -842,18 +842,19 @@ public class MainActivity extends Activity {
                 new ConnectionChecks.Result(false,"Check the broker address and acknowledge the unencrypted MQTT warning if shown.");
         });
         mqttConnection.addView(label("Test your connection before saving. The test does not send viewing data, discovery information or MQTT messages.",13,MUTED));
-        button(mqttPanel,"Recover existing device",()->startActivityForResult(new Intent(this,DeviceRecoveryActivity.class),SETUP_GUIDE));
+        button(mqttPanel,"Saved devices",this::showSavedDevices);
         LinearLayout mqttAdvanced=settingsSection(mqttPanel,"Advanced: device identity");
         EditText identity=field(mqttAdvanced,"MQTT device ID (advanced)","device_id","ac_ or legacy mb_ plus 16 lowercase hex digits",false);
         identity.setText(MqttBridge.deviceId(prefs));
         button(mqttAdvanced,"Restore this device’s MQTT ID",()->confirmIdentityRestore(identity));
         finishPage("MQTT connection");
         LinearLayout backupPanel=visibleSection(root,null);
-        backupPanel.addView(label("Choose which saved settings to include in a password-encrypted backup. Device identity is excluded by default for safe transfers. Import only your own trusted file. Broadcasting stays off after ordinary settings restore until you enable it. EPG credentials are optional and restored separately; refresh remains paused until reviewed.",14,MUTED));
+        backupPanel.addView(label("Choose which saved settings to include in a password-encrypted backup. Saved device names and IDs travel with approved encrypted transfers. Choose a recipient identity only if replacing that device. Import only your own trusted file. Broadcasting stays off after ordinary settings restore until you enable it. EPG credentials are optional and restored separately; refresh remains paused until reviewed.",14,MUTED));
+        button(backupPanel,"Saved devices",this::showSavedDevices);
         button(backupPanel,"Back up settings to a file",()->chooseBackup(EXPORT_SETTINGS));
         button(backupPanel,"Transfer settings using an encrypted file",()->chooseBackup(TRANSFER_SETTINGS));
         LinearLayout lanPanel=visibleSection(backupPanel,"Transfer over home network");
-        lanPanel.addView(label("Install AvoCARDo on both devices. On the destination choose Receive; on the configured device choose Scan pairing QR. Use a trusted local network, not public Wi-Fi. A one-use pairing key expires after two minutes. Device identity is never sent.",13,MUTED));
+        lanPanel.addView(label("Install AvoCARDo on both devices. On the destination choose Receive; on the configured device choose Scan pairing QR. Use a trusted local network, not public Wi-Fi. A one-use pairing key expires after two minutes. Select a saved recipient identity if replacing a device. The receiver must approve any identity change.",13,MUTED));
         button(lanPanel,"Receive settings",this::chooseLanReceiver);
         button(lanPanel,"Scan pairing QR code",this::scanLanQr);
         button(lanPanel,"Send settings manually",this::showLanSender);
@@ -980,7 +981,7 @@ public class MainActivity extends Activity {
             identity.setError("Enter a valid device ID.");
             return;
         }
-        if(!DeviceRecoveryActivity.eligible(this,prefs)){
+        if(!DeviceDirectory.canChangeIdentity(this,prefs)){
             Toast.makeText(this,"Turn off MQTT and offline recording; reconcile any enrolled or pending offline history first.",Toast.LENGTH_LONG).show();
             return;
         }
@@ -990,7 +991,7 @@ public class MainActivity extends Activity {
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Restore",(dialog,which)->{
                 synchronized(prefs){
-                    if(!DeviceRecoveryActivity.eligible(this,prefs)){
+                    if(!DeviceDirectory.canChangeIdentity(this,prefs)){
                         Toast.makeText(this,"Turn off MQTT and offline recording; reconcile any enrolled or pending offline history first.",Toast.LENGTH_LONG).show();
                         return;
                     }
@@ -1220,7 +1221,7 @@ public class MainActivity extends Activity {
         LinearLayout receivePanel=new LinearLayout(this);receivePanel.setOrientation(LinearLayout.VERTICAL);receivePanel.setGravity(Gravity.CENTER_HORIZONTAL);receivePanel.setPadding(dp(16),dp(8),dp(16),dp(8));
         receivePanel.addView(label("On your phone, open AvoCARDo and select Scan pairing QR.",14,WHITE));
         try{
-            String payload=LanTransfer.qrPayload(session.endpoint(),session.keyText);
+            String payload=LanTransfer.qrPayload(session.endpoint(),session.keyText,DeviceDirectory.own(prefs));
             com.google.zxing.common.BitMatrix matrix=new com.google.zxing.qrcode.QRCodeWriter().encode(payload,com.google.zxing.BarcodeFormat.QR_CODE,512,512);
             int[] pixels=new int[512*512];for(int y=0;y<512;y++)for(int x=0;x<512;x++)pixels[y*512+x]=matrix.get(x,y)?Color.BLACK:Color.WHITE;
             android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(pixels,512,512,android.graphics.Bitmap.Config.ARGB_8888);
@@ -1272,15 +1273,60 @@ public class MainActivity extends Activity {
             else lanMessage("Camera permission denied","Allow camera access in Android settings, or use Send settings manually.");
         }
     }
-    private void showLanSender(){showLanSender("","");}
-    private void showLanSender(String scannedEndpoint,String scannedKey){
+    private java.util.List<DeviceDirectory.Entry> recipientOptions(LinearLayout fields,DeviceDirectory.Entry scanned){
+        java.util.List<DeviceDirectory.Entry> choices=new java.util.ArrayList<>();choices.add(null);
+        try{choices.addAll(DeviceDirectory.recipients(prefs));}catch(Exception ignored){}
+        if(scanned!=null&&!scanned.id.equals(MqttBridge.deviceId(prefs))&&choices.stream().noneMatch(e->e!=null&&e.id.equals(scanned.id)))choices.add(scanned);
+        java.util.List<String> names=new java.util.ArrayList<>();names.add("Keep recipient identity / new device");
+        for(int i=1;i<choices.size();i++)names.add(choices.get(i).toString());
+        fields.addView(label("Send to",14,WHITE));
+        Spinner spinner=new Spinner(this);spinner.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,names));
+        fields.addView(spinner);return choices;
+    }
+    private void showSavedDevices(){
+        java.util.List<DeviceDirectory.Entry> entries;
+        try{entries=DeviceDirectory.recipients(prefs);}catch(Exception e){lanMessage("Saved devices unavailable","Check secure settings.");return;}
+        java.util.List<String> rows=new java.util.ArrayList<>();
+        for(DeviceDirectory.Entry e:entries)rows.add(e.toString());
+        rows.add("Add saved device");
+        new android.app.AlertDialog.Builder(this).setTitle("Saved devices").setItems(rows.toArray(new String[0]),(d,index)->{
+            if(index==entries.size()){editSavedDevice(null);return;}
+            DeviceDirectory.Entry entry=entries.get(index);
+            new android.app.AlertDialog.Builder(this).setTitle(entry.name).setItems(new String[]{"Edit name / ID","Recover this identity","Remove from saved devices"},(dd,w)->{
+                if(w==0)editSavedDevice(entry);
+                else if(w==1)new android.app.AlertDialog.Builder(this).setTitle("Recover "+entry.name+"?").setMessage("Only use this identity on its intended replacement device. Retire the old installation first. MQTT and offline recording must be off.").setNegativeButton("Cancel",null).setPositiveButton("Recover",(a,b)->{
+                    synchronized(prefs){if(!DeviceDirectory.canChangeIdentity(this,prefs)||!prefs.edit().putString("device_id",entry.id).putString("device_name",entry.name).putBoolean("mqtt_enabled",false).commit()){lanMessage("Recovery blocked","Turn off MQTT and offline recording; resolve any queued or enrolled history.");return;}}
+                    recreate();
+                }).show();
+                else new android.app.AlertDialog.Builder(this).setTitle("Remove saved device?").setMessage("Only removes this local address book entry.").setNegativeButton("Cancel",null).setPositiveButton("Remove",(a,b)->{if(!DeviceDirectory.forget(prefs,entry.id))credentialSaveFailed();else showSavedDevices();}).show();
+            }).setNegativeButton("Cancel",null).show();
+        }).setNegativeButton("Close",null).show();
+    }
+    private void editSavedDevice(DeviceDirectory.Entry existing){
+        LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);fields.setPadding(dp(20),dp(8),dp(20),dp(8));
+        EditText name=new EditText(this);protectPrivateField(name);name.setHint("Device name");fields.addView(name);
+        EditText id=new EditText(this);protectPrivateField(id);id.setSingleLine(true);id.setHint("MQTT device ID");fields.addView(id);
+        if(existing!=null){name.setText(existing.name);id.setText(existing.id);}
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Save device").setView(fields).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{
+            try{DeviceDirectory.Entry entry=new DeviceDirectory.Entry(id.getText().toString().trim(),name.getText().toString());
+                if(entry.id.equals(MqttBridge.deviceId(prefs))||!DeviceDirectory.remember(prefs,entry))throw new IllegalArgumentException();
+                if(existing!=null&&!existing.id.equals(entry.id))DeviceDirectory.forget(prefs,existing.id);
+                dialog.dismiss();showSavedDevices();
+            }catch(Exception e){id.setError("Enter a valid different device ID and name");}
+        }));dialog.show();
+    }
+    private void showLanSender(){showLanSender("","",null);}
+    private void showLanSender(String scannedEndpoint,String scannedKey,DeviceDirectory.Entry scannedDevice){
         if(backupBusy||lanBusy())return;
         LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);fields.setPadding(dp(20),dp(8),dp(20),dp(8));
         EditText endpoint=new EditText(this);endpoint.setSingleLine(true);protectPrivateField(endpoint);endpoint.setHint("192.168.x.x:port");endpoint.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);endpoint.setText(scannedEndpoint);fields.addView(endpoint);
         EditText key=new EditText(this);key.setSingleLine(true);protectPrivateField(key);key.setHint("22-character pairing key");key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);key.setText(scannedKey);fields.addView(key);
+        java.util.List<DeviceDirectory.Entry> targets=recipientOptions(fields,scannedDevice);
+        Spinner recipient=(Spinner)fields.getChildAt(fields.getChildCount()-1);
         CheckBox[] checks=new CheckBox[SettingsBackup.LABELS.length];
-        for(int k=0;k<checks.length;k++){if((SettingsBackup.IDENTITY&(1<<k))!=0)continue;CheckBox cb=new CheckBox(this);cb.setText(SettingsBackup.LABELS[k]);cb.setChecked((SettingsBackup.DEFAULT_SELECTION&(1<<k))!=0);if((SettingsBackup.EPG&(1<<k))!=0&&!TivimateRefresh.configured(this)){cb.setEnabled(false);cb.setChecked(false);}fields.addView(cb);checks[k]=cb;}
-        fields.addView(label("Only saved settings are transferred. The receiver keeps its name and MQTT ID.",13,MUTED));
+        for(int k=0;k<checks.length;k++){if((SettingsBackup.IDENTITY&(1<<k))!=0)continue;CheckBox cb=new CheckBox(this);cb.setText(SettingsBackup.LABELS[k]);cb.setChecked((SettingsBackup.DEFAULT_SELECTION&(1<<k))!=0);if((1<<k)==SettingsBackup.DIRECTORY){cb.setChecked(true);cb.setEnabled(false);}if((SettingsBackup.EPG&(1<<k))!=0&&!TivimateRefresh.configured(this)){cb.setEnabled(false);cb.setChecked(false);}fields.addView(cb);checks[k]=cb;}
+        fields.addView(label("Choose the intended device. Keep recipient identity for a new device, or select a saved identity to recover it. The receiver must approve any identity change.",13,MUTED));
         ScrollView scroll=VisibleScrollbars.create(this);scroll.addView(fields);
         android.app.Dialog dialog=tvLayout?new TvActionDialog(this,"Send settings",null,scroll,"Cancel","Send selected",true):
             new android.app.AlertDialog.Builder(this).setTitle("Send settings").setView(scroll).setNegativeButton("Cancel",null).setPositiveButton("Send selected",null).create();
@@ -1291,13 +1337,15 @@ public class MainActivity extends Activity {
             String code=key.getText().toString().trim();if(!code.matches("[A-Za-z0-9_-]{22}")){key.setError("Enter the exact 22-character key");return;}
             int mask=0;for(int k=0;k<checks.length;k++)if(checks[k]!=null&&checks[k].isChecked())mask|=1<<k;
             if(mask==0){Toast.makeText(this,"Select at least one category",Toast.LENGTH_SHORT).show();return;}
-            final int selected=mask&SettingsBackup.TRANSFER;key.getText().clear();dialog.dismiss();startLanSender(target,code,selected);
+            final int selected=(mask&SettingsBackup.TRANSFER)|SettingsBackup.DIRECTORY;
+            DeviceDirectory.Entry chosen=targets.get(recipient.getSelectedItemPosition());
+            key.getText().clear();dialog.dismiss();startLanSender(target,code,selected,chosen,scannedDevice);
             });
             enableDialogPositive(dialog,true);
         });
         dialog.setOnDismissListener(d->key.getText().clear());ScreenshotPolicy.apply(this,dialog.getWindow(),true);dialog.show();
     }
-    private void startLanSender(java.net.InetSocketAddress target,String code,int mask){
+    private void startLanSender(java.net.InetSocketAddress target,String code,int mask,DeviceDirectory.Entry recipient,DeviceDirectory.Entry scannedDevice){
         if(backupBusy||lanBusy())return;
         lanSender=new LanTransfer.Sender();final LanTransfer.Sender sender=lanSender;final long generation=++lanGeneration;
         lanDialog=new android.app.AlertDialog.Builder(this).setTitle("Sending encrypted settings").setMessage("Keep both apps open. Waiting for an authenticated receipt…").setNegativeButton("Cancel",(d,w)->stopLan()).create();
@@ -1305,7 +1353,10 @@ public class MainActivity extends Activity {
         pairingExpiry=()->{if(lanGeneration==generation&&lanSender==sender){stopLan();lanMessage("Transfer timed out","Start a new pairing session.");}};handler.postDelayed(pairingExpiry,30000);
         lanWorker.execute(()->{
             boolean success=false;
-            try{sender.send(target,code,SettingsBackup.snapshot(this,prefs,mask));success=true;}catch(Exception ignored){}
+            try{sender.send(target,code,DeviceDirectory.target(SettingsBackup.snapshot(this,prefs,mask),recipient,prefs));success=true;
+                if(recipient!=null)DeviceDirectory.remember(prefs,recipient);
+                else if(scannedDevice!=null)DeviceDirectory.remember(prefs,scannedDevice);
+            }catch(Exception ignored){}
             final boolean ok=success;
             runOnUiThread(()->{
                 if(isDestroyed()||isFinishing()||lanGeneration!=generation||lanSender!=sender)return;
@@ -1322,7 +1373,7 @@ public class MainActivity extends Activity {
         try{startActivityForResult(i,request);}catch(Exception e){Toast.makeText(this,"Your device couldn’t open the file picker. Try again.",Toast.LENGTH_LONG).show();}
     }
     // The password and selected settings are authenticated before any document is created.
-    private void prepareBackupExport(int request,int mask,char[] secret){
+    private void prepareBackupExport(int request,int mask,char[] secret,DeviceDirectory.Entry recipient){
         backupBusy=true;
         Toast.makeText(this,"Preparing encrypted backup…",Toast.LENGTH_SHORT).show();
         backupWorker.execute(()->{
@@ -1330,6 +1381,7 @@ public class MainActivity extends Activity {
             byte[] bytes=null;
             try{
                 JSONObject saved=SettingsBackup.snapshot(this,prefs,mask);
+                if(request==TRANSFER_SETTINGS)saved=DeviceDirectory.target(saved,recipient,prefs);
                 SettingsBackup.validate(saved);
                 bytes=SettingsBackup.encrypt(saved,secret);
                 JSONObject checked=SettingsBackup.decrypt(new java.io.ByteArrayInputStream(bytes),secret);
@@ -1380,7 +1432,7 @@ public class MainActivity extends Activity {
         }
         if(request==SETUP_GUIDE){if(result==RESULT_OK)recreate();return;}
         if(request==SCAN_PAIRING){
-            if(result==RESULT_OK&&data!=null){try{String[] parsed=LanTransfer.parseQr(data.getStringExtra("SCAN_RESULT"));showLanSender(parsed[0],parsed[1]);}catch(Exception e){lanMessage("Invalid pairing QR","Scan a fresh AvoCARDo Receive settings QR, or enter the details manually.");}}
+            if(result==RESULT_OK&&data!=null){try{String[] parsed=LanTransfer.parseQr(data.getStringExtra("SCAN_RESULT"));showLanSender(parsed[0],parsed[1],parsed.length==4?new DeviceDirectory.Entry(parsed[2],parsed[3]):null);}catch(Exception e){lanMessage("Invalid pairing QR","Scan a fresh AvoCARDo Receive settings QR, or enter the details manually.");}}
             else if(data!=null&&data.hasExtra("MB_SCAN_ERROR"))lanMessage("Scanner could not start","Scanner error: "+data.getStringExtra("MB_SCAN_ERROR")+". Use Send settings manually, or report this error.");
             return;
         }
@@ -1402,16 +1454,18 @@ public class MainActivity extends Activity {
                 field.setSelection(Math.min(cursor,field.length()));
             }
         });
+        final java.util.List<DeviceDirectory.Entry> targets=transfer?recipientOptions(fields,null):null;
+        final Spinner recipient=transfer?(Spinner)fields.getChildAt(fields.getChildCount()-1):null;
         final CheckBox[] categories=new CheckBox[SettingsBackup.LABELS.length];
         if(export){
             for(int k=0;k<categories.length;k++){
-                CheckBox cb=new CheckBox(this);cb.setText(SettingsBackup.LABELS[k]);cb.setChecked((SettingsBackup.DEFAULT_SELECTION&(1<<k))!=0);if((SettingsBackup.EPG&(1<<k))!=0&&!TivimateRefresh.configured(this)){cb.setEnabled(false);cb.setChecked(false);}if(transfer&&(SettingsBackup.IDENTITY&(1<<k))!=0){cb.setEnabled(false);cb.setText(R.string.main_device_identity_excluded_for_transfer);}categories[k]=cb;fields.addView(cb);
+                CheckBox cb=new CheckBox(this);cb.setText(SettingsBackup.LABELS[k]);cb.setChecked((SettingsBackup.DEFAULT_SELECTION&(1<<k))!=0);if(transfer&&(1<<k)==SettingsBackup.DIRECTORY){cb.setChecked(true);cb.setEnabled(false);}if((SettingsBackup.EPG&(1<<k))!=0&&!TivimateRefresh.configured(this)){cb.setEnabled(false);cb.setChecked(false);}if(transfer&&(SettingsBackup.IDENTITY&(1<<k))!=0){cb.setEnabled(false);cb.setText("Device identity comes from the Send to selector");}categories[k]=cb;fields.addView(cb);
             }
         }
         TextView feedback=new TextView(this);feedback.setPadding(0,dp(8),0,dp(8));fields.addView(feedback);
         ScrollView backupScroll=VisibleScrollbars.create(this);backupScroll.addView(fields);
         String backupTitle=export?"Encrypt and verify backup":verify?"Verify settings backup":"Unlock settings backup";
-        String backupMessage=export?"Choose a unique password of at least 12 characters. Enter it twice. The encrypted backup is prepared first. Then choose a file location. The saved file will be reopened and compared with the authenticated encrypted contents. Only settings already saved in the app are included.":verify?"Check that this backup decrypts and contains valid settings. No current settings will change.":"Unlock the backup to choose which categories to restore. Device identity is not selected by default. MQTT stays off until you review and enable it.";
+        String backupMessage=export?"Choose a unique password of at least 12 characters. Enter it twice. The encrypted backup is prepared first. Then choose a file location. The saved file will be reopened and compared with the authenticated encrypted contents. Only settings already saved in the app are included.":verify?"Check that this backup decrypts and contains valid settings. No current settings will change.":"Unlock the backup to choose which categories to restore. Confirm the intended device identity if restoring it. MQTT stays off until you review and enable it.";
         String backupAction=export?"Choose file and save":verify?"Verify":"Choose settings";
         android.app.Dialog dialog=new TvActionDialog(this,backupTitle,backupMessage,backupScroll,"Cancel",backupAction,true);
         Runnable validate=()->{
@@ -1434,9 +1488,10 @@ public class MainActivity extends Activity {
                 if(!BackupPassphrase.valid(password.getText())||(export&&!BackupPassphrase.matches(password.getText(),confirm.getText()))||backupBusy)return;
                 int mask=0;
                 if(export){for(int k=0;k<categories.length;k++)if(categories[k].isChecked())mask|=1<<k;if(mask==0){Toast.makeText(this,"Select at least one category",Toast.LENGTH_SHORT).show();return;}}
-                final int exportMask=transfer?mask&SettingsBackup.TRANSFER:mask;
+                final int exportMask=transfer?(mask&SettingsBackup.TRANSFER)|SettingsBackup.DIRECTORY:mask;
+                final DeviceDirectory.Entry targetDevice=transfer?targets.get(recipient.getSelectedItemPosition()):null;
                 char[] secret=BackupPassphrase.copy(password.getText());password.getText().clear();confirm.getText().clear();dialog.dismiss();
-                if(export){prepareBackupExport(request,exportMask,secret);return;}
+                if(export){prepareBackupExport(request,exportMask,secret,targetDevice);return;}
                 backupBusy=true;
                 Toast.makeText(this,verify?"Checking backup…":"Unlocking your backup…",Toast.LENGTH_SHORT).show();
                 backupWorker.execute(()->{
@@ -1473,7 +1528,7 @@ public class MainActivity extends Activity {
         final int available=SettingsBackup.available(data);
         java.util.ArrayList<String> labels=new java.util.ArrayList<>();
         java.util.ArrayList<Integer> bits=new java.util.ArrayList<>();
-        for(int k=0;k<SettingsBackup.LABELS.length;k++)if((available&(1<<k))!=0){labels.add(SettingsBackup.LABELS[k]);bits.add(1<<k);}
+        for(int k=0;k<SettingsBackup.LABELS.length;k++)if((available&(1<<k))!=0){labels.add((1<<k)==SettingsBackup.IDENTITY?"Device identity: "+data.optString("device_name")+" ("+data.optString("device_id")+")":SettingsBackup.LABELS[k]);bits.add(1<<k);}
         boolean[] selected=new boolean[bits.size()];
         for(int k=0;k<selected.length;k++)selected[k]=(bits.get(k)&(SettingsBackup.IDENTITY|SettingsBackup.EPG))==0;
         backupBusy=true;
@@ -1507,9 +1562,9 @@ public class MainActivity extends Activity {
             }
             if((chosen&SettingsBackup.IDENTITY)!=0){
                 new android.app.AlertDialog.Builder(this).setTitle("Restore device identity?")
-                    .setMessage("Only restore identity to the same physical device. A phone and Shield must have different MQTT IDs. If transferring settings, cancel and leave identity unticked.")
+                    .setMessage("Restore this saved MQTT identity only on its intended device or replacement. The previous installation must no longer use it. Turn MQTT and offline recording off first.")
                     .setNegativeButton("Cancel",(d,w)->backupBusy=false)
-                    .setPositiveButton("Same device — restore",(d,w)->applySelectedBackup(data,chosen))
+                    .setPositiveButton("Restore identity",(d,w)->applySelectedBackup(data,chosen))
                     .setOnCancelListener(d->backupBusy=false).show();
             }else applySelectedBackup(data,chosen);
             });
@@ -1535,7 +1590,10 @@ public class MainActivity extends Activity {
         backupBusy=true;
         backupWorker.execute(()->{
             boolean ok=false;
-            try{SettingsBackup.restore(prefs,data,mask);ok=true;}catch(Exception ignored){}
+            try{synchronized(prefs){
+                if((mask&SettingsBackup.IDENTITY)!=0&&!data.optString("device_id").equals(MqttBridge.deviceId(prefs))&&!DeviceDirectory.canChangeIdentity(this,prefs))throw new IllegalStateException("Identity change blocked");
+                SettingsBackup.restore(prefs,data,mask);ok=true;
+            }}catch(Exception ignored){}
             final boolean success=ok;
             runOnUiThread(()->{
                 backupBusy=false;if(isFinishing()||isDestroyed())return;

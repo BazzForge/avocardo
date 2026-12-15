@@ -126,10 +126,6 @@ class JournalReceiver:
         self.history.sessions.pop(entity,None)
         return {"v":1,"nonce":nonce,"enrollment":enrollment,"boundary_ms":boundary,"status":"enrolled"}
 
-    def identity_enrolled(self, device, entity):
-        with self.history.connect() as db:
-            return db.execute("SELECT 1 FROM journal_devices WHERE device=? OR entity=?",(device,entity)).fetchone() is not None
-
     def owns(self, entity):
         with self.history.connect() as db:
             return db.execute("SELECT 1 FROM journal_devices WHERE entity=?",(entity,)).fetchone() is not None

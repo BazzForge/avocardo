@@ -17,7 +17,6 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/public_update_paths"/>
         </provider>
         <activity android:name=".SetupActivity" android:exported="false"/>
-        <activity android:name=".DeviceRecoveryActivity" android:exported="false"/>
         <activity android:name=".HistoryDashboardActivity" android:exported="false" android:hardwareAccelerated="true"/>
         <activity android:name=".PairingScanActivity" android:exported="false" android:theme="@style/zxing_CaptureTheme" android:hardwareAccelerated="true" android:stateNotNeeded="true" android:windowSoftInputMode="stateAlwaysHidden"/>
         <activity android:name=".MainActivity" android:exported="true">

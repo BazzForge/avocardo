@@ -1,4 +1,9 @@
 {
+  "0.9.11": [
+    "Saved devices is a local encrypted address book shared in approved settings backups and QR transfers. Choose a recipient before sending and explicitly confirm identity restoration on the receiving device.",
+    "QR pairing learns the recipient's name and ID after authenticated receipt. The sender's own identity is never assigned automatically.",
+    "No Home Assistant recovery code or administrator involvement is needed. History 0.1.32 removes the superseded recovery endpoint. Both Buddy installations need v0.9.11 for the new directory format."
+  ],
   "0.9.10": [
     "Recover a previous MQTT device name and ID from the Home Assistant household device directory during setup or in MQTT connection settings.",
     "An administrator selects retired identities and creates a short-lived one-use code. Recovery refuses recent activity, ambiguous identities and unresolved offline-history enrollment. The old installation must be retired and broker access revoked manually.",

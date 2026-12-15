@@ -18,7 +18,6 @@ from .config_flow import approved_mapping, device_aliases
 from .dashboard_install import reconcile_dashboard
 from .read_api import dashboard_overview, live_video_title
 from .video_titles import VideoTitles
-from .device_recovery import register as register_recovery
 from .mqtt_overview import HistoryQueries
 from homeassistant.components import websocket_api
 from homeassistant.components.http import StaticPathConfig
@@ -140,7 +139,6 @@ async def async_setup(hass, config):
         "/avocardo-history-assets/history-0110.js", str(Path(__file__).with_name("history-card.js")), False)])
     websocket_api.async_register_command(hass, dashboard_overview)
     websocket_api.async_register_command(hass, live_video_title)
-    register_recovery(hass)
     return True
 
 
