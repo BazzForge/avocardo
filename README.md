@@ -22,17 +22,17 @@ Actual interface screenshots from Home Assistant and AvoCARDo Buddy, using ficti
 
 ### Now Playing — your media, your layout
 
-<p align="center"><a href="docs/showcase/screenshots/now-playing/layouts/minimal-compact-modern.webp"><img src="docs/showcase/screenshots/now-playing/layouts/minimal-compact-modern.webp" width="920" alt="Minimal, Compact and Modern Now Playing cards displaying fictional media"></a></p>
+<p align="center"><a href="docs/showcase/now-playing/layouts/minimal-compact-modern.webp"><img src="docs/showcase/now-playing/layouts/minimal-compact-modern.webp" width="920" alt="Minimal, Compact and Modern Now Playing cards displaying fictional media"></a></p>
 
 ### History — understand your viewing
 
-<p align="center"><a href="docs/showcase/screenshots/history/demo-gallery/overview-trends.webp"><img src="docs/showcase/screenshots/history/demo-gallery/overview-trends.webp" width="920" alt="Home Assistant History totals, viewing trends and ranked fictional titles"></a></p>
+<p align="center"><a href="docs/showcase/history/demo-gallery/overview-trends.webp"><img src="docs/showcase/history/demo-gallery/overview-trends.webp" width="920" alt="Home Assistant History totals, viewing trends and ranked fictional titles"></a></p>
 
 ### Buddy — Android and Android TV companion
 
-<p align="center"><a href="docs/showcase/screenshots/buddy/media-sources.webp"><img src="docs/showcase/screenshots/buddy/media-sources.webp" width="245" alt="Buddy media source selection"></a> <a href="docs/showcase/screenshots/buddy/history-export.webp"><img src="docs/showcase/screenshots/buddy/history-export.webp" width="245" alt="Buddy date ranges and export selection"></a> <a href="docs/showcase/screenshots/buddy/backup-restore.webp"><img src="docs/showcase/screenshots/buddy/backup-restore.webp" width="245" alt="Buddy encrypted backup and pairing setup"></a></p>
+<p align="center"><a href="docs/showcase/buddy/media-sources.webp"><img src="docs/showcase/buddy/media-sources.webp" width="245" alt="Buddy media source selection"></a> <a href="docs/showcase/buddy/history-export.webp"><img src="docs/showcase/buddy/history-export.webp" width="245" alt="Buddy date ranges and export selection"></a> <a href="docs/showcase/buddy/backup-restore.webp"><img src="docs/showcase/buddy/backup-restore.webp" width="245" alt="Buddy encrypted backup and pairing setup"></a></p>
 
-**[Explore the complete screenshot gallery](docs/showcase.md)** · **[Example exported report](docs/showcase/screenshots/history/features/history-report-redacted.webp)** · [Latest release](https://github.com/BazzForge/avocardo/releases/latest)
+**[Explore the complete screenshot gallery](docs/showcase.md)** · **[Example exported report](docs/showcase/history/features/history-report-redacted.webp)** · [Latest release](https://github.com/BazzForge/avocardo/releases/latest)
 
 ## Contents
 
