@@ -12,7 +12,7 @@ final class FriendlyStatus {
         if(!enabled)summary="Connection switched off\nTurn on MQTT in connection settings to share playback.";
         else if(connected(true,s))summary="Connected to MQTT\nPlayback updates can be sent to your broker.";
         else if(s.startsWith("Retrying")){
-            summary="Reconnecting\nThe MQTT broker is currently unreachable. We’ll try again automatically.";
+            summary="Reconnecting\nCouldn’t connect to your MQTT broker. We’ll try again automatically.";
             java.util.regex.Matcher m=java.util.regex.Pattern.compile("backoff ([0-9]+)s").matcher(s);
             if(m.find())summary+="\nRetry interval: "+m.group(1)+" seconds";
         }else if(s.startsWith("Offline"))summary="Offline\nWe’ll reconnect when your network is available.";

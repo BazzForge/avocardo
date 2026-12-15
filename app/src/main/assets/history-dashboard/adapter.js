@@ -88,6 +88,20 @@
   card.setConfig({panel:"overview",period:"month",layout_id:"buddy-history"});
   card.hass=bridge;
   document.getElementById("dashboard").append(card);
+  // A cached report is safe to show without a tunnel. Check again while it
+  // remains visible, but do not close filters, details or unsaved edits.
+  setInterval(()=>{
+    if(document.hidden||!card.isConnected||!card.lastQuery||card.layoutDraft||!card.form||!card.submitButton||card.submitButton.disabled||pending.size)return;
+    const root=card.shadowRoot;
+    if(root?.querySelector('dialog[open], .event[aria-expanded="true"], .filter-shell:not([hidden])'))return;
+    if([...root?.querySelectorAll(".activity select")||[]].some(s=>s.value))return;
+    // Auto-refresh only the unfiltered standard period. Never replace an
+    // unsaved custom date or filter selection.
+    const q=card.lastQuery;
+    if(Object.keys(q).length!==1||!["today","week","month","all"].includes(q.period)||card.period?.value||Object.values(card.filters||{}).some(s=>s.value))return;
+    const current=card.latestData;
+    if(current?.cached_ms)card.form.requestSubmit();
+  },60000);
   function canvas(){document.body.style.background=card.style.getPropertyValue("--ht-canvas")||"#17201b";}
   new MutationObserver(canvas).observe(card,{attributes:true,attributeFilter:["history-theme","style"]});canvas();
 })();

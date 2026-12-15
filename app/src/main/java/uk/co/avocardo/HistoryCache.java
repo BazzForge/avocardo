@@ -172,6 +172,7 @@ final class HistoryCache {
             try{report=load(c,binding,period);}catch(Exception failure){HistorySnapshotPolicy.rethrowCancellation(failure);}
         }
         if(report==null){
+            long requestStarted=System.currentTimeMillis();
             HistorySnapshotPolicy.Ticket ticket=period==null?null:begin(period);
             try{
                 report=MqttBridge.readHousehold(rawQuery(query));
@@ -180,7 +181,7 @@ final class HistoryCache {
                 if(period!=null)try{save(c,binding,period,report,ticket);}catch(Exception failure){HistorySnapshotPolicy.rethrowCancellation(failure);report.put("cache_unavailable",true);}
                 report.put("downloaded_ms",System.currentTimeMillis());
                 if(ticket!=null)report.put("request_started_ms",ticket.startedMs);
-                else report.put("request_started_ms",System.currentTimeMillis());
+                else report.put("request_started_ms",requestStarted);
             }catch(Exception failure){
                 HistorySnapshotPolicy.rethrowCancellation(failure);
                 if(period==null)throw failure;
