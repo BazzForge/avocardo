@@ -28,6 +28,10 @@ Actual interface screenshots from Home Assistant and AvoCARDo Buddy, using ficti
 
 <p align="center"><a href="docs/showcase/now-playing/layouts/minimal-compact-modern.webp"><img src="docs/showcase/now-playing/layouts/minimal-compact-modern.webp" width="920" alt="Minimal, Compact and Modern Now Playing cards displaying fictional media"></a></p>
 
+<p align="center"><a href="docs/showcase/examples/plex-expanded-synopsis.webp"><img src="docs/showcase/examples/plex-expanded-synopsis.webp" width="440" alt="Plex — left artwork, episode details and expanded synopsis"></a> <a href="docs/showcase/examples/smarttube-right-artwork.webp"><img src="docs/showcase/examples/smarttube-right-artwork.webp" width="440" alt="SmartTube — right artwork, expanded synopsis and red app accent"></a></p>
+
+*Examples of left- and right-positioned artwork, expanded descriptions and app-specific colours, using fictional media.*
+
 <a name="configure-your-card-visually"></a>
 
 ### <img src="docs/assets/avocado/customisation.png" width="32" alt=""> Configure your card visually

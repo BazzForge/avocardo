@@ -12,6 +12,12 @@ Real interface captures from the Home Assistant Studio and Android app. Studio m
 
 <p align="center"><a href="showcase/now-playing/layouts/live-tv-control-centre.webp"><img src="showcase/now-playing/layouts/live-tv-control-centre.webp" width="760" alt="live tv control centre"></a></p>
 
+### Expanded synopsis examples
+
+Artwork can sit on either side of the card, with expanded descriptions and source-specific colours.
+
+<p align="center"><a href="showcase/examples/plex-expanded-synopsis.webp"><img src="showcase/examples/plex-expanded-synopsis.webp" width="380" alt="Plex — left artwork, episode details and expanded synopsis"></a> <a href="showcase/examples/smarttube-right-artwork.webp"><img src="showcase/examples/smarttube-right-artwork.webp" width="380" alt="SmartTube — right artwork, expanded synopsis and red app accent"></a></p>
+
 ## Now Playing — media types
 
 <p align="center"><a href="showcase/now-playing/media-types/plex-spotify.webp"><img src="showcase/now-playing/media-types/plex-spotify.webp" width="760" alt="plex spotify"></a></p>

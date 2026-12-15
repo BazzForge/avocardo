@@ -42,6 +42,10 @@ Actual interface captures, with fictional Studio data for Now Playing and Histor
 
 [YouTube and SmartTube colour choices.](now-playing/app-colours/youtube-smarttube-colours.webp)
 
+[Plex — left artwork, episode details and expanded synopsis.](examples/plex-expanded-synopsis.webp)
+
+[SmartTube — right artwork, expanded synopsis and red app accent.](examples/smarttube-right-artwork.webp)
+
 ## Home Assistant card editor
 
 Device and entity labels anonymised. Sample media previews.
