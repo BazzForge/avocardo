@@ -59,6 +59,17 @@ class VideoTitles:
         self.lock=threading.Lock()
         self.closed=False
         self.calls=[]
+    def _expire_locked(self, now):
+        for i,(_,expiry) in list(self.cache.items()):
+            if expiry<=now:
+                self.cache.pop(i,None)
+        self.calls=[t for t in self.calls if now-t<60]
+
+    def expire(self):
+        """Discard expired display metadata even when no new lookup occurs."""
+        with self.lock:
+            self._expire_locked(self.clock())
+
     def resolve_metadata(self,ids):
         ids=list(dict.fromkeys(i for i in ids if valid_id(i)))[:20]
         if not ids:
@@ -67,11 +78,8 @@ class VideoTitles:
             if self.closed or not self.enabled:
                 return {}
             now=self.clock()
-            for i,(_,expiry) in list(self.cache.items()):
-                if expiry<=now:
-                    self.cache.pop(i,None)
+            self._expire_locked(now)
             missing=[i for i in ids if i not in self.cache]
-            self.calls=[t for t in self.calls if now-t<60]
             if missing and len(self.calls)<6:
                 self.calls.append(now)
                 try:
