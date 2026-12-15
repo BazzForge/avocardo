@@ -849,7 +849,8 @@ public class MainActivity extends Activity {
         button(mqttAdvanced,"Restore this device’s MQTT ID",()->confirmIdentityRestore(identity));
         finishPage("MQTT connection");
         LinearLayout backupPanel=visibleSection(root,null);
-        backupPanel.addView(label("Choose which saved settings to include in a password-encrypted backup. Device identity is excluded by default for safe transfers. Import only your own trusted file. Broadcasting stays off after ordinary settings restore until you enable it. EPG credentials are optional and restored separately; refresh remains paused until reviewed.",14,MUTED));
+        backupPanel.addView(label("Choose which saved settings to include in a password-encrypted backup. Saved device names and IDs travel with approved encrypted transfers. Choose a recipient identity only if replacing that device. Import only your own trusted file. Broadcasting stays off after ordinary settings restore until you enable it. EPG credentials are optional and restored separately; refresh remains paused until reviewed.",14,MUTED));
+        button(backupPanel,"Saved devices",this::showSavedDevices);
         button(backupPanel,"Back up settings to a file",()->chooseBackup(EXPORT_SETTINGS));
         button(backupPanel,"Transfer settings using an encrypted file",()->chooseBackup(TRANSFER_SETTINGS));
         LinearLayout lanPanel=visibleSection(backupPanel,"Transfer over home network");
@@ -1324,7 +1325,7 @@ public class MainActivity extends Activity {
         java.util.List<DeviceDirectory.Entry> targets=recipientOptions(fields,scannedDevice);
         Spinner recipient=(Spinner)fields.getChildAt(fields.getChildCount()-1);
         CheckBox[] checks=new CheckBox[SettingsBackup.LABELS.length];
-        for(int k=0;k<checks.length;k++){if((SettingsBackup.IDENTITY&(1<<k))!=0)continue;CheckBox cb=new CheckBox(this);cb.setText(SettingsBackup.LABELS[k]);cb.setChecked((SettingsBackup.DEFAULT_SELECTION&(1<<k))!=0);if((SettingsBackup.EPG&(1<<k))!=0&&!TivimateRefresh.configured(this)){cb.setEnabled(false);cb.setChecked(false);}fields.addView(cb);checks[k]=cb;}
+        for(int k=0;k<checks.length;k++){if((SettingsBackup.IDENTITY&(1<<k))!=0)continue;CheckBox cb=new CheckBox(this);cb.setText(SettingsBackup.LABELS[k]);cb.setChecked((SettingsBackup.DEFAULT_SELECTION&(1<<k))!=0);if((1<<k)==SettingsBackup.DIRECTORY){cb.setChecked(true);cb.setEnabled(false);}if((SettingsBackup.EPG&(1<<k))!=0&&!TivimateRefresh.configured(this)){cb.setEnabled(false);cb.setChecked(false);}fields.addView(cb);checks[k]=cb;}
         fields.addView(label("Choose the intended device. Keep recipient identity for a new device, or select a saved identity to recover it. The receiver must approve any identity change.",13,MUTED));
         ScrollView scroll=VisibleScrollbars.create(this);scroll.addView(fields);
         android.app.Dialog dialog=tvLayout?new TvActionDialog(this,"Send settings",null,scroll,"Cancel","Send selected",true):
@@ -1457,13 +1458,13 @@ public class MainActivity extends Activity {
         final CheckBox[] categories=new CheckBox[SettingsBackup.LABELS.length];
         if(export){
             for(int k=0;k<categories.length;k++){
-                CheckBox cb=new CheckBox(this);cb.setText(SettingsBackup.LABELS[k]);cb.setChecked((SettingsBackup.DEFAULT_SELECTION&(1<<k))!=0);if((SettingsBackup.EPG&(1<<k))!=0&&!TivimateRefresh.configured(this)){cb.setEnabled(false);cb.setChecked(false);}if(transfer&&(SettingsBackup.IDENTITY&(1<<k))!=0){cb.setEnabled(false);cb.setText(R.string.main_device_identity_excluded_for_transfer);}categories[k]=cb;fields.addView(cb);
+                CheckBox cb=new CheckBox(this);cb.setText(SettingsBackup.LABELS[k]);cb.setChecked((SettingsBackup.DEFAULT_SELECTION&(1<<k))!=0);if((SettingsBackup.EPG&(1<<k))!=0&&!TivimateRefresh.configured(this)){cb.setEnabled(false);cb.setChecked(false);}if(transfer&&(SettingsBackup.IDENTITY&(1<<k))!=0){cb.setEnabled(false);cb.setText("Device identity comes from the Send to selector");}categories[k]=cb;fields.addView(cb);
             }
         }
         TextView feedback=new TextView(this);feedback.setPadding(0,dp(8),0,dp(8));fields.addView(feedback);
         ScrollView backupScroll=VisibleScrollbars.create(this);backupScroll.addView(fields);
         String backupTitle=export?"Encrypt and verify backup":verify?"Verify settings backup":"Unlock settings backup";
-        String backupMessage=export?"Choose a unique password of at least 12 characters. Enter it twice. The encrypted backup is prepared first. Then choose a file location. The saved file will be reopened and compared with the authenticated encrypted contents. Only settings already saved in the app are included.":verify?"Check that this backup decrypts and contains valid settings. No current settings will change.":"Unlock the backup to choose which categories to restore. Device identity is not selected by default. MQTT stays off until you review and enable it.";
+        String backupMessage=export?"Choose a unique password of at least 12 characters. Enter it twice. The encrypted backup is prepared first. Then choose a file location. The saved file will be reopened and compared with the authenticated encrypted contents. Only settings already saved in the app are included.":verify?"Check that this backup decrypts and contains valid settings. No current settings will change.":"Unlock the backup to choose which categories to restore. Confirm the intended device identity if restoring it. MQTT stays off until you review and enable it.";
         String backupAction=export?"Choose file and save":verify?"Verify":"Choose settings";
         android.app.Dialog dialog=new TvActionDialog(this,backupTitle,backupMessage,backupScroll,"Cancel",backupAction,true);
         Runnable validate=()->{

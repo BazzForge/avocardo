@@ -18,7 +18,6 @@ import java.util.concurrent.Executors;
 /** Optional guided setup. No secrets in instance state, logs, or diagnostic output. */
 public class SetupActivity extends Activity {
     static final String SEEN="setup_wizard_seen";
-    private static final int RECOVER_DEVICE=81;
     private int GREEN,WHITE,MUTED,AMBER;
     @Override protected void attachBaseContext(Context base){super.attachBaseContext(Appearance.context(base));}
     private static final String[] APPS={"Plex","SmartTube","TiviMate","Spotify","YouTube","Grayjay","AntennaPod","Smart AudioBook Player"};
@@ -179,6 +178,28 @@ public class SetupActivity extends Activity {
             });
         });
     }
+    private void recoverSavedIdentity(){
+        captureDraft();
+        final java.util.List<DeviceDirectory.Entry> devices;
+        try{devices=DeviceDirectory.recipients(prefs);}catch(Exception e){Toast.makeText(this,"Saved devices unavailable",Toast.LENGTH_LONG).show();return;}
+        if(devices.isEmpty()){
+            new android.app.AlertDialog.Builder(this).setTitle("No saved devices yet")
+                .setMessage("Leave setup and open Backup and restore. Receive settings by QR or import an encrypted transfer from another AvoCARDo device. You can then restore the intended identity.")
+                .setPositiveButton("OK",null).show();return;
+        }
+        String[] rows=new String[devices.size()];for(int i=0;i<rows.length;i++)rows[i]=devices.get(i).toString();
+        new android.app.AlertDialog.Builder(this).setTitle("Choose saved device").setItems(rows,(d,w)->{
+            DeviceDirectory.Entry entry=devices.get(w);
+            new android.app.AlertDialog.Builder(this).setTitle("Recover "+entry.name+"?")
+                .setMessage("Retire the previous installation first. MQTT and offline recording must be off.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Recover",(a,b)->{
+                    synchronized(prefs){if(!DeviceDirectory.canChangeIdentity(this,prefs)||!prefs.edit().putString("device_id",entry.id).putString("device_name",entry.name).putBoolean("mqtt_enabled",false).commit()){
+                        Toast.makeText(this,"Recovery blocked: check MQTT and offline history",Toast.LENGTH_LONG).show();return;
+                    }}
+                    name=entry.name;generation++;tested=false;changed=true;render();
+                }).show();
+        }).setNegativeButton("Cancel",null).show();
+    }
     private void saveConnection(){
         if(!tested||busy)return;
         captureDraft();
@@ -276,7 +297,7 @@ public class SetupActivity extends Activity {
                 button("Keep current history settings",()->go(SetupFlow.afterHistory(homeAssistant)));break;
             case SetupFlow.MQTT:
                 heading("Connect to Home Assistant","MQTT is the messenger that sends playback updates to Home Assistant. Enter the details of your existing broker, then test them.");
-                button("Recover existing device",()->{captureDraft();startActivityForResult(new Intent(this,DeviceRecoveryActivity.class),RECOVER_DEVICE);});
+                button("Recover saved identity",this::recoverSavedIdentity);
                 nameField=field("Device name",name,"Living Room TV",false);
                 brokerField=field("MQTT broker address",broker,"ssl://broker.example:8883",false);
                 userField=field("MQTT username",user,"Your MQTT account",false);
@@ -300,10 +321,6 @@ public class SetupActivity extends Activity {
         if(step>0)button("Back",()->go(SetupFlow.previous(step,homeAssistant)));
         if(step>0)button("Leave setup",this::confirmExit);
         refreshChecks();
-    }
-    @Override protected void onActivityResult(int request,int result,Intent data){
-        super.onActivityResult(request,result,data);
-        if(request==RECOVER_DEVICE&&result==RESULT_OK){name=prefs.getString("device_name",name);changed=true;generation++;tested=false;render();}
     }
     @Override protected void onResume(){super.onResume();refreshChecks();}
     @Override public void onBackPressed(){if(step>0)go(SetupFlow.previous(step,homeAssistant));else confirmExit();}

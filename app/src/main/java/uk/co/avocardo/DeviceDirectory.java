@@ -90,6 +90,8 @@ final class DeviceDirectory {
         if(recipient!=null){
             if(recipient.id.equals(own(prefs).id))throw new IllegalArgumentException("Cannot transfer own identity");
             settings.put("device_id",recipient.id).put("device_name",recipient.name);
+            LinkedHashMap<String,Entry> entries=decode(settings.getString(KEY));entries.put(recipient.id,recipient);
+            settings.put(KEY,encode(entries));
         }
         SettingsBackup.validate(settings);return settings;
     }
