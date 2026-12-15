@@ -41,18 +41,18 @@ final class TvActionDialog extends Dialog {
         setCancelable(true);setCanceledOnTouchOutside(false);
         root=new LinearLayout(activity);root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(tv?20:12),dp(12),dp(tv?20:12),dp(12));
-        GradientDrawable bg=new GradientDrawable();bg.setColor(Color.rgb(24,38,44));bg.setCornerRadius(dp(12));root.setBackground(bg);
+        root.setBackground(SoftUi.shape(activity,Appearance.surface(activity),Appearance.border(activity),1,24));
         // Title and explanatory copy share the scroll viewport, rather than competing with the footer.
         View content=scroll.getChildAt(0);
         if(!(content instanceof LinearLayout))throw new IllegalArgumentException("TV form requires a linear body");
         LinearLayout fields=(LinearLayout)content;
-        if(message!=null&&!message.isEmpty())fields.addView(text(message,14,Color.rgb(190,204,209)),0);
-        fields.addView(text(title,20,Color.WHITE),0);
+        if(message!=null&&!message.isEmpty())fields.addView(text(message,14,Appearance.muted(activity)),0);
+        fields.addView(text(title,20,Appearance.foreground(activity)),0);
         scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(true);
         scroll.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         scroll.setFocusable(true);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
-        View divider=new View(activity);divider.setBackgroundColor(Color.rgb(67,87,92));
+        View divider=new View(activity);divider.setBackgroundColor(Appearance.border(activity));
         root.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
         // Fixed footer is a sibling of the scroll view: scrolling cannot hide the actions.
         LinearLayout footer=new LinearLayout(activity);footer.setOrientation(LinearLayout.HORIZONTAL);
@@ -83,7 +83,7 @@ final class TvActionDialog extends Dialog {
         return v;
     }
     private Button button(String label,int id){
-        Button b=new Button(owner);b.setId(id);b.setText(label);b.setAllCaps(false);b.setTextSize(tv?16:14);styleControl(b);return b;
+        Button b=new Button(owner);b.setId(id);b.setText(label);b.setAllCaps(false);b.setTextSize(tv?16:14);SoftUi.button(b,id==android.R.id.button1?SoftUi.Kind.PRIMARY:SoftUi.Kind.OUTLINE);styleControl(b);return b;
     }
     private void style(View v){
         if(v instanceof Button||v instanceof EditText||v.isFocusable()&&!(v instanceof ViewGroup))styleControl(v);
@@ -92,7 +92,7 @@ final class TvActionDialog extends Dialog {
     private void styleControl(View v){
         if(v.getId()==View.NO_ID)v.setId(View.generateViewId());
         v.setFocusable(v.isEnabled());v.setMinimumHeight(dp(44));
-        GradientDrawable outline=new GradientDrawable();outline.setColor(Color.TRANSPARENT);outline.setCornerRadius(dp(6));outline.setStroke(dp(3),Color.rgb(181,239,75));
+        GradientDrawable outline=new GradientDrawable();outline.setColor(Color.TRANSPARENT);outline.setCornerRadius(dp(v instanceof Button&&!(v instanceof android.widget.CompoundButton)?24:12));outline.setStroke(dp(3),Appearance.accent(owner));
         StateListDrawable focus=new StateListDrawable();focus.addState(new int[]{android.R.attr.state_focused},outline);
         focus.addState(new int[]{},new ColorDrawable(Color.TRANSPARENT));v.setForeground(focus);
     }

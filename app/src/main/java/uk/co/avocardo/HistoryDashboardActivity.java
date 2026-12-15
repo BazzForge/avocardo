@@ -51,12 +51,13 @@ public final class HistoryDashboardActivity extends Activity {
     private static final Set<String> PERIODS=new java.util.HashSet<>(java.util.Arrays.asList("today","yesterday","week","month","year","all","custom"));
     private static final Set<String> KEYS=new java.util.HashSet<>(java.util.Arrays.asList("period","start","end","provider","device","type","genre"));
 
+    @Override protected void attachBaseContext(android.content.Context base){super.attachBaseContext(Appearance.context(base));}
     @Override public void onCreate(Bundle saved){
-        super.onCreate(saved);
+        setTheme(Appearance.theme(this));super.onCreate(saved);
         ScreenshotPolicy.apply(this,getWindow(),false);
         household=getIntent().hasExtra("household")?getIntent().getBooleanExtra("household",true):getPreferences(MODE_PRIVATE).getBoolean(SCOPE_PREF,SetupFlow.defaultHousehold(SecureSettings.open(this).getBoolean("mqtt_enabled",false)));
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xff17201b);setContentView(root);
+        root.setBackgroundColor(Appearance.background(this));setContentView(root);
         // Android 15+ enforces edge-to-edge for target 35. Keep both the native
         // toolbar and WebView inside the actual safe drawing area.
         if(android.os.Build.VERSION.SDK_INT>=35){
@@ -69,7 +70,7 @@ public final class HistoryDashboardActivity extends Activity {
         }
         LinearLayout bar=new LinearLayout(this);bar.setGravity(android.view.Gravity.CENTER_VERTICAL);bar.setPadding(dp(8),dp(6),dp(8),dp(6));
         Button back=toolbarButton("‹","Back");bar.addView(back,new LinearLayout.LayoutParams(dp(44),dp(44)));back.setOnClickListener(v->finish());
-        scopeLabel=new TextView(this);scopeLabel.setTextColor(0xffe0eee0);scopeLabel.setTextSize(13);scopeLabel.setGravity(android.view.Gravity.CENTER);scopeLabel.setMaxLines(2);scopeLabel.setPadding(dp(5),0,dp(5),0);
+        scopeLabel=new TextView(this);scopeLabel.setTextColor(Appearance.foreground(this));scopeLabel.setTextSize(13);scopeLabel.setGravity(android.view.Gravity.CENTER);scopeLabel.setMaxLines(2);scopeLabel.setPadding(dp(5),0,dp(5),0);
         bar.addView(scopeLabel,new LinearLayout.LayoutParams(0,-1,1));
         Button switchScope=toolbarButton("Source ▾","Choose history source");bar.addView(switchScope,new LinearLayout.LayoutParams(dp(86),dp(44)));
         switchScope.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("History source")
@@ -86,19 +87,17 @@ public final class HistoryDashboardActivity extends Activity {
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private Button toolbarButton(String text,String description){
-        Button button=new Button(this);button.setText(text);button.setContentDescription(description);button.setAllCaps(false);button.setTextSize(13);button.setTextColor(0xffe3efdf);button.setPadding(dp(4),0,dp(4),0);button.setMinWidth(0);button.setMinimumWidth(0);button.setMinHeight(0);button.setMinimumHeight(0);
-        button.setBackground(toolbarBackground());return button;
+        Button button=new Button(this);button.setText(text);button.setContentDescription(description);button.setAllCaps(false);button.setTextSize(13);button.setTextColor(Appearance.foreground(this));button.setPadding(dp(4),0,dp(4),0);button.setMinWidth(0);button.setMinimumWidth(0);button.setMinHeight(0);button.setMinimumHeight(0);
+        button.setBackgroundTintList(null);button.setBackground(toolbarBackground());return button;
     }
     private android.widget.ImageButton toolbarIcon(int resource,String description){
         android.widget.ImageButton button=new android.widget.ImageButton(this);
         button.setImageResource(resource);button.setScaleType(android.widget.ImageView.ScaleType.CENTER);
         button.setPadding(0,0,0,0);button.setContentDescription(description);button.setTooltipText(description);
-        button.setFocusable(true);button.setBackground(toolbarBackground());return button;
+        button.setImageTintList(android.content.res.ColorStateList.valueOf(Appearance.accent(this)));button.setFocusable(true);button.setBackgroundTintList(null);button.setBackground(toolbarBackground());return button;
     }
     private android.graphics.drawable.Drawable toolbarBackground(){
-        android.graphics.drawable.GradientDrawable normal=new android.graphics.drawable.GradientDrawable();normal.setColor(0xff202d24);normal.setCornerRadius(dp(10));normal.setStroke(dp(1),0xff405546);
-        android.graphics.drawable.GradientDrawable focused=new android.graphics.drawable.GradientDrawable();focused.setColor(0xff304638);focused.setCornerRadius(dp(10));focused.setStroke(dp(2),0xffa4d86b);
-        android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();states.addState(new int[]{android.R.attr.state_focused},focused);states.addState(new int[]{android.R.attr.state_pressed},focused);states.addState(new int[]{},normal);return states;
+        return SoftUi.background(this,SoftUi.Kind.OUTLINE,24);
     }
     private void exportMessage(String message){android.widget.Toast.makeText(this,message,android.widget.Toast.LENGTH_LONG).show();}
     private void saveExport(HistoryExportTransfer.Payload payload){
@@ -162,12 +161,12 @@ public final class HistoryDashboardActivity extends Activity {
         artworkExecutor.allowCoreThreadTimeOut(true);
         final ThreadPoolExecutor artworkJobs=artworkExecutor;
         web=new WebView(this);
-        VisibleScrollbars.apply(web,0xffb5ef4b,0xff344c40);
+        VisibleScrollbars.apply(web,Appearance.accent(this),Appearance.border(this));
         // WebView's native inset does not reliably reserve CSS layout space.
         // Use one explicit document gutter instead, with the native thumb in that lane.
         web.setScrollBarStyle(android.view.View.SCROLLBARS_INSIDE_OVERLAY);
         web.setVerticalScrollbarPosition(android.view.View.SCROLLBAR_POSITION_RIGHT);
-        web.setBackgroundColor(0xff17201b);
+        web.setBackgroundColor(Appearance.background(this));
         WebSettings settings=web.getSettings();
         settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);
