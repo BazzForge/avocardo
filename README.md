@@ -9,6 +9,11 @@
 
 # AvoCARDo
 
+
+### Optional update notifications
+
+Enable **Notify me when an update is available** under **About and licences → Software updates**. Android checks the public GitHub release feed in the background approximately every six hours, subject to network availability and Android scheduling. No Home Assistant, MQTT connection or GitHub account is required. Notifications are off by default and use Android's Software updates notification channel. Tap a notification to review the available release; the APK is not automatically downloaded or installed. Android TV notification support varies by device.
+
 ## See what's playing. Remember what you've watched.
 
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-compatible-41BDF5) ![Android](https://img.shields.io/badge/Android-compatible-3DDC84) ![Android TV](https://img.shields.io/badge/Android%20TV-compatible-3DDC84) ![MQTT](https://img.shields.io/badge/MQTT-supported-660066) ![Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-green) ![Open Source](https://img.shields.io/badge/Open%20Source-yes-green) ![Personal Project](https://img.shields.io/badge/Personal%20Project-AvoCARDo-698b36) ![AI-Assisted Development](https://img.shields.io/badge/Development-AI%20assisted-698b36)

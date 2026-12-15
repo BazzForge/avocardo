@@ -830,17 +830,38 @@ public class MainActivity extends Activity {
         about.addView(label("AvoCARDo v"+BuildConfig.VERSION_NAME+" • Android and Android TV",14,WHITE));
         LinearLayout updates=visibleSection(about,"Software updates");
         updates.addView(label("Installed version: v"+BuildConfig.VERSION_NAME,16,WHITE));
-        updates.addView(label("We check for new versions automatically. You decide when to download and install them.",13,MUTED));
+        updates.addView(label("We check for new versions when you open the app. You decide when to download and install them.",13,MUTED));
+        Switch updateAlerts=new Switch(this);
+        updateAlerts.setText("Notify me when an update is available");
+        updateAlerts.setTextColor(WHITE);
+        updateAlerts.setPadding(0,dp(8),0,dp(8));
+        updateAlerts.setChecked(UpdateAlerts.enabled(this));
+        updates.addView(updateAlerts);
+        updateAlertStatus=label("",13,MUTED);updates.addView(updateAlertStatus);
+        updates.addView(label("Optional background checks about every 6 hours when Android allows. No Home Assistant or MQTT connection needed. Nothing is downloaded or installed automatically.",13,MUTED));
+        updateAlerts.setOnCheckedChangeListener((v,on)->{
+            UpdateAlerts.setEnabled(this,on);
+            if(on&&Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},UPDATE_ALERT_PERMISSION);
+            }else if(on&&!updateDisabledInProcess){
+                checkGitHubUpdate(true);
+            }
+            refreshUpdateAlerts();
+        });
+        updates.addView(updateButton("Android notification settings",false,()->{
+            try{startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));}
+            catch(Exception e){startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName())));}
+        }));
         updateStatus=label("Check for a newer version whenever you’re ready.",13,MUTED);updates.addView(updateStatus);
         updates.addView(updateButton("Check for updates",true,()->{updateDisabledInProcess=false;checkGitHubUpdate(true);}));
         updates.addView(updateButton("What’s new in v"+BuildConfig.VERSION_NAME,false,()->showReleaseNotes(null)));
         aboutAvailableNotes=updateButton("What’s new in this update",false,()->showReleaseNotes(availableUpdate));aboutAvailableNotes.setVisibility(View.GONE);updates.addView(aboutAvailableNotes);
         aboutUpdateAction=updateButton("Download & install",true,this::downloadAndInstallUpdate);aboutUpdateAction.setVisibility(View.GONE);updates.addView(aboutUpdateAction);
         aboutDownloadStatus=label("",13,MUTED);aboutDownloadStatus.setVisibility(View.GONE);updates.addView(aboutDownloadStatus);
-        pauseUpdatesButton=updateButton("Pause automatic checks",false,()->{
+        pauseUpdatesButton=updateButton("Pause in-app checks",false,()->{
             if(updateDownloading){Toast.makeText(this,"An update is downloading",Toast.LENGTH_SHORT).show();return;}
             updateDisabledInProcess=!updateDisabledInProcess;
-            if(updateDisabledInProcess){invalidateUpdateCheck();setUpdateMessage("Automatic update checks are paused until you reopen the app.");}
+            if(updateDisabledInProcess){invalidateUpdateCheck();setUpdateMessage("In-app update checks are paused until you reopen the app. Background notifications have their own setting.");}
             else{setUpdateMessage("Automatic update checks are back on.");checkGitHubUpdate(true);}
             updatePauseLabel();
         });updates.addView(pauseUpdatesButton);
@@ -867,7 +888,7 @@ public class MainActivity extends Activity {
         // All pages are built once. Hiding a page does not destroy fields, unsaved edits or listeners.
         buildDrawer();
         styleTvControls(shell);
-        String destination=saved==null?"Welcome":saved.getString(STATE_PAGE,"Welcome");
+        String destination=UpdateAlerts.OPEN_UPDATES.equals(getIntent().getAction())?"About and licences":saved==null?"Welcome":saved.getString(STATE_PAGE,"Welcome");
         showNativePage(pages.containsKey(destination)?destination:"Welcome");
         updateDashboard();
     }
@@ -913,7 +934,7 @@ public class MainActivity extends Activity {
         b.setBackgroundTintList(null);b.setBackground(bg);b.setOnClickListener(v->action.run());
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(7);b.setLayoutParams(lp);return b;
     }
-    private void updatePauseLabel(){if(pauseUpdatesButton!=null)pauseUpdatesButton.setText(updateDisabledInProcess?"Resume automatic checks":"Pause automatic checks");}
+    private void updatePauseLabel(){if(pauseUpdatesButton!=null)pauseUpdatesButton.setText(updateDisabledInProcess?"Resume in-app checks":"Pause in-app checks");}
     private void setUpdateMessage(String message){
         if(updateStatus!=null)updateStatus.setText(message);
         if(welcomeUpdateStatus!=null){welcomeUpdateStatus.setText(message);welcomeUpdateStatus.setVisibility(View.VISIBLE);}
@@ -930,6 +951,17 @@ public class MainActivity extends Activity {
         TextView text=label(notes,14,WHITE);text.setPadding(dp(22),dp(12),dp(22),dp(18));text.setTextIsSelectable(true);
         ScrollView scroll=new ScrollView(this);scroll.addView(text);
         new android.app.AlertDialog.Builder(this).setTitle("What’s new · v"+version).setView(scroll).setPositiveButton("Close",null).show();
+    }
+    private static final int UPDATE_ALERT_PERMISSION=78;
+    private TextView updateAlertStatus;
+    private void refreshUpdateAlerts(){
+        if(updateAlertStatus==null)return;
+        boolean scheduled=UpdateAlerts.ensureScheduled(this);
+        updateAlertStatus.setText(!UpdateAlerts.enabled(this)?"Update notifications are off.":!UpdateAlerts.canPost(this)?"Android notifications are blocked. Allow them in notification settings.":scheduled?"Update notifications are on.":"Android couldn’t schedule background checks. Open AvoCARDo to check manually.");
+    }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);setIntent(intent);
+        if(pageRoot!=null&&UpdateAlerts.OPEN_UPDATES.equals(intent.getAction())){closeDrawer();showNativePage("About and licences");updateDisabledInProcess=false;checkGitHubUpdate(true);}
     }
     private boolean updateDownloading;
     private java.util.concurrent.Future<?> updateDownloadRequest;
@@ -975,6 +1007,7 @@ public class MainActivity extends Activity {
                 if(a==null||a.isDestroyed()||a.updateGeneration!=generation)return;
                 a.updateChecking=false;a.updateRequest=null;a.setUpdateMessage(message);
                 a.renderUpdateCandidate(candidate);
+                if(candidate!=null)UpdateAlerts.offer(a,candidate);
             });
         });
     }
@@ -1144,6 +1177,7 @@ public class MainActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
         super.onRequestPermissionsResult(request,permissions,results);
+        if(request==UPDATE_ALERT_PERMISSION){refreshUpdateAlerts();if(UpdateAlerts.canPost(this)&&!updateDisabledInProcess)checkGitHubUpdate(true);}
         if(request==QR_CAMERA_PERMISSION){
             if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)scanLanQr();
             else lanMessage("Camera permission denied","Allow camera access in Android settings, or use Send settings manually.");
@@ -1624,7 +1658,7 @@ public class MainActivity extends Activity {
         handler.removeCallbacks(update);
         handler.post(update);
     }
-    @Override protected void onResume(){super.onResume();uiResumed=true;ScreenshotPolicy.apply(this,getWindow(),revealedSecretFields>0);if(pageRoot==null)return;if(monitorSwitch!=null)monitorSwitch.setChecked(prefs.getBoolean("monitor",true));restartUiRefresh();if(historyPage!=null&&"History".equals(currentPage))historyPage.show();if("Welcome".equals(currentPage))checkGitHubUpdate(false);}
+    @Override protected void onResume(){super.onResume();uiResumed=true;ScreenshotPolicy.apply(this,getWindow(),revealedSecretFields>0);if(pageRoot==null)return;refreshUpdateAlerts();if(monitorSwitch!=null)monitorSwitch.setChecked(prefs.getBoolean("monitor",true));restartUiRefresh();if(historyPage!=null&&"History".equals(currentPage))historyPage.show();if("Welcome".equals(currentPage)||"About and licences".equals(currentPage))checkGitHubUpdate(false);}
     @Override protected void onPause(){if(historyPage!=null)historyPage.hide();uiResumed=false;stopLan();handler.removeCallbacks(update);super.onPause();}
 
 }

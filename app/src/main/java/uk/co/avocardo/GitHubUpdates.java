@@ -49,11 +49,12 @@ final class GitHubUpdates {
     }
     static boolean due(long now,long last){return MonitoringPolicy.due(now,last,CHECK_INTERVAL_MS);}
     static boolean hash(String value){return value!=null&&value.matches("[a-f0-9]{64}");}
-    static Candidate check(String installed,long installedCode)throws Exception{
+    static Candidate check(String installed,long installedCode)throws Exception{return check(installed,installedCode,true);}
+    static Candidate check(String installed,long installedCode,boolean includeNotes)throws Exception{
         // Only the fixed public distribution repository is eligible.
         if(!Boolean.FALSE.equals(new JSONObject(json("")).opt("private")))throw new IllegalArgumentException("Public repository required");
         Candidate candidate=discover(installed,installedCode,new JSONArray(json(RELEASES)));
-        if(candidate==null)return null;
+        if(candidate==null||!includeNotes)return candidate;
         // Notes are optional plain text from the exact verified release revision.
         try{
             JSONObject content=new JSONObject(json(notesPath(candidate.source)));
