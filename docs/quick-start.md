@@ -45,4 +45,6 @@ Follow the [Home Assistant installation guide](home-assistant-install.md) for a 
 
 No API keys are required for basic playback or local recording. Optional external lookup may require your own authorised credentials. Never share credentials, viewing histories or unredacted diagnostics.
 
+Testing on a spare device? Follow the [beta testing and compatibility guide](beta-testing.md) and report only redacted results.
+
 [Back to AvoCARDo](../README.md)
