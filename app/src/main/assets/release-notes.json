@@ -1,4 +1,9 @@
 {
+  "0.9.2": [
+    "Added permanent, wider vertical scrollbars so you can see when more content is available without scrolling first.",
+    "The scrollbar uses a contrasting accent and track on Android 10 and newer, with a wider indicator for Android TV. Older supported versions retain the native scrollbar style without fading.",
+    "Applied to app-owned pages, navigation, setup, scrolling dialogs and History. Existing touch and remote navigation are unchanged."
+  ],
   "0.9.1": [
     "Added an automated inventory of exact Android release-runtime dependencies and embedded licence notices, including artifact fingerprints for review.",
     "Added tests to ensure dependency evidence omits local build paths and explicitly identifies missing notices.",

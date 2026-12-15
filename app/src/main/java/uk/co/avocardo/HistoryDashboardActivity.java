@@ -162,6 +162,7 @@ public final class HistoryDashboardActivity extends Activity {
         artworkExecutor.allowCoreThreadTimeOut(true);
         final ThreadPoolExecutor artworkJobs=artworkExecutor;
         web=new WebView(this);
+        VisibleScrollbars.apply(web,0xffb5ef4b,0xff344c40);
         web.setBackgroundColor(0xff17201b);
         WebSettings settings=web.getSettings();
         settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);

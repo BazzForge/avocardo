@@ -229,7 +229,7 @@ public class SetupActivity extends Activity {
     }
     private void render(){
         permission=null;playback=null;testResult=null;nameField=null;brokerField=null;userField=null;passwordField=null;testButton=null;saveButton=null;plainConsent=null;transportStatus=null;
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(Appearance.background(this));
+        ScrollView scroll=VisibleScrollbars.create(this);scroll.setFillViewport(true);scroll.setBackgroundColor(Appearance.background(this));
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
         final int side=dp(tv?48:20),top=dp(tv?28:20),bottom=dp(32);
         root.setPadding(side,top,side,bottom);scroll.addView(root);setContentView(scroll);
