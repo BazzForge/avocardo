@@ -90,8 +90,10 @@ class Recovery:
     async def directory(self):
         records = {}
         runtime = list(self.hass.data.get(DOMAIN, {}).values())
+        if not runtime or any(r.stopping or r.journal is None for r in runtime):
+            raise ValueError("History unavailable")
         now_ms = int(time.time() * 1000)
-        for entry in er.async_get(self.hass).entities.values():
+        for entry in list(er.async_get(self.hass).entities.values()):
             if entry.domain != "sensor" or entry.platform != "mqtt":
                 continue
             uid = entry.unique_id
@@ -106,9 +108,13 @@ class Recovery:
             enrolled = any(identity in r.approved for r in runtime)
             if not enrolled:
                 for r in runtime:
-                    if await self.hass.async_add_executor_job(r.journal.owns, entry.entity_id):
+                    if await self.hass.async_add_executor_job(r.journal.identity_enrolled, identity, entry.entity_id):
                         enrolled = True
                         break
+            # Re-read activity after the executor call; a fresh heartbeat blocks recovery.
+            state = self.hass.states.get(entry.entity_id)
+            attrs = state.attributes if state else {}
+            now_ms = int(time.time() * 1000)
             name = entry.name or attrs.get("friendly_name") or entry.original_name or entry.entity_id
             name = str(name)[:160]
             name = re.sub(r"\s+(?:AvoCARDo\s+(?:Bridge\s+)?state)$", "", name, flags=re.I)
