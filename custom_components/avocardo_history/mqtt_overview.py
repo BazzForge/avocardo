@@ -11,11 +11,23 @@ from .overview import overview
 
 TOPIC = re.compile(r"avocardo/((?:ac|mb)_[0-9a-f]{16})/history/query/([0-9a-f]{32})")
 
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate query field")
+        result[key] = value
+    return result
+
+
 def parse_request(topic, payload, retained=False):
     match = TOPIC.fullmatch(topic)
     if retained or not match or not isinstance(payload, bytes) or len(payload) > 4096:
         raise ValueError("Invalid request")
-    query = json.loads(payload)
+    try:
+        query = json.loads(payload, object_pairs_hook=unique_fields)
+    except RecursionError:
+        raise ValueError("Query nesting too deep") from None
     if not isinstance(query, dict) or len(query) > 8 or not all(isinstance(value,str) for value in query.values()):
         raise ValueError("Invalid query")
     return "avocardo/" + match[1] + "/history/result/" + match[2], query

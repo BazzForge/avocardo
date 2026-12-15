@@ -1,4 +1,9 @@
 {
+  "0.7.7": [
+    "Hardened household History requests against ambiguous and excessively nested MQTT messages.",
+    "Added automated checks for Android component exposure, update file sharing, backup exclusions and cleartext network policy.",
+    "Clarified household History broker permissions and recorded validated Home Assistant upgrade evidence. Independent security review and Marketplace approval remain pending."
+  ],
   "0.7.6": [
     "Prepared separate Home Assistant History and Now Playing distribution packages with explicit compatibility and module metadata.",
     "Added packaging checks to reject mixed components, incorrect manifests and missing licence notices.",
