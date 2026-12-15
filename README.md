@@ -3,7 +3,7 @@
 >
 > AvoCARDo is under active development and is not ready for general use. Features may be incomplete, unreliable or change without notice. This documentation describes both current functionality and the intended release; planned features are not yet available. **Do not install on a production system.** Use an isolated test environment and back up your data.
 >
-> **Experimental Android History preview (v0.4.1 onwards).** Compilation, testing and APK verification must pass before a new version is distributed. Device acceptance may still be pending. See [GitHub releases](https://github.com/BazzForge/avocardo/releases) for the available versions and verification information.
+> **Experimental public releases.** Compilation, testing and APK verification must pass before a new version is distributed. Device acceptance may still be pending. See [GitHub releases](https://github.com/BazzForge/avocardo/releases) for the available versions and verification information.
 
 <p align="center"><img src="branding/avocardo-app.svg" width="150" alt="AvoCARDo logo"></p>
 
@@ -16,11 +16,20 @@
 
 [Getting started](#getting-started) · **[Phone-to-TV QR setup](#set-up-on-your-phone-scan-your-tv-and-youre-ready)** · [User guide](docs/quick-start.md) · [Media sources](#supported-media-sources) · [Showcase](docs/showcase.md) · [FAQ](#frequently-asked-questions)
 
+## A first look
+
+<p align="center"><a href="docs/showcase/avocardo_player_media_card_grid.png"><img src="docs/showcase/avocardo_player_media_card_grid.png" width="780" alt="Illustrative AvoCARDo Now Playing card layouts for film, television, music and video"></a></p>
+
+*Illustrative promotional design, not a current device screenshot. Real Android, Shield and Home Assistant captures will be added after review.*
+
+**[View the full showcase](docs/showcase.md)** · [Latest release](https://github.com/BazzForge/avocardo/releases/latest) · [Screenshot capture plan](docs/screenshot-plan.md)
+
 ## Contents
 
 - [What is AvoCARDo?](#what-is-avocardo)
 - [Phone-to-TV QR setup](#set-up-on-your-phone-scan-your-tv-and-youre-ready)
 - [Key features](#key-features)
+- [Recent improvements and testing](#recent-improvements-and-testing)
 - [Supported media sources](#supported-media-sources)
 - [Your data, your home](#your-data-your-home)
 - [How it works](#how-it-works)
@@ -88,6 +97,8 @@ Experimental functionality is subject to device compatibility and testing. Monit
 - Hourly viewing patterns, viewing statistics, genres and recent activity.
 - Device and application filters, period comparisons and exports.
 - A library of statistics cards, drag-and-drop layouts, built-in and custom themes.
+- Export selected cards as CSV, PDF or JPG with independent date ranges and Day, Week, Month and Year shortcuts. Visual exports retain the dashboard chart colours; they are summary reports, not complete event logs.
+- Matching Android and Home Assistant export controls, including offline export of downloaded Android reports.
 
 ### Buddy
 
@@ -98,6 +109,18 @@ Experimental functionality is subject to device compatibility and testing. Monit
 - Set up once on your phone and securely copy selected settings to your Shield or Android TV by scanning its QR code.
 - Encrypted settings backups and manual transfer alternatives.
 - Standalone local history and optional encrypted offline recording for household synchronisation.
+- Welcome status, a dedicated navigation menu, History refresh and export icons, and optional standalone update notifications.
+
+## Recent improvements and testing
+
+- **History (v0.6.9–v0.7.2):** CSV, PDF and JPG exports, selected cards, date ranges and matching chart colours.
+- **Installation and updates (v0.7.3–v0.7.6):** separate experimental HA packages, clean install and restart-upgrade checks, improved retry behaviour and Marketplace packaging preparation.
+- **Security and release checks (v0.7.7–v0.9.1):** stricter MQTT request parsing, privacy regression checks, APK asset integrity and exact dependency inventory review.
+- **Interface (v0.9.2 source):** persistent wider scrollbars on app-owned screens, including Android TV. Check the latest release for APK availability; physical appearance testing is pending.
+
+**Maintainer testing — v0.9.1:** All seven reported checks passed, covering Welcome/Now Playing, History and thumbnails, exports, settings, retained history after updating, Shield remote navigation and Samsung update checking. These results do not certify clean installations, other devices or official Marketplace availability.
+
+See [release notes](https://github.com/BazzForge/avocardo/releases), [device acceptance and readiness](docs/public-readiness.md) and [beta test guide](docs/beta-testing.md). The project remains experimental.
 
 ## Supported media sources
 
@@ -211,7 +234,7 @@ Or create your own theme using the built-in colour editor, with individual colou
 
 Whether you prefer a minimalist media card or a comprehensive statistics dashboard, you can make AvoCARDo your own.
 
-**[Explore the screenshot showcase](docs/showcase.md)** — final-release captures are pending.
+**[Explore the visual showcase](docs/showcase.md)** — real device screenshots are planned; the existing artwork is illustrative.
 
 ## Media information and artwork
 
