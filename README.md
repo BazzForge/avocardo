@@ -16,15 +16,15 @@
 
 [Getting started](#getting-started) · **[Phone-to-TV QR setup](#set-up-on-your-phone-scan-your-tv-and-youre-ready)** · [User guide](docs/quick-start.md) · [Media sources](#supported-media-sources) · [Showcase](docs/showcase.md) · [FAQ](#frequently-asked-questions)
 
-## A first look
+## A first look<img src="docs/assets/avocado/overview.png" width="38" alt="">
 
 Actual interface screenshots from Home Assistant and AvoCARDo Buddy, using fictional demonstration content or privacy-redacted examples.
 
-### Now Playing — your media, your layout
+### Now Playing — your media, your layout<img src="docs/assets/avocado/now-playing.png" width="32" alt="">
 
 <p align="center"><a href="docs/showcase/now-playing/layouts/minimal-compact-modern.webp"><img src="docs/showcase/now-playing/layouts/minimal-compact-modern.webp" width="920" alt="Minimal, Compact and Modern Now Playing cards displaying fictional media"></a></p>
 
-### Configure your card visually
+### Configure your card visually<img src="docs/assets/avocado/customisation.png" width="32" alt="">
 
 The Home Assistant editor lets you adjust the layout, colours and visible media information with an instant live preview. Sample media can be used without sending commands to your devices.
 
@@ -32,17 +32,17 @@ The Home Assistant editor lets you adjust the layout, colours and visible media 
 
 **[See all four card editor screenshots](docs/showcase.md#home-assistant-card-editor)**
 
-### History — understand your viewing
+### History — understand your viewing<img src="docs/assets/avocado/history.png" width="32" alt="">
 
 <p align="center"><a href="docs/showcase/history/demo-gallery/overview-trends.webp"><img src="docs/showcase/history/demo-gallery/overview-trends.webp" width="920" alt="Home Assistant History totals, viewing trends and ranked fictional titles"></a></p>
 
-### Buddy — Android and Android TV companion
+### Buddy — Android and Android TV companion<img src="docs/assets/avocado/buddy.png" width="32" alt="">
 
 <p align="center"><a href="docs/showcase/buddy/media-sources.webp"><img src="docs/showcase/buddy/media-sources.webp" width="245" alt="Buddy media source selection"></a> <a href="docs/showcase/buddy/history-export.webp"><img src="docs/showcase/buddy/history-export.webp" width="245" alt="Buddy date ranges and export selection"></a> <a href="docs/showcase/buddy/backup-restore.webp"><img src="docs/showcase/buddy/backup-restore.webp" width="245" alt="Buddy encrypted backup and pairing setup"></a></p>
 
 **[Explore the complete screenshot gallery](docs/showcase.md)** · **[Example exported report](docs/showcase/history/features/history-report-redacted.webp)** · [Latest release](https://github.com/BazzForge/avocardo/releases/latest)
 
-## Contents
+## Contents<img src="docs/assets/avocado/book.png" width="38" alt="">
 
 - [What is AvoCARDo?](#what-is-avocardo)
 - [Phone-to-TV QR setup](#set-up-on-your-phone-scan-your-tv-and-youre-ready)
@@ -58,23 +58,23 @@ The Home Assistant editor lets you adjust the layout, colours and visible media 
 - [Feedback and contributions](#feedback-and-contributions)
 - [Licence and disclaimer](#licence-and-disclaimer)
 
-## What is AvoCARDo?
+## What is AvoCARDo?<img src="docs/assets/avocado/overview.png" width="38" alt="">
 
 AvoCARDo brings your media playback information into Home Assistant, allowing you to see what's playing across your devices, control compatible media players and explore your viewing and listening history. It consists of three components that can be installed independently according to your needs.
 
-### AvoCARDo Now Playing
+### AvoCARDo Now Playing<img src="docs/assets/avocado/now-playing.png" width="42" alt="">
 
 A customisable Home Assistant media card that displays what's playing, including available titles, posters, artwork, descriptions, playback progress and remote controls. Adjust the layout, colours and information to suit your dashboard.
 
-### AvoCARDo History
+### AvoCARDo History<img src="docs/assets/avocado/history.png" width="42" alt="">
 
 An interactive Home Assistant dashboard that brings together your viewing and listening statistics. Explore what you watch, when you watch it, your favourite genres, the apps and devices you use, and recent activity. Create your own dashboard using a library of statistics cards, flexible layouts and themes.
 
-### AvoCARDo Buddy
+### AvoCARDo Buddy<img src="docs/assets/avocado/buddy.png" width="42" alt="">
 
 An Android and Android TV app that helps bridge the gap between media applications and Home Assistant. Some media apps provide limited playback information: Home Assistant may know something is playing without knowing exactly what. Buddy reads available media sessions and, for supported apps, uses additional local detection methods. Optional metadata enrichment can add more information and artwork. It communicates directly with your MQTT broker and can keep local playback history independently of Home Assistant or MQTT.
 
-### Set up on your phone, scan your TV and you're ready
+### Set up on your phone, scan your TV and you're ready<img src="docs/assets/avocado/getting-started.png" width="32" alt="">
 
 **No more typing long passwords, MQTT addresses or API keys using your TV remote.**
 
@@ -96,7 +96,7 @@ If you enjoy AvoCARDo and would like to buy me a coffee, you can support the pro
 
 [![Buy me a coffee — GitHub Sponsors](https://img.shields.io/badge/Buy%20me%20a%20coffee-GitHub%20Sponsors-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/BazzForge)
 
-## Key features
+## Key features<img src="docs/assets/avocado/features.png" width="38" alt="">
 
 Experimental functionality is subject to device compatibility and testing. Monitoring of explicitly selected compatible media-session apps, podcasts and audiobooks is available; additional music and podcast metadata providers remain planned.
 
@@ -129,7 +129,7 @@ Experimental functionality is subject to device compatibility and testing. Monit
 - Standalone local history and optional encrypted offline recording for household synchronisation.
 - Welcome status, a dedicated navigation menu, History refresh and export icons, and optional standalone update notifications.
 
-## Recent improvements and testing
+## Recent improvements and testing<img src="docs/assets/avocado/features.png" width="38" alt="">
 
 - **History (v0.6.9–v0.7.2):** CSV, PDF and JPG exports, selected cards, date ranges and matching chart colours.
 - **Installation and updates (v0.7.3–v0.7.6):** separate experimental HA packages, clean install and restart-upgrade checks, improved retry behaviour and Marketplace packaging preparation.
@@ -140,7 +140,7 @@ Experimental functionality is subject to device compatibility and testing. Monit
 
 See [release notes](https://github.com/BazzForge/avocardo/releases), [device acceptance and readiness](docs/public-readiness.md) and [beta test guide](docs/beta-testing.md). The project remains experimental.
 
-## Supported media sources
+## Supported media sources<img src="docs/assets/avocado/sources.png" width="38" alt="">
 
 | Media application | Content |
 |---|---|
@@ -156,7 +156,7 @@ Depending on the application and device, available information can include title
 
 TiviMate uses optional experimental detection methods. Results can vary depending on your device, application version and configuration. Unsupported or unavailable information is not guaranteed.
 
-## Your data, your home
+## Your data, your home<img src="docs/assets/avocado/privacy.png" width="38" alt="">
 
 **Your media habits are your business, not mine.**
 
@@ -166,7 +166,7 @@ Optional external metadata services can receive the information needed for match
 
 **Your devices. Your history. Your data.**
 
-## How it works
+## How it works<img src="docs/assets/avocado/how-it-works.png" width="38" alt="">
 
 AvoCARDo was originally created for the NVIDIA Shield, because I wanted more detailed playback information in Home Assistant. It has since grown to support compatible Android and Android TV devices.
 
@@ -186,7 +186,7 @@ Standalone device history is independent of household history and does not requi
 
 **Enjoy your media wherever you are. Buddy will remember it.**
 
-## Getting started
+## Getting started<img src="docs/assets/avocado/getting-started.png" width="38" alt="">
 
 Choose the components that suit your setup. You don't need to install everything.
 
@@ -211,7 +211,7 @@ Enable **Notify me when an update is available** in that section for optional An
 
 AvoCARDo is free and open source, with no subscription or developer account required.
 
-## Make it your own
+## Make it your own<img src="docs/assets/avocado/customisation.png" width="38" alt="">
 
 Everyone's Home Assistant dashboard is different, so AvoCARDo has been designed with customisation in mind.
 
@@ -254,7 +254,7 @@ Whether you prefer a minimalist media card or a comprehensive statistics dashboa
 
 **[Explore the visual showcase](docs/showcase.md)** — real device screenshots are planned; the existing artwork is illustrative.
 
-## Media information and artwork
+## Media information and artwork<img src="docs/assets/avocado/metadata.png" width="38" alt="">
 
 AvoCARDo combines information provided directly by your media applications with additional metadata from supported external services.
 
@@ -321,7 +321,7 @@ AvoCARDo is an independent project and is not affiliated with or endorsed by the
 
 All third-party artwork, channel logos, trademarks and metadata remain subject to their respective licences and terms of use.
 
-## Frequently asked questions
+## Frequently asked questions<img src="docs/assets/avocado/faq.png" width="38" alt="">
 
 **Is AvoCARDo free?**
 
@@ -371,7 +371,7 @@ Absolutely. Both Now Playing and History have built-in visual customisation cont
 
 Of course! Feedback, bug reports, suggestions and code contributions are always welcome.
 
-## Feedback and contributions
+## Feedback and contributions<img src="docs/assets/avocado/feedback.png" width="38" alt="">
 
 Testing on a spare device? See the [beta testing guide and compatibility evidence](docs/beta-testing.md) for reproducible tests and safe reporting. The project remains experimental.
 
@@ -403,7 +403,7 @@ Constructive feedback is always appreciated.
 
 **— B**
 
-## Licence and disclaimer
+## Licence and disclaimer<img src="docs/assets/avocado/licence.png" width="38" alt="">
 
 AvoCARDo is free and open-source software, released under the Apache License 2.0.
 
