@@ -17,6 +17,10 @@ final class MonitoringPolicy {
     static boolean serviceAllowed(boolean authorized,boolean monitor,boolean secureReady){return authorized&&monitor&&secureReady;}
     static boolean freshCapture(boolean populated,long captured,long now){return populated&&captured>=0&&now>=captured&&now-captured<=CAPTURE_MAX_AGE_MS;}
     static boolean due(long now,long previous,long interval){return previous<0||now<previous||now-previous>=interval;}
+    static boolean recoveryAllowed(boolean granted,boolean monitor,boolean secureReady){
+        return granted&&monitor&&secureReady;
+    }
+    static boolean ownsCapture(Object active,Object candidate){return candidate!=null&&active==candidate;}
     static boolean watchdogRebind(boolean ready,boolean stale,boolean attempted,long now,long lastRebind){
         return (!ready||stale&&attempted)&&due(now,lastRebind,REBIND_MIN_MS);
     }
