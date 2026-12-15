@@ -11,7 +11,7 @@ Status: experimental test releases. This is a living acceptance record, not a ce
 - [x] Public setup and privacy documentation updated to distinguish local use from optional Home Assistant.
 - [x] Regression check for missing local links and images in the main public documentation.
 - [x] Component package CI validation: v0.7.3 run 49526643528 completed successfully; package artifact 16871770935 generated, with reproducibility and checksum checks.
-- [ ] Real HA 2026.12.2 clean package smoke test: config flow, administrator dashboard, static resource, synthetic playback, reload and retained data. CI job added; verify result before marking complete.
+- [x] Real HA 2026.12.2 clean package smoke test and full restart upgrade from v0.7.4: validated in v0.7.6 run 49550637730. Synthetic history, settings, dashboard identity and resource preservation verified in isolated CI. Physical device and legacy migration acceptance are separate.
 
 ## Before recommending general installation
 
