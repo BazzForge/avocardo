@@ -13,7 +13,7 @@ import javax.crypto.spec.SecretKeySpec;
 import org.json.JSONObject;
 
 /** Explicit one-shot LAN receiver with a random 128-bit out-of-band secret.
- * Reuses authenticated encrypted backups; no device identity is transmitted.
+ * Reuses authenticated encrypted backups; a selected recipient identity is optional.
  */
 final class LanTransfer {
     static final int MAX=131072, LIFETIME_MS=120000;
@@ -83,7 +83,7 @@ final class LanTransfer {
                 }
                 JSONObject data=SettingsBackup.decrypt(new ByteArrayInputStream(encrypted),pass);
                 SettingsBackup.validate(data);
-                if((SettingsBackup.available(data)&SettingsBackup.IDENTITY)!=0||closed||SystemClock.elapsedRealtime()>=deadline)throw new IOException("Identity or expiry");
+                if(((SettingsBackup.available(data)&SettingsBackup.IDENTITY)!=0&&(SettingsBackup.available(data)&SettingsBackup.DIRECTORY)==0)||closed||SystemClock.elapsedRealtime()>=deadline)throw new IOException("Identity or expiry");
                 DataOutputStream out=new DataOutputStream(socket.getOutputStream());out.write(ack(secret,encrypted));out.flush();
                 return data;
             }finally{Arrays.fill(secret,(byte)0);Arrays.fill(pass,'\0');if(encrypted!=null)Arrays.fill(encrypted,(byte)0);close();}
@@ -102,18 +102,25 @@ final class LanTransfer {
         endpoint(endpoint);byte[] raw=decodeKey(key);Arrays.fill(raw,(byte)0);
         return "ACPAIR1|"+endpoint+"|"+key;
     }
+    static String qrPayload(String endpoint,String key,DeviceDirectory.Entry device)throws Exception{
+        qrPayload(endpoint,key);
+        return "ACPAIR2|"+endpoint+"|"+key+"|"+device.id+"|"+Base64.encodeToString(device.name.getBytes(StandardCharsets.UTF_8),Base64.URL_SAFE|Base64.NO_PADDING|Base64.NO_WRAP);
+    }
     static String[] parseQr(String payload)throws Exception{
-        if(payload==null||payload.length()>96)throw new IOException("Invalid pairing QR");
+        if(payload==null||payload.length()>2048)throw new IOException("Invalid pairing QR");
         String[] parts=payload.split("\\|",-1);
-        if(parts.length!=3||!"ACPAIR1".equals(parts[0]))throw new IOException("Not a AvoCARDo pairing QR");
-        qrPayload(parts[1],parts[2]);return new String[]{parts[1],parts[2]};
+        if(parts.length==3&&"ACPAIR1".equals(parts[0])){qrPayload(parts[1],parts[2]);return new String[]{parts[1],parts[2]};}
+        if(parts.length!=5||!"ACPAIR2".equals(parts[0]))throw new IOException("Not a AvoCARDo pairing QR");
+        qrPayload(parts[1],parts[2]);
+        DeviceDirectory.Entry device=new DeviceDirectory.Entry(parts[3],new String(Base64.decode(parts[4],Base64.URL_SAFE|Base64.NO_WRAP|Base64.NO_PADDING),StandardCharsets.UTF_8));
+        return new String[]{parts[1],parts[2],device.id,device.name};
     }
     static final class Sender implements Closeable {
         private final Socket socket=new Socket();
         private volatile boolean closed;
         void send(InetSocketAddress endpoint,String code,JSONObject data)throws Exception{
             if(!privateAddress(endpoint.getAddress())||closed)throw new IOException("Invalid destination");
-            SettingsBackup.validate(data);if((SettingsBackup.available(data)&SettingsBackup.IDENTITY)!=0)throw new IOException("Identity excluded");
+            SettingsBackup.validate(data);if((SettingsBackup.available(data)&SettingsBackup.IDENTITY)!=0&&(SettingsBackup.available(data)&SettingsBackup.DIRECTORY)==0)throw new IOException("Identity requires directory");
             byte[] key=decodeKey(code);char[] pass=code.toCharArray();byte[] encrypted=null;
             try{
                 encrypted=SettingsBackup.encrypt(data,pass);
