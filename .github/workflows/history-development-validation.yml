@@ -42,6 +42,60 @@ jobs:
           path: ${{ runner.temp }}/avocardo-ha-packages/
           if-no-files-found: error
           retention-days: 14
+  ha-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install the packaged integration into an isolated configuration
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ha-smoke-config" "$RUNNER_TEMP/ha-smoke-packages"
+          python3 tools/package_ha.py --output "$RUNNER_TEMP/ha-smoke-packages"
+          python3 - <<'PY'
+          import os, pathlib, zipfile
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])
+          config=root/"ha-smoke-config"
+          packages=list((root/"ha-smoke-packages").glob("AvoCARDo-History-*.zip"))
+          assert len(packages)==1
+          with zipfile.ZipFile(packages[0]) as z:
+              assert z.testzip() is None
+              for item in z.infolist():
+                  if item.filename.startswith("custom_components/avocardo_history/"):
+                      assert ".." not in pathlib.PurePosixPath(item.filename).parts
+                      z.extract(item,config)
+          (config/".avocardo-disposable-test").touch()
+          (config/"configuration.yaml").write_text("""homeassistant:
+            name: AvoCARDo disposable test
+            latitude: 0
+            longitude: 0
+            elevation: 0
+            country: GB
+            unit_system: metric
+            time_zone: UTC
+          http:
+            server_port: 8123
+          frontend:
+          lovelace:
+          mqtt:
+          """)
+          PY
+      - name: Run real HA 2026.12.2 smoke test without external network access
+        run: |
+          set -euo pipefail
+          image=ghcr.io/home-assistant/home-assistant@sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d
+          docker pull "$image"
+          docker image inspect --format '{{json .RepoDigests}}' "$image"
+          # Match the owner of the disposable host config; no extra capabilities.
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            --entrypoint python3 \
+            --mount "type=bind,source=$RUNNER_TEMP/ha-smoke-config,target=/config" \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/tools/ha_runtime_smoke.py,target=/smoke.py,readonly" \
+            -e PYTHONPATH=/config \
+            "$image" /smoke.py
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 30

@@ -28,6 +28,8 @@ Before claiming Marketplace/HACS availability, verify the current official packa
 
 ## Acceptance and migration
 
+The dedicated `ha-runtime` CI job installs the generated History ZIP into a disposable Home Assistant 2026.12.2 container. It exercises the actual integration config flow, dashboard and resource creation, synthetic playback accounting and reload preservation. No live Home Assistant, real MQTT broker or provider API is used; the container runs without external networking. This is a targeted runtime smoke test, not a full upgrade-from-legacy or browser/device acceptance test.
+
 Earlier isolated Home Assistant 2026.11.3 tests and browser/MQTT acceptance were recorded for previous candidates. They do not establish support for all current versions or official catalogue installation. Repeat clean-install and upgrade tests for the current source. Preserve the existing integration entry, dashboard configuration and database; follow the [migration guide](avocardo-migration.md) for legacy deployments.
 
 The [public readiness checklist](public-readiness.md) retains the remaining security, licensing, compatibility and catalogue gates.
