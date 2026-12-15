@@ -34,6 +34,8 @@ Review [YouTube terms](https://www.youtube.com/t/terms), [Google privacy](https:
 4. Review retained MQTT messages, Home Assistant Recorder, household History and independent backups on your own systems. Disabling the app or removing a key does not automatically remove copies already retained.
 5. Remove unused provider credentials from app settings and revoke compromised keys with the provider. Clear recent diagnostics if necessary. Review exported backups separately.
 
+**Household History access:** The Home Assistant dashboard query API requires an administrator. MQTT household report requests instead rely on your broker's authentication and topic permissions; a device ID in a request topic is not proof of identity. Only trusted household clients should have publish access to `avocardo/+/history/query/+` or subscribe access to `avocardo/+/history/result/+`. Restrict clients to their own permitted device topics where possible; do not give guests or untrusted IoT devices wildcard access. A shared or unrestricted broker account can expose household reports. Malformed, duplicate-field and excessively nested requests are rejected before scheduling a report, but this is not a substitute for broker ACLs.
+
 Tell other household users about monitoring. Keep broker accounts restricted and do not expose plain MQTT to the internet. The app warns before testing or saving plain MQTT addresses because the protocol itself does not encrypt credentials or playback data. A trusted encrypted tunnel is a separate transport protection; the app cannot verify it. The maintainer cannot remotely delete records from your self-hosted systems.
 
 ## Exporting History
