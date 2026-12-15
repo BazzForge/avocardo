@@ -85,14 +85,17 @@ jobs:
       - name: Run real HA 2026.12.2 smoke test without external network access
         run: |
           set -euo pipefail
-          docker pull ghcr.io/home-assistant/home-assistant:2026.12.2
-          docker image inspect --format '{{json .RepoDigests}}' ghcr.io/home-assistant/home-assistant:2026.12.2
+          image=ghcr.io/home-assistant/home-assistant@sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d
+          docker pull "$image"
+          docker image inspect --format '{{json .RepoDigests}}' "$image"
+          # Match the owner of the disposable host config; no extra capabilities.
           docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" -e HOME=/tmp \
             --entrypoint python3 \
             --mount "type=bind,source=$RUNNER_TEMP/ha-smoke-config,target=/config" \
             --mount "type=bind,source=$GITHUB_WORKSPACE/tools/ha_runtime_smoke.py,target=/smoke.py,readonly" \
             -e PYTHONPATH=/config \
-            ghcr.io/home-assistant/home-assistant:2026.12.2 /smoke.py
+            "$image" /smoke.py
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 30
