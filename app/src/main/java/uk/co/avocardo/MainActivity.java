@@ -593,7 +593,7 @@ public class MainActivity extends Activity {
         toggle(plexMetadata,"Enable TMDB metadata lookup","metadata_enabled",false);
         toggle(plexMetadata,"Allow free TVmaze TV lookup (no key)","tvmaze_enabled",true);
         EditText tmdb=field(plexMetadata,"TMDB API Read Access Token (optional)","tmdb_token","Read access token or v3 API key",true);
-        button(plexMetadata,"Save TMDB settings",()->{if(!prefs.edit().putString("tmdb_token",tmdb.getText().toString().trim()).commit()){credentialSaveFailed();return;}Toast.makeText(this,"Saved",Toast.LENGTH_SHORT).show();});
+        actionButton(plexMetadata,"Save TMDB settings",SoftUi.Kind.PRIMARY,()->{if(!prefs.edit().putString("tmdb_token",tmdb.getText().toString().trim()).commit()){credentialSaveFailed();return;}Toast.makeText(this,"Saved",Toast.LENGTH_SHORT).show();});
         connectionButton(plexMetadata,"Test TMDB connection",()->{String token=tmdb.getText().toString().trim();return ()->ProviderConsent.enabled(prefs,"metadata_enabled",false)?ConnectionChecks.tmdb(token):new ConnectionChecks.Result(false,"Enable TMDB first.");});
         connectionButton(plexMetadata,"Test TVmaze connection",()->()->ProviderConsent.enabled(prefs,"tvmaze_enabled",true)?ConnectionChecks.tvmaze():new ConnectionChecks.Result(false,"Enable TVmaze first."));
         plexMetadata.addView(label("Metadata: TMDB (not endorsed or certified by TMDB) / TVmaze (CC BY-SA). Links and source shown with results.",13,MUTED));
@@ -609,7 +609,7 @@ public class MainActivity extends Activity {
         plexServer.addView(label("Optional Plex server enrichment: HTTPS only; requires a matching local media ID. Your token is stored in private app settings and only sent to the configured server.",14,MUTED));
         toggle(plexServer,"Enable Plex server metadata","plex_enabled",false);
         EditText plexUrl=field(plexServer,"Plex HTTPS server URL","plex_url","https://your-server:32400",false), plexToken=field(plexServer,"Plex access token","plex_token","Private token",true);
-        button(plexServer,"Save Plex settings",()->{String url=plexUrl.getText().toString().trim();if(!url.isEmpty()&&!MetadataEnricher.validPlexUrl(url)){plexUrl.setError("Enter the HTTPS server address only, without a path.");return;}if(!prefs.edit().putString("plex_url",url).putString("plex_token",plexToken.getText().toString().trim()).commit()){credentialSaveFailed();return;}Toast.makeText(this,"Saved",Toast.LENGTH_SHORT).show();});
+        actionButton(plexServer,"Save Plex settings",SoftUi.Kind.PRIMARY,()->{String url=plexUrl.getText().toString().trim();if(!url.isEmpty()&&!MetadataEnricher.validPlexUrl(url)){plexUrl.setError("Enter the HTTPS server address only, without a path.");return;}if(!prefs.edit().putString("plex_url",url).putString("plex_token",plexToken.getText().toString().trim()).commit()){credentialSaveFailed();return;}Toast.makeText(this,"Saved",Toast.LENGTH_SHORT).show();});
         connectionButton(plexServer,"Test Plex connection",()->{String origin=plexUrl.getText().toString().trim(),token=plexToken.getText().toString().trim();return ()->ProviderConsent.enabled(prefs,"plex_enabled",false)?ConnectionChecks.plex(origin,token):new ConnectionChecks.Result(false,"Enable Plex enrichment first.");});
         LinearLayout smartPanel=appPanel(root,"SmartTube","monitor_smarttube",true,Color.rgb(255,83,83));
         LinearLayout smartHelp=settingsSection(smartPanel,"Setup and troubleshooting");
@@ -661,7 +661,7 @@ public class MainActivity extends Activity {
                 try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),IMPORT_GUIDE);}catch(Exception e){Toast.makeText(this,"Your device couldn’t open the file picker. Try again.",Toast.LENGTH_LONG).show();}
             });
             button(tiviGuide,"Show imported guides",()->TivimateGuide.list(this,msg->runOnUiThread(()->{if(!isDestroyed())new android.app.AlertDialog.Builder(this).setTitle("Imported TV guides").setMessage(msg).setPositiveButton("OK",null).show();})));
-            button(tiviGuide,"Remove TV guide",()->{
+            actionButton(tiviGuide,"Remove TV guide",SoftUi.Kind.DANGER,()->{
                 String v=slot.getText().toString().trim();
                 if(!v.matches("[1-4]")){slot.setError("Choose slot 1–4");return;}
                 int selected=Integer.parseInt(v);
@@ -675,7 +675,7 @@ public class MainActivity extends Activity {
             EditText remoteRegion=new EditText(this);remoteRegion.setSingleLine(true);remoteRegion.setText(TivimateRefresh.region(this));remoteRegion.setHint("Blank = worldwide");tiviEpg.addView(label("Automatic guide country (optional)",14,MUTED));tiviEpg.addView(remoteRegion);
             Switch autoRefresh=new Switch(this);autoRefresh.setText(R.string.main_automatic_refresh_save_to_apply);autoRefresh.setTextColor(WHITE);autoRefresh.setChecked(TivimateRefresh.auto(this));tiviEpg.addView(autoRefresh);
             Switch allowHttp=new Switch(this);allowHttp.setText(R.string.main_allow_unencrypted_http_to_approved_private_provider_save_to_app);allowHttp.setTextColor(WHITE);allowHttp.setChecked(TivimateRefresh.http(this));if(EpgPolicy.privateHttpAvailable())tiviEpg.addView(allowHttp);
-            button(tiviEpg,"Save EPG source and refresh interval",()->{
+            actionButton(tiviEpg,"Save EPG source and refresh interval",SoftUi.Kind.PRIMARY,()->{
                 String h=hours.getText().toString().trim(),sl=remoteSlot.getText().toString().trim(),raw=remoteRegion.getText().toString().trim(),tag=TivimateGuide.country(raw);
                 if(!h.matches("[0-9]{1,2}")||Integer.parseInt(h)<1||Integer.parseInt(h)>24){hours.setError("Enter 1–24 hours");return;}
                 if(!sl.matches("[1-4]")){remoteSlot.setError("Choose slot 1–4");return;}
@@ -732,7 +732,7 @@ public class MainActivity extends Activity {
             EditText host=field(tiviMatch,"Approved public logo host (optional)","tivimate_public_logo_host","Public image hostname only, no URL",false);
             tiviMatch.addView(label("Enable logo links only for a public image host you trust. No credentials, signed URLs or private hosts. The app does not fetch images; it may share a matching plain HTTPS logo URL with Home Assistant if you enable this option. Never approve an IPTV login or stream server.",13,MUTED));
             toggle(tiviMatch,"Share public channel logo links","tivimate_logo_links_enabled",false);
-            button(tiviMatch,"Save guide matching settings",()->{
+            actionButton(tiviMatch,"Save guide matching settings",SoftUi.Kind.PRIMARY,()->{
                 String a=alias.getText().toString().trim(),id=channelId.getText().toString().trim(),h=host.getText().toString().trim();
                 if(a.length()>120||id.length()>200||a.isEmpty()!=id.isEmpty()){alias.setError("Enter both exact channel name and guide ID, or leave both blank");return;}
                 if(!h.isEmpty()&&!TivimateGuide.validHost(h)){host.setError("Enter a public hostname, not a URL");return;}
@@ -774,7 +774,7 @@ public class MainActivity extends Activity {
         button(ytPanel,"Open shared video privacy settings",()->openSection(sharedVideo));
         sharedVideo.addView(label("Titles, channel, timing, video IDs and available artwork reported by Android can be sent to your chosen MQTT broker. No Google sign-in or API request is needed. Your broker, Home Assistant Recorder and backups may retain viewing information.",13,MUTED));
         sharedVideo.addView(label("Existing external lookup preferences and API key are kept for compatibility with encrypted backups but cannot enable network requests in this candidate. Remove the saved key if no longer needed.",13,MUTED));
-        button(sharedVideo,"Remove saved YouTube API key and disable external lookups",()->new android.app.AlertDialog.Builder(this).setTitle("Remove saved YouTube credentials?").setMessage("This removes the key and disables the two saved lookup preferences on this device. It does not revoke a Google Cloud key or erase copies in previous backups, MQTT or Home Assistant.").setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,w)->{if(!prefs.edit().remove("youtube_api_key").putBoolean("youtube_lookup_enabled",false).putBoolean("youtube_thumbnail_enabled",false).remove("youtube_search_day").remove("youtube_search_count").commit()){credentialSaveFailed();return;}Toast.makeText(this,"Saved YouTube credentials removed",Toast.LENGTH_SHORT).show();}).show());
+        actionButton(sharedVideo,"Remove saved YouTube API key and disable external lookups",SoftUi.Kind.DANGER,()->new android.app.AlertDialog.Builder(this).setTitle("Remove saved YouTube credentials?").setMessage("This removes the key and disables the two saved lookup preferences on this device. It does not revoke a Google Cloud key or erase copies in previous backups, MQTT or Home Assistant.").setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,w)->{if(!prefs.edit().remove("youtube_api_key").putBoolean("youtube_lookup_enabled",false).putBoolean("youtube_thumbnail_enabled",false).remove("youtube_search_day").remove("youtube_search_count").commit()){credentialSaveFailed();return;}Toast.makeText(this,"Saved YouTube credentials removed",Toast.LENGTH_SHORT).show();}).show());
         button(sharedVideo,"YouTube Terms of Service",()->openProvider("https://www.youtube.com/t/terms"));
         button(sharedVideo,"Google Privacy Policy",()->openProvider("https://policies.google.com/privacy"));
         button(sharedVideo,"YouTube API developer policies",()->openProvider("https://developers.google.com/youtube/terms/developer-policies"));
@@ -845,7 +845,7 @@ public class MainActivity extends Activity {
             public void afterTextChanged(android.text.Editable value){}
         });
         showTransport.run();
-        button(mqttConnection,"Save MQTT settings",()->{
+        actionButton(mqttConnection,"Save MQTT settings",SoftUi.Kind.PRIMARY,()->{
             String address=broker.getText().toString().trim();
             if(!address.isEmpty()&&!ConnectionChecks.validBroker(address)){broker.setError("Enter the MQTT address and port, starting with ssl:// or tcp://.");return;}
             if(!MqttTransportPolicy.maySave(address,plainConsent.isChecked())){
@@ -1376,7 +1376,7 @@ public class MainActivity extends Activity {
             adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
             spinner.setAdapter(adapter);spinner.setSelection(selection);
         };
-        button(fields,"Find registered devices",()->findKnownDevices(refresh));
+        actionButton(fields,"Find registered devices",SoftUi.Kind.SOFT,()->findKnownDevices(refresh));
         fields.addView(spinner);refresh.run();return choices;
     }
     private void showSavedDevices(){

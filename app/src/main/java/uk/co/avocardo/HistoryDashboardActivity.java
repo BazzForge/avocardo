@@ -94,7 +94,7 @@ public final class HistoryDashboardActivity extends Activity {
         android.widget.ImageButton button=new android.widget.ImageButton(this);
         button.setImageResource(resource);button.setScaleType(android.widget.ImageView.ScaleType.CENTER);
         button.setPadding(0,0,0,0);button.setContentDescription(description);button.setTooltipText(description);
-        button.setFocusable(true);button.setBackground(toolbarBackground());return button;
+        button.setImageTintList(android.content.res.ColorStateList.valueOf(Appearance.accent(this)));button.setFocusable(true);button.setBackgroundTintList(null);button.setBackground(toolbarBackground());return button;
     }
     private android.graphics.drawable.Drawable toolbarBackground(){
         return SoftUi.background(this,SoftUi.Kind.OUTLINE,24);

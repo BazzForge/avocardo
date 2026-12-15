@@ -32,6 +32,10 @@
     <item name="android:buttonBarNegativeButtonStyle">@style/BuddyButtonLightOutline</item>
     <item name="android:buttonBarNeutralButtonStyle">@style/BuddyButtonLightOutline</item>
     <item name="android:windowBackground">#FAF9F4</item>
+    <item name="android:statusBarColor">#FAF9F4</item>
+    <item name="android:navigationBarColor">#FAF9F4</item>
+    <item name="android:windowLightStatusBar">true</item>
+    <item name="android:windowLightNavigationBar">true</item>
     <item name="android:colorBackground">#FAF9F4</item>
     <item name="android:alertDialogTheme">@style/BuddyDialogLight</item>
   </style>
@@ -78,6 +82,10 @@
     <item name="android:buttonBarNegativeButtonStyle">@style/BuddyButtonDarkOutline</item>
     <item name="android:buttonBarNeutralButtonStyle">@style/BuddyButtonDarkOutline</item>
     <item name="android:windowBackground">#18221B</item>
+    <item name="android:statusBarColor">#18221B</item>
+    <item name="android:navigationBarColor">#18221B</item>
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:windowLightNavigationBar">false</item>
     <item name="android:colorBackground">#18221B</item>
     <item name="android:alertDialogTheme">@style/BuddyDialogDark</item>
   </style>
