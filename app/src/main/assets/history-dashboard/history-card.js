@@ -751,7 +751,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
         if (this.config.entry_id) args.entry_id = this.config.entry_id;
         const result = await requestOverview(this.connection,args);
         if (id === this.request && this.isConnected){
-          this.lastQuery={...query};this.cardResults.clear();this.compareData=null;this.comparisonNote=result.cached_ms?"Connect to Home Assistant to compare with an earlier period.":"";this.show(result);if(!result.cached_ms)this.loadExtendedData(query,result,id);
+          this.lastQuery={...query};this.cardResults.clear();this.compareData=null;this.comparisonNote=result.cached_ms?"Connect to Home Assistant to compare with an earlier period.":"";this.show(result);this.loadExtendedData(query,result,id);
           const count=dimensions.filter(([key])=>Boolean(query[key])).length;
           appliedPeriod=query.period;
           if(quickButtons.has(query.period))selectedPeriod=query.period;
@@ -966,7 +966,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       if(this.compareData.coverage_start==null&&!(Number(this.compareData.seconds)>0)){stat(comparison.labels[0],this.duration(total));stat(comparison.labels[1],"Not available yet");friendly("Your history is building","No earlier playback is recorded for this period. Try a shorter range or check again as your history grows.");return;}
       const before=Number(this.compareData.seconds)||0;
       stat("Change",before>0?((total-before)/before*100).toFixed(1)+"%":total>0?"New recorded activity":"—");
-      stat(comparison.labels[0],this.duration(total));stat(comparison.labels[1],this.duration(before));note(comparison.labels[0]+": "+data.from+" – "+data.to+" · "+comparison.labels[1]+": "+this.compareData.from+" – "+this.compareData.to);if(comparison.shorter)note("The previous calendar period is shorter.");
+      stat(comparison.labels[0],this.duration(total));stat(comparison.labels[1],this.duration(before));note(comparison.labels[0]+": "+data.from+" – "+data.to+" · "+comparison.labels[1]+": "+this.compareData.from+" – "+this.compareData.to);if(comparison.shorter)note("The previous calendar period is shorter.");if(this.compareData.comparison_snapshot)note("Based on downloaded household totals · earlier period downloaded "+new Date(this.compareData.cached_ms).toLocaleString()+" · may not include recent syncs.");
 
     }else if(key==="insights"){
       const active=daily.filter(([,v])=>Number(v)>0),best=[...daily].sort((a,b)=>Number(b[1])-Number(a[1]))[0];
@@ -977,11 +977,11 @@ class AvocardoHistoryQueryCard extends HTMLElement {
     }
   }
   async loadExtendedData(query,result,request){
-    if(result.cached_ms||this.config.panel!=="overview"&&this.config.panel!=="comparison")return;
+    if(this.config.panel!=="overview"&&this.config.panel!=="comparison")return;
     const comparison=historyComparison(query,result);
     if(!comparison){this.compareData=null;this.comparisonNote="Previous range unavailable.";return;}
     const previous={...query,period:"custom",start:comparison.start,end:comparison.end};
-    try{const args={type:"avocardo_history/overview",query:previous};if(this.config.entry_id)args.entry_id=this.config.entry_id;const value=await requestOverview(this.connection,args);if(request!==this.request||!this.isConnected)return;if(value.from!==previous.start||value.to!==previous.end){this.comparisonNote="Previous range is outside available retention.";}else this.compareData=value;}
+    try{const args={type:"avocardo_history/overview",query:previous};if(this.config.entry_id)args.entry_id=this.config.entry_id;const value=result.cached_ms?await this.connection.offlineHistoryComparison(previous):await requestOverview(this.connection,args);if(request!==this.request||!this.isConnected)return;if(value.from!==previous.start||value.to!==previous.end||value.zone!==result.zone){this.comparisonNote="Previous range is outside available retention.";}else this.compareData=value;}
     catch{if(request!==this.request)return;this.comparisonNote="Previous range could not be loaded.";}
     if(request===this.request&&this.isConnected){if(!this.layoutDraft)this.show(this.latestData);else{const panel=this.result.querySelector('[data-panel="comparison"]');if(panel){const parent=document.createElement("div");this.renderInsight(parent,"comparison",this.latestData);panel.replaceWith(parent.firstElementChild);}}}
   }
