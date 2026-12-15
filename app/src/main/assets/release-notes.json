@@ -1,4 +1,8 @@
 {
+  "0.6.3": [
+    "Share or copy a safe technical diagnostic report without viewing titles, history, server addresses, device identifiers or credentials.",
+    "Preview the exact report before sharing. Full private diagnostics remain available separately under Advanced."
+  ],
   "0.6.2": [
     "Choose standalone device use or Home Assistant in the setup guide. Standalone setup skips broker entry and lets you choose local recording.",
     "Setup includes optional podcast and audiobook monitoring with provider consent. New unconfigured History views default to this device only.",
