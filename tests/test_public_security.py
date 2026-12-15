@@ -1,0 +1,59 @@
+"""Static security boundary regressions; not a device or penetration test."""
+from pathlib import Path
+import unittest
+import xml.etree.ElementTree as ET
+
+MAIN = Path(__file__).resolve().parents[1] / "app/src/main"
+A = "{http://schemas.android.com/apk/res/android}"
+
+
+class PublicSecurity(unittest.TestCase):
+    def test_android_exported_components_are_narrowly_scoped(self):
+        app = ET.parse(MAIN / "AndroidManifest.xml").getroot().find("application")
+        self.assertEqual(app.get(A+"allowBackup"), "false")
+        self.assertEqual(app.get(A+"fullBackupContent"), "false")
+        self.assertEqual(app.get(A+"usesCleartextTraffic"), "false")
+        expected = {
+            ("activity", ".MainActivity"): None,
+            ("service", ".UpdateCheckJob"): "android.permission.BIND_JOB_SERVICE",
+            ("service", ".MediaListener"): "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE",
+            ("service", ".TivimateReader"): "android.permission.BIND_ACCESSIBILITY_SERVICE",
+            ("service", ".PlexReader"): "android.permission.BIND_ACCESSIBILITY_SERVICE",
+        }
+        actual = {(c.tag,c.get(A+"name")): c.get(A+"permission")
+                  for c in app if c.tag in ("activity","service","receiver","provider","activity-alias")
+                  and c.get(A+"exported") == "true"}
+        self.assertEqual(actual, expected)
+        for c in app:
+            if c.tag in ("activity","service","receiver","provider","activity-alias"):
+                self.assertIn(c.get(A+"exported"), ("true","false"))
+        providers = app.findall("provider")
+        self.assertEqual(len(providers),1)
+        provider = providers[0]
+        self.assertEqual(provider.get(A+"name"), "androidx.core.content.FileProvider")
+        self.assertEqual(provider.get(A+"exported"), "false")
+        self.assertEqual(provider.get(A+"grantUriPermissions"), "true")
+        self.assertEqual(provider.find("meta-data").get(A+"resource"), "@xml/public_update_paths")
+        paths = ET.parse(MAIN / "res/xml/public_update_paths.xml").getroot()
+        self.assertEqual([(p.tag,p.get("name"),p.get("path")) for p in paths],
+                         [("cache-path","verified_updates","verified-updates/")])
+
+    def test_network_security_has_only_loopback_exception(self):
+        root = ET.parse(MAIN / "res/xml/network_security_config.xml").getroot()
+        self.assertEqual([n.tag for n in root], ["base-config","domain-config"])
+        self.assertEqual(root[0].attrib, {"cleartextTrafficPermitted":"false"})
+        self.assertEqual(root[1].attrib, {"cleartextTrafficPermitted":"true"})
+        self.assertEqual(len(root[1]),1)
+        self.assertEqual(root[1][0].tag,"domain")
+        self.assertEqual(root[1][0].text,"127.0.0.1")
+        self.assertEqual(root[1][0].attrib,{"includeSubdomains":"false"})
+
+    def test_automatic_backup_excludes_app_storage(self):
+        rules = ET.parse(MAIN / "res/xml/data_extraction_rules.xml").getroot()
+        self.assertEqual([n.tag for n in rules], ["cloud-backup","device-transfer"])
+        domains = {"root","file","database","sharedpref","external","device_root",
+                   "device_file","device_database","device_sharedpref"}
+        for transport in rules:
+            self.assertEqual(len(transport),len(domains))
+            self.assertEqual({n.get("domain") for n in transport},domains)
+            self.assertTrue(all(n.tag=="exclude" and n.get("path")=="." for n in transport))
