@@ -20,7 +20,7 @@ assert.match(fs.readFileSync(path+"index.html","utf8"),/img-src data:; connect-s
 
 assert.match(fs.readFileSync(path+"history-card.js","utf8"),/this\.connection\?\.prepareRecent\?\.\(data,recent\)/);
 (async()=>{
-  let bridge,request,visibleRequest,redraws=0,token=0,refreshTick,refreshes=0;
+  let bridge,request,visibleRequest,redraws=0,token=0,refreshTick,refreshes=0,online=true;
   const card={setConfig(){},set hass(value){bridge=value;},style:{getPropertyValue(){return "";}},
     refreshAndroidDisplay(){redraws++;}};
   const els={notice:{},dashboard:{append(){}}};
@@ -30,6 +30,7 @@ assert.match(fs.readFileSync(path+"history-card.js","utf8"),/this\.connection\?\
     MutationObserver:class{observe(){}},setTimeout(){return 1;},clearTimeout(){},
     setInterval(callback,ms){assert.equal(ms,60000);refreshTick=callback;return 1;},
     BuddyHistory:{
+      connectionAvailable(){return online;},
       request(body){request=JSON.parse(body);},
       visible(report,ids){visibleRequest={report,ids:JSON.parse(ids)};return JSON.stringify({token:String(++token),images:{"AbCdEf123_-":"/9j/AA=="}});}
     }
@@ -66,7 +67,8 @@ assert.match(fs.readFileSync(path+"history-card.js","utf8"),/this\.connection\?\
     period:{value:""},filters:{provider:{value:""}},
     shadowRoot:{querySelector(){return null;},querySelectorAll(){return [];}}
   });
-  refreshTick();assert.equal(refreshes,1,"downloaded history is retried");
+  online=false;refreshTick();assert.equal(refreshes,0,"do not redraw downloaded history while disconnected");
+  online=true;refreshTick();assert.equal(refreshes,1,"downloaded history is retried after reconnection");
   card.layoutDraft=[];refreshTick();assert.equal(refreshes,1,"do not interrupt editing");
   card.layoutDraft=null;
   card.filters.provider.value="Plex";refreshTick();assert.equal(refreshes,1,"preserve an unsaved filter");
@@ -76,4 +78,8 @@ assert.match(fs.readFileSync(path+"history-card.js","utf8"),/this\.connection\?\
   card.latestData={downloaded_ms:456};refreshTick();assert.equal(refreshes,1,"do not repeatedly redraw live history");
   card.latestData={cached_ms:123};card.submitButton.disabled=true;refreshTick();assert.equal(refreshes,1,"do not overlap queries");
   card.submitButton.disabled=false;refreshTick();assert.equal(refreshes,2,"resume retries when safe");
+  const proto=vm.runInContext("AvocardoHistoryQueryCard.prototype",context);
+  let requests=0;
+  await proto.loadExtendedData.call({config:{panel:"overview"},connection:{callWS(){requests++;throw Error("Unexpected offline comparison");}}},{period:"month"},{cached_ms:123},1);
+  assert.equal(requests,0,"downloaded reports never request a live comparison");
 })().catch(error=>{console.error(error);process.exitCode=1;});
