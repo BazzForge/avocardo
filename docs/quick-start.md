@@ -25,7 +25,7 @@ If sideloaded-app permissions are blocked, use Android's app settings only for a
 
 ## 3. Record history on this device (optional)
 
-Open **History → ⋯ → History settings** and enable local recording. Choose **This device only** as the history source. This works without MQTT, Home Assistant or an account. Playback that is paused, unconfirmed or unavailable may not count. This device's local recording is not automatically added to household totals. The device history is bounded to roughly 30 days; household retention is configured separately. Use History settings to clear local records or downloaded household copies. See [privacy and data controls](help-and-privacy.md).
+Open **main menu → History settings** and enable local recording. Choose **This device only** as the history source. This works without MQTT, Home Assistant or an account. Playback that is paused, unconfirmed or unavailable may not count. This device's local recording is not automatically added to household totals. The device history is bounded to roughly 30 days; household retention is configured separately. Use History settings to clear local records or downloaded household copies. See [privacy and data controls](help-and-privacy.md).
 
 ## 4. Connect Home Assistant (optional)
 

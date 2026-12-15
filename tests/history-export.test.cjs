@@ -1,0 +1,16 @@
+const fs=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/strict");
+const paths=["app/src/main/assets/history-dashboard/history-card.js","custom_components/avocardo_history/history-card.js"];
+const extract=p=>fs.readFileSync(p,"utf8").split("// BEGIN SHARED HISTORY EXPORT")[1].split("// END SHARED HISTORY EXPORT")[0];
+assert.equal(extract(paths[0]),extract(paths[1]),"export logic is identical on Android and HA");
+const context=vm.createContext({TextEncoder,Intl});
+vm.runInContext(extract(paths[0]),context);
+const tools=vm.runInContext("HistoryExportTools",context);
+const report=tools.model({scope:"local",from:"2026-12-01",to:"2026-12-15",zone:"UTC",seconds:60,daily:{"2026-12-01":60},breakdowns:{provider:{Plex:60}},recent:[{title:"=1+1",display_title:"external title",provider:"Plex",device:"TV",seconds:60,details:{secret:"private token"}}]},null,"Unavailable",{},x=>x);
+assert.equal(report.cards.length,15);
+const csv=new TextDecoder().decode(tools.csv(report,report.cards.filter(c=>c.key==="recent")));
+assert.match(csv,/'=1\+1/);assert.doesNotMatch(csv,/private token|external title|Total playback/);
+assert.match(csv,/Recent activity/);
+assert.equal(report.source,"This device");
+const partial=tools.model({scope:"household",from:"2026-12-01",to:"2026-12-15",zone:"UTC",cached_ms:1,insights:{viewing_stats:{films:3,titles_partial:false}}},null,"Offline",{},x=>x);
+assert.match(partial.cards.find(c=>c.key==="ranked").rows[0].detail,/At least/);
+assert.match(partial.status,/Downloaded/);

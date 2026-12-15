@@ -36,6 +36,10 @@ Review [YouTube terms](https://www.youtube.com/t/terms), [Google privacy](https:
 
 Tell other household users about monitoring. Keep broker accounts restricted and do not expose plain MQTT to the internet. The app warns before testing or saving plain MQTT addresses because the protocol itself does not encrypt credentials or playback data. A trusted encrypted tunnel is a separate transport protection; the app cannot verify it. The maintainer cannot remotely delete records from your self-hosted systems.
 
+## Exporting History
+
+Use the export icon on Android or the updated Home Assistant History dashboard. Choose any History cards and CSV, PDF or JPG. Exports use the currently loaded report and applied filters, including downloaded Android reports when offline. CSV includes the available summary rows (up to 100 recent activities); PDF and JPG include charts and compact card summaries, not a complete event log. Files are generated locally without external requests. Display-only artwork and recovered provider titles are excluded. Exported files may contain private recorded titles and are outside the encrypted app store. Android uses its document picker; Home Assistant uses your browser's downloads. Some TVs lack a document picker. History settings are in the Android main menu.
+
 ## Troubleshooting
 
 | Problem | First thing to try |

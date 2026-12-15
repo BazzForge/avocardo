@@ -1,4 +1,9 @@
 {
+  "0.6.9": [
+    "History now has icon-only refresh and export controls, with CSV, PDF and JPG reports.",
+    "Choose which History cards to include. Export loaded or downloaded reports; visual formats are compact summaries.",
+    "The same export options are available in the updated Home Assistant History dashboard. History settings are now in the Android main menu."
+  ],
   "0.6.8": [
     "Added a clear Home Assistant installation guide using the source ZIP from the matching release.",
     "Clarified Now Playing and optional History setup, including safe upgrades and the legacy integration warning.",

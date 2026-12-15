@@ -1,6 +1,6 @@
 /* Optional, local Lovelace card for the History overview API. */
 // Modified 2026-12-14: private standalone History panels.
-const frontendVersion="0.5.5";
+const frontendVersion="0.6.9";
 const panelModes=[["overview","Full overview"],["totals","Total playback"],["trend","Viewing over time"],["habits","Viewing habits"],["provider","Apps used"],["device","Devices used"],["type","Content types"],["genre","All genres"],["recent","Recent activity"],["heatmap","Viewing heatmap"],["ranked","Viewing statistics"],["comparison","Period comparison"],["insights","Viewing insights"],["music","Listening statistics"],["film_genres","Film genres"],["tv_genres","TV show genres"]];
 // Share only in-flight requests within the same authenticated HA connection.
 // Never retain household history after a request completes; Refresh stays fresh.
@@ -75,7 +75,157 @@ function element(tag, parent, text) {
   return node;
 }
 
+
+// BEGIN SHARED HISTORY EXPORT
+// Local-only exports from the currently loaded report; no network or raw metadata.
+const HistoryExportTools=(()=>{
+  const keys=["totals","trend","habits","provider","device","type","genre","film_genres","tv_genres","recent","heatmap","ranked","comparison","insights","music"];
+  const labels=["Total playback","Viewing over time","Viewing habits","Apps used","Devices used","Content types","All genres","Film genres","TV show genres","Recent activity","Viewing heatmap","Viewing statistics","Period comparison","Viewing insights","Listening statistics"];
+  const clean=v=>typeof v==="string"?v.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g," ").trim().slice(0,300):"";
+  const num=v=>typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=1e12?v:0;
+  const duration=v=>{const s=Math.round(num(v));return Math.floor(s/3600)+"h "+String(Math.floor(s/60)%60).padStart(2,"0")+"m";};
+  const entries=(obj,limit=100,sort=true)=>Object.entries(obj||{}).filter(([,v])=>typeof v==="number"&&Number.isFinite(v)&&v>=0).sort(sort?(a,b)=>b[1]-a[1]:(a,b)=>a[0].localeCompare(b[0])).slice(0,limit);
+  const row=(label,seconds=null,detail="",count=null)=>({label:clean(label),seconds:seconds===null?null:num(seconds),detail:clean(detail),count:count===null?null:num(count)});
+  function model(data,previous,comparisonNote,query,deviceLabel){
+    if(!data||!/^\d{4}-\d{2}-\d{2}$/.test(data.from)||!/^\d{4}-\d{2}-\d{2}$/.test(data.to)||data.from>data.to)throw Error("No report available");
+    const zone=clean(data.zone)||"UTC",source=data.scope==="local"?"This device":"Household";
+    const status=[data.cached_ms?"Downloaded report":"Loaded report"];
+    if(data.cached_previous_period)status.push("Previous period");
+    if(data.pending_unavailable||data.snapshot_may_be_stale)status.push("Some activity may not be included yet");
+    if(num(data.pending_seconds)>0)status.push("Includes playback waiting to sync");
+    const filterText=["provider","device","type","genre"].filter(k=>query?.[k]).map(k=>k+": "+clean(k==="device"?deviceLabel(query[k]):query[k])).join(" · ");
+    const total=num(data.seconds),daily=entries(data.daily,730,false).filter(([k])=>/^\d{4}-\d{2}-\d{2}$/.test(k)),groups=data.breakdowns||{},cards=[];
+    const add=(key,rows,note="")=>cards.push({key,title:labels[keys.indexOf(key)],rows:rows.length?rows:[row("No retained data",null)],note});
+    add("totals",[row("Total playback",total),...(num(data.pending_seconds)>0?[row("Pending sync (included in total)",data.pending_seconds)]:[])]);
+    add("trend",daily.map(([k,v])=>row(k,v)));
+    const hours=data.video_hours,validHours=Array.isArray(hours?.seconds)&&hours.seconds.length===24&&Number.isInteger(hours.days)&&hours.days>0;
+    add("habits",validHours?hours.seconds.map((v,h)=>row(String(h).padStart(2,"0")+":00",num(v)/hours.days,"Average per day")):[],"Video only. "+(validHours?duration(hours.unknown_seconds)+" without retained hour.":"Hourly data unavailable."));
+    for(const key of ["provider","device","type","genre","film_genres","tv_genres"])add(key,entries(groups[key]).map(([k,v])=>row(key==="device"?deviceLabel(k):k,v)),key.includes("genre")?"Genres may overlap.":"");
+    const recent=(Array.isArray(data.recent)?data.recent:[]).slice(0,100);
+    add("recent",recent.map(x=>{
+      let when="";try{const v=num(x.last_seen);if(v>0)when=new Intl.DateTimeFormat("en-GB",{dateStyle:"short",timeStyle:"short",timeZone:zone}).format(new Date(v*1000));}catch{}
+      return row(clean(x.title)||"Title not recorded",num(x.seconds),[clean(x.provider),clean(typeof x.device==="string"?deviceLabel(x.device):""),clean(x.type),when,x.pending?"Pending":""].filter(Boolean).join(" · "));
+    }),"Up to 100 recent activities; not a complete event log.");
+    const heat=data.insights?.heatmap||data.video_week_hours;
+    const validHeat=Array.isArray(heat)&&heat.length===7&&heat.every(r=>Array.isArray(r)&&r.length===24);
+    add("heatmap",validHeat?heat.flatMap((r,i)=>r.map((v,h)=>row(["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][i]+" "+String(h).padStart(2,"0")+":00",num(v)))):[],"Recorded video only · local time");
+    const stats=data.insights?.viewing_stats,partial=!!(data.cached_ms||data.pending_unavailable||data.snapshot_may_be_stale||num(data.pending_seconds)>0);
+    const counts=[];
+    for(const [key,label] of [["films","Films played"],["episodes","TV episodes played"],["videos","Online videos played"],["series","Different TV series"]]){
+      if(Number.isSafeInteger(stats?.[key])&&stats[key]>=0)counts.push(row(label,null,(partial||(key==="series"?stats.series_partial:stats.titles_partial)!==false)?"At least; retained metadata only":"Distinct recorded titles",stats[key]));
+      else counts.push(row(label,null,"Unavailable"));
+    }
+    if(!partial&&num(stats?.video_sessions)>0&&typeof stats.video_seconds==="number")counts.push(row("Average video session",num(stats.video_seconds)/stats.video_sessions));
+    counts.push(row("Active playback days",null,"",daily.filter(([,v])=>v>0).length));
+    add("ranked",counts,"Distinct titles, not completed programmes.");
+    add("comparison",previous&&/^\d{4}-\d{2}-\d{2}$/.test(previous.from)&&/^\d{4}-\d{2}-\d{2}$/.test(previous.to)?[row("Selected range",total,data.from+" to "+data.to),row("Previous range",num(previous.seconds),previous.from+" to "+previous.to),row("Change",null,num(previous.seconds)>0?((total-num(previous.seconds))/num(previous.seconds)*100).toFixed(1)+"%":"Unavailable")]:[row("Previous range",null,clean(comparisonNote)||"Not available")]);
+    const best=[...daily].sort((a,b)=>b[1]-a[1])[0];
+    add("insights",[row("Average daily playback",daily.length?total/daily.length:0),row("Active days",null,"",daily.filter(([,v])=>v>0).length),row("Busiest recorded date",null,best&&best[1]>0?best[0]:"Unavailable")],"Averages use retained calendar days.");
+    add("music",["music","podcast","audiobook"].map((k,i)=>row(["Music","Podcasts","Audiobooks"][i],num(groups.type?.[k]))),"Recorded listening time.");
+    return {source,from:data.from,to:data.to,zone,status:status.join(" · "),filters:filterText,cards};
+  }
+  function csvCell(value){let s=String(value??"");if(/^[\s\u200b\ufeff]*[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
+  function csv(report,cards){
+    const lines=["card,label,seconds,count,detail,source,from,to,timezone,status,filters"];
+    for(const c of cards)for(const r of c.rows)lines.push([c.title,r.label,r.seconds??"",r.count??"",[r.detail,c.note].filter(Boolean).join(" · "),report.source,report.from,report.to,report.zone,report.status,report.filters].map(csvCell).join(","));
+    return new TextEncoder().encode("\ufeff"+lines.join("\r\n")+"\r\n");
+  }
+  function jpegBytes(canvas){const raw=atob(canvas.toDataURL("image/jpeg",0.88).split(",")[1]);return Uint8Array.from(raw,c=>c.charCodeAt(0));}
+  function visual(report,cards){
+    const width=1200,cellW=552,gap=24,cellH=386,rows=Math.ceil(cards.length/2),height=192+rows*(cellH+gap)+50;
+    const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
+    const ctx=canvas.getContext("2d");if(!ctx)throw Error("Image rendering unavailable");
+    const txt=(s,x,y,size=20,color="#163426",bold=false,max=1100)=>{ctx.fillStyle=color;ctx.font=(bold?"bold ":"")+size+"px sans-serif";let v=String(s);while(v.length>1&&ctx.measureText(v).width>max)v=v.slice(0,-2)+"…";ctx.fillText(v,x,y);};
+    ctx.fillStyle="#eff4ed";ctx.fillRect(0,0,width,height);ctx.fillStyle="#173d2c";ctx.fillRect(0,0,width,156);
+    txt("AvoCARDo  |  History",36,51,38,"#ffffff",true);
+    txt(report.source+" · "+report.from+" to "+report.to+" · "+report.zone,36,91,23,"#dcefd4",false);
+    txt([report.status,report.filters].filter(Boolean).join(" · "),36,125,17,"#dcefd4");
+    cards.forEach((card,i)=>{
+      const x=36+(i%2)*(cellW+gap),y=180+Math.floor(i/2)*(cellH+gap);
+      ctx.fillStyle="#ffffff";ctx.fillRect(x,y,cellW,cellH);
+      ctx.fillStyle="#82b84e";ctx.fillRect(x,y,cellW,5);txt(card.title,x+20,y+36,25,"#173d2c",true,cellW-40);
+      if(card.key==="heatmap"&&card.rows.length===168){
+        const maximum=Math.max(1,...card.rows.map(r=>r.seconds));
+        for(let day=0;day<7;day++){txt(["M","T","W","T","F","S","S"][day],x+18,y+78+day*36,16);for(let h=0;h<24;h++){ctx.fillStyle="rgba(55,125,51,"+(0.08+0.92*card.rows[day*24+h].seconds/maximum)+")";ctx.fillRect(x+45+h*20,y+58+day*36,17,28);}}
+        txt("00:00                 06:00                 12:00                 18:00",x+45,y+330,14,"#52675b",false,cellW-65);
+      }else if(["trend","habits"].includes(card.key)&&card.rows.some(r=>r.seconds>0)){
+        const vals=card.rows.map(r=>r.seconds||0),max=Math.max(1,...vals),barW=(cellW-48)/vals.length;
+        vals.forEach((v,k)=>{ctx.fillStyle="#699f42";const h=245*v/max;ctx.fillRect(x+24+k*barW,y+310-h,Math.max(1,barW-1),h);});
+        txt(card.rows[0].label+" — "+card.rows.at(-1).label,x+24,y+340,17,"#52675b",false,cellW-48);
+      }else{
+        const shown=card.rows.slice(0,card.key==="recent"?6:9),max=Math.max(1,...shown.map(r=>r.seconds||0));
+        shown.forEach((r,k)=>{
+          const ry=y+70+k*(card.key==="recent"?44:31);
+          txt(r.label,x+20,ry,18,"#233d2f",false,cellW-180);
+          const value=r.seconds!==null?duration(r.seconds):r.count!==null?(r.detail.startsWith("At least")?"≥ ":"")+String(r.count):r.detail;
+          txt(value,x+cellW-150,ry,16,"#234e35",true,132);
+          if(r.seconds!==null&&card.key!=="recent"){ctx.fillStyle="#e7efe1";ctx.fillRect(x+20,ry+5,cellW-40,4);ctx.fillStyle="#82b84e";ctx.fillRect(x+20,ry+5,(cellW-40)*r.seconds/max,4);}
+          if(card.key==="recent")txt(r.detail,x+20,ry+19,14,"#52675b",false,cellW-40);
+        });
+        if(card.rows.length>shown.length)txt("Showing "+shown.length+" of "+card.rows.length+" rows · CSV includes available rows",x+20,y+354,14,"#52675b",false,cellW-40);
+      }
+      if(card.note)txt(card.note,x+20,y+376,13,"#52675b",false,cellW-40);
+    });
+    txt("AvoCARDo · Private playback report · Visual summaries",36,height-18,16,"#52675b");
+    const result={bytes:jpegBytes(canvas),width,height};canvas.width=canvas.height=1;return result;
+  }
+  function pdf(report,cards){
+    const images=[];for(let i=0;i<cards.length;i+=4)images.push(visual(report,cards.slice(i,i+4)));
+    const enc=new TextEncoder(),chunks=[],offsets=[0];let size=0;
+    const push=v=>{const bytes=typeof v==="string"?enc.encode(v):v;chunks.push(bytes);size+=bytes.length;};
+    const obj=(id,body)=>{offsets[id]=size;push(id+" 0 obj\n");body();push("\nendobj\n");};
+    push("%PDF-1.4\n");
+    obj(1,()=>push("<< /Type /Catalog /Pages 2 0 R >>"));
+    obj(2,()=>push("<< /Type /Pages /Count "+images.length+" /Kids ["+images.map((_,i)=>(3+3*i)+" 0 R").join(" ")+"] >>"));
+    images.forEach((im,i)=>{const p=3+i*3,img=p+1,content=p+2,w=595,h=Math.min(842,Math.round(w*im.height/im.width));
+      obj(p,()=>push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "+w+" "+h+"] /Resources << /XObject << /Im "+img+" 0 R >> >> /Contents "+content+" 0 R >>"));
+      obj(img,()=>{push("<< /Type /XObject /Subtype /Image /Width "+im.width+" /Height "+im.height+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length "+im.bytes.length+" >>\nstream\n");push(im.bytes);push("\nendstream");});
+      const stream="q "+w+" 0 0 "+h+" 0 0 cm /Im Do Q\n";obj(content,()=>push("<< /Length "+enc.encode(stream).length+" >>\nstream\n"+stream+"endstream"));
+    });
+    const start=size;push("xref\n0 "+offsets.length+"\n0000000000 65535 f \n");for(let i=1;i<offsets.length;i++)push(String(offsets[i]).padStart(10,"0")+" 00000 n \n");
+    push("trailer\n<< /Size "+offsets.length+" /Root 1 0 R >>\nstartxref\n"+start+"\n%%EOF\n");
+    const out=new Uint8Array(size);let pos=0;for(const b of chunks){out.set(b,pos);pos+=b.length;}return out;
+  }
+  function save(report,cards,format,connection){
+    const bytes=format==="csv"?csv(report,cards):format==="jpg"?visual(report,cards).bytes:pdf(report,cards);
+    if(!bytes.length||bytes.length>8*1024*1024)throw Error("Export is too large. Select fewer cards.");
+    const filename="AvoCARDo-History-"+report.from+"-to-"+report.to+"."+format;
+    if(typeof connection?.saveHistoryExport==="function"){connection.saveHistoryExport(format,filename,bytes);return;}
+    const mime={csv:"text/csv",pdf:"application/pdf",jpg:"image/jpeg"}[format],url=URL.createObjectURL(new Blob([bytes],{type:mime}));
+    const a=document.createElement("a");a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }
+  return {keys,labels,model,csv,save};
+})();
+// END SHARED HISTORY EXPORT
+
 class AvocardoHistoryQueryCard extends HTMLElement {
+
+  openHistoryExport(){
+    if(!this.latestData||!this.lastQuery||this.submitButton?.disabled||this.layoutDraft){if(this.status)this.status.textContent="Finish loading history before exporting.";return;}
+    const root=this.shadowRoot;if(!root||root.querySelector(".history-export-dialog"))return;
+    let report;try{report=HistoryExportTools.model(this.latestData,this.compareData,this.comparisonNote,this.lastQuery,key=>this.deviceLabel(key));}catch{this.status.textContent="No report available to export.";return;}
+    const dialog=element("dialog",root);dialog.className="history-export-dialog";
+    const style=element("style",dialog);style.textContent=".history-export-dialog{width:min(440px,92vw);max-height:86vh;overflow:auto;padding:18px;border:1px solid var(--ht-line,#405546);border-radius:16px;background:var(--av-panel,#202823);color:var(--av-text,#f4f7f3)}.history-export-dialog::backdrop{background:#0009}.history-export-dialog label{display:flex;align-items:center;gap:10px;padding:7px 0}.history-export-dialog input{width:20px;height:20px;accent-color:#82b84e}.history-export-dialog button{margin:4px;padding:9px 13px;border:1px solid var(--av-line,#405546);border-radius:8px;background:var(--av-panel,#263b2c);color:inherit}.history-export-dialog select{padding:8px;width:100%;margin:8px 0}.history-export-dialog p{margin:8px 0;font-size:13px}";
+    element("h3",dialog,"Export history");
+    element("p",dialog,report.source+" · "+report.from+" to "+report.to);
+    element("p",dialog,"Choose the cards to include. Exports may contain private titles. CSV includes available rows; PDF and JPG are compact visual summaries.");
+    const all=element("button",dialog,"Clear all");all.type="button";
+    const list=element("div",dialog),choices=[];
+    for(const card of report.cards){const label=element("label",list),check=element("input",label);check.type="checkbox";check.checked=true;element("span",label,card.title);choices.push(check);}
+    const sync=()=>{all.textContent=choices.some(c=>c.checked)?"Clear all":"Select all";};
+    choices.forEach(c=>c.addEventListener("change",sync));
+    all.addEventListener("click",()=>{const on=!choices.some(c=>c.checked);choices.forEach(c=>c.checked=on);sync();});
+    const format=element("select",dialog);format.setAttribute("aria-label","Export format");
+    for(const [value,label] of [["csv","CSV · Spreadsheet"],["pdf","PDF · Report"],["jpg","JPG · Image"]])element("option",format,label).value=value;
+    const message=element("p",dialog);message.setAttribute("role","status");
+    const cancel=element("button",dialog,"Cancel");cancel.type="button";cancel.addEventListener("click",()=>dialog.close());
+    const save=element("button",dialog,"Export");save.type="button";save.addEventListener("click",()=>{
+      const selected=report.cards.filter((_,i)=>choices[i].checked);if(!selected.length){message.textContent="Choose at least one card.";return;}
+      try{HistoryExportTools.save(report,selected,format.value,this.connection);dialog.close();}catch(e){message.textContent="Couldn’t export. Try fewer cards or CSV.";}
+    });
+    dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();
+  }
+
   static getConfigElement() { return document.createElement("avocardo-history-query-editor"); }
   static getStubConfig() { return {panel:"overview",period:"month"}; }
 

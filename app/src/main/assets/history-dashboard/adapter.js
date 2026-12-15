@@ -4,6 +4,17 @@
   const bridge={
     user:{id:"buddy-device"},connection:{},states:Object.create(null),
     historyConnectionAvailable(){try{return BuddyHistory.connectionAvailable()===true;}catch(e){return false;}},
+    saveHistoryExport(format,filename,bytes){
+      if(!BuddyHistory.beginExport(format,filename,bytes.length))throw Error("Export unavailable");
+      try{
+        for(let start=0;start<bytes.length;start+=24576){
+          const block=bytes.subarray(start,start+24576);
+          let raw="";for(let i=0;i<block.length;i++)raw+=String.fromCharCode(block[i]);
+          if(!BuddyHistory.exportChunk(btoa(raw)))throw Error("Export transfer failed");
+        }
+        if(!BuddyHistory.finishExport())throw Error("Export transfer incomplete");
+      }catch(e){BuddyHistory.cancelExport();throw e;}
+    },
     showHistoryNotice(data){
       const messages=[];
       if(data.cached_ms)messages.push("Showing downloaded household history");
@@ -92,6 +103,8 @@
   card=document.createElement("avocardo-history-query-card");
   card.setConfig({panel:"overview",period:"month",layout_id:"buddy-history"});
   card.hass=bridge;
+  window.buddyOpenHistoryExport=()=>card.openHistoryExport();
+  window.buddyRefreshHistory=()=>{if(card.form&&!card.submitButton?.disabled&&!card.layoutDraft&&!pending.size)card.form.requestSubmit();};
   document.getElementById("dashboard").append(card);
   // A cached report is safe to show without a tunnel. Check again while it
   // remains visible, but do not close filters, details or unsaved edits.

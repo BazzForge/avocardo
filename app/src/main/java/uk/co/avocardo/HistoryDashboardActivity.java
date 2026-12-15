@@ -33,6 +33,9 @@ import org.json.JSONObject;
 public final class HistoryDashboardActivity extends Activity {
     static final int RESULT_HISTORY_SETTINGS=Activity.RESULT_FIRST_USER+42;
     private static final String SCOPE_PREF="history_dashboard_household";
+    private static final int EXPORT_HISTORY=91;
+    private HistoryExportTransfer.Payload pendingExport;
+    private boolean exportBusy;
     private WebView web;
     private LinearLayout root;
     private TextView scopeLabel;
@@ -73,18 +76,58 @@ public final class HistoryDashboardActivity extends Activity {
             .setSingleChoiceItems(new String[]{"This device only","All household devices"},household?1:0,(d,n)->{
                 d.dismiss();if(household!=(n==1)){household=n==1;getPreferences(MODE_PRIVATE).edit().putBoolean(SCOPE_PREF,household).apply();openPage();}
             }).setNegativeButton("Cancel",null).show());
-        Button more=toolbarButton("⋯","History settings");LinearLayout.LayoutParams extra=new LinearLayout.LayoutParams(dp(44),dp(44));extra.leftMargin=dp(5);bar.addView(more,extra);
-        more.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("History options")
-            .setItems(new String[]{"History settings","Refresh dashboard"},(d,n)->{if(n==0){setResult(RESULT_HISTORY_SETTINGS);finish();}else openPage();}).setNegativeButton("Cancel",null).show());
+        android.widget.ImageButton export=toolbarIcon(R.drawable.history_export,"Export history");
+        LinearLayout.LayoutParams exportSize=new LinearLayout.LayoutParams(dp(44),dp(44));exportSize.leftMargin=dp(5);bar.addView(export,exportSize);
+        export.setOnClickListener(v->{if(web!=null&&!exportBusy&&pendingExport==null)web.evaluateJavascript("window.buddyOpenHistoryExport()",null);});
+        android.widget.ImageButton refresh=toolbarIcon(R.drawable.history_refresh,"Refresh history");
+        LinearLayout.LayoutParams extra=new LinearLayout.LayoutParams(dp(44),dp(44));extra.leftMargin=dp(5);bar.addView(refresh,extra);
+        refresh.setOnClickListener(v->{if(web==null)openPage();else web.evaluateJavascript("window.buddyRefreshHistory()",null);});
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private Button toolbarButton(String text,String description){
         Button button=new Button(this);button.setText(text);button.setContentDescription(description);button.setAllCaps(false);button.setTextSize(13);button.setTextColor(0xffe3efdf);button.setPadding(dp(4),0,dp(4),0);button.setMinWidth(0);button.setMinimumWidth(0);button.setMinHeight(0);button.setMinimumHeight(0);
+        button.setBackground(toolbarBackground());return button;
+    }
+    private android.widget.ImageButton toolbarIcon(int resource,String description){
+        android.widget.ImageButton button=new android.widget.ImageButton(this);
+        button.setImageResource(resource);button.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+        button.setPadding(0,0,0,0);button.setContentDescription(description);button.setTooltipText(description);
+        button.setFocusable(true);button.setBackground(toolbarBackground());return button;
+    }
+    private android.graphics.drawable.Drawable toolbarBackground(){
         android.graphics.drawable.GradientDrawable normal=new android.graphics.drawable.GradientDrawable();normal.setColor(0xff202d24);normal.setCornerRadius(dp(10));normal.setStroke(dp(1),0xff405546);
         android.graphics.drawable.GradientDrawable focused=new android.graphics.drawable.GradientDrawable();focused.setColor(0xff304638);focused.setCornerRadius(dp(10));focused.setStroke(dp(2),0xffa4d86b);
-        android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();states.addState(new int[]{android.R.attr.state_focused},focused);states.addState(new int[]{android.R.attr.state_pressed},focused);states.addState(new int[]{},normal);button.setBackground(states);
-        return button;
+        android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();states.addState(new int[]{android.R.attr.state_focused},focused);states.addState(new int[]{android.R.attr.state_pressed},focused);states.addState(new int[]{},normal);return states;
+    }
+    private void exportMessage(String message){android.widget.Toast.makeText(this,message,android.widget.Toast.LENGTH_LONG).show();}
+    private void saveExport(HistoryExportTransfer.Payload payload){
+        if(pendingExport!=null||exportBusy||!active||isFinishing()){exportMessage("An export is already in progress.");return;}
+        pendingExport=payload;
+        android.content.Intent intent=new android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType(payload.mime())
+            .putExtra(android.content.Intent.EXTRA_TITLE,payload.name);
+        try{startActivityForResult(intent,EXPORT_HISTORY);}
+        catch(RuntimeException unavailable){pendingExport=null;exportMessage("No file-saving app is available. Export from a phone or Home Assistant instead.");}
+    }
+    @Override protected void onActivityResult(int request,int result,android.content.Intent data){
+        super.onActivityResult(request,result,data);
+        if(request!=EXPORT_HISTORY)return;
+        final HistoryExportTransfer.Payload payload=pendingExport;pendingExport=null;
+        if(result!=RESULT_OK||data==null||data.getData()==null)return;
+        if(payload==null){exportMessage("Android recreated the screen. Please export again.");return;}
+        final android.net.Uri uri=data.getData();
+        if(!"content".equals(uri.getScheme())){exportMessage("Choose a supported file location.");return;}
+        exportBusy=true;
+        new Thread(()->{
+            boolean success=false;
+            try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"w")){
+                if(out==null)throw new java.io.IOException("Output unavailable");
+                out.write(payload.bytes);out.flush();success=true;
+            }catch(Exception failure){success=false;}
+            final boolean saved=success;
+            runOnUiThread(()->{exportBusy=false;if(!isFinishing()&&!isDestroyed())exportMessage(saved?"History exported":"Export failed. The destination may contain an incomplete file.");});
+        },"history-export").start();
     }
     @Override protected void onResume(){super.onResume();active=true;openPage();}
     @Override protected void onPause(){active=false;closePage();super.onPause();}
@@ -134,7 +177,22 @@ public final class HistoryDashboardActivity extends Activity {
                 return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));
             }
         });
+        final HistoryExportTransfer transfer=new HistoryExportTransfer();
         web.addJavascriptInterface(new Object(){
+            @JavascriptInterface public boolean beginExport(String format,String filename,int size){
+                return active&&owner==generation&&transfer.begin(format,filename,size);
+            }
+            @JavascriptInterface public boolean exportChunk(String encoded){
+                return active&&owner==generation&&transfer.append(encoded);
+            }
+            @JavascriptInterface public boolean finishExport(){
+                if(!active||owner!=generation)return false;
+                HistoryExportTransfer.Payload payload=transfer.finish();
+                if(payload==null)return false;
+                runOnUiThread(()->{if(active&&owner==generation)saveExport(payload);});
+                return true;
+            }
+            @JavascriptInterface public void cancelExport(){transfer.clear();}
             @JavascriptInterface public boolean connectionAvailable(){
                 return active&&owner==generation&&(!shared||FriendlyStatus.connected(true,MediaListener.mqttStatus));
             }

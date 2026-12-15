@@ -30,8 +30,8 @@ public class MainActivity extends Activity {
     private LinearLayout drawerOverlay,drawerPanel,drawerRows;
     private boolean drawerOpen;
     private final java.util.LinkedHashMap<String,Button> drawerItems=new java.util.LinkedHashMap<>();
-    private static final String[] DRAWER_ORDER={"Welcome","History","Monitoring","Media sources","Offline recording","MQTT connection","Backup and restore","Diagnostics","About and licences","Appearance & accessibility","Privacy"};
-    private static final String[] DRAWER_ICONS={"⌂","▥","◉","▤","⇄","↔","▣","≡","ⓘ","Aa","◇"};
+    private static final String[] DRAWER_ORDER={"Welcome","History","History settings","Monitoring","Media sources","Offline recording","MQTT connection","Backup and restore","Diagnostics","About and licences","Appearance & accessibility","Privacy"};
+    private static final String[] DRAWER_ICONS={"⌂","▥","⚙","◉","▤","⇄","↔","▣","≡","ⓘ","Aa","◇"};
     private android.graphics.drawable.GradientDrawable menuShape(int fill,int edge){
         android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();
         d.setColor(fill);d.setCornerRadius(dp(10));
@@ -71,7 +71,7 @@ public class MainActivity extends Activity {
         drawerRows=new LinearLayout(this);drawerRows.setOrientation(LinearLayout.VERTICAL);scroll.addView(drawerRows);
         for(int i=0;i<DRAWER_ORDER.length;i++){
             final String name=DRAWER_ORDER[i];
-            if(!pages.containsKey(name))throw new IllegalStateException("Missing navigation page");
+            if(!pages.containsKey(name)&&!"History".equals(name))throw new IllegalStateException("Missing navigation page");
             if("Diagnostics".equals(name)){
                 View divider=new View(this);divider.setBackgroundColor(Appearance.border(this));
                 LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(-1,dp(1));line.topMargin=dp(10);line.bottomMargin=dp(8);drawerRows.addView(divider,line);
@@ -129,7 +129,7 @@ public class MainActivity extends Activity {
 
     private void showPage(String name){
         if("History".equals(name)){
-            if(!pages.containsKey(currentPage)||"History".equals(currentPage))showNativePage("Welcome");
+            if(!pages.containsKey(currentPage)||"History settings".equals(currentPage))showNativePage("Welcome");
             Intent dashboard=new Intent(this,HistoryDashboardActivity.class);
             startActivityForResult(dashboard,HISTORY_DASHBOARD);
             return;
@@ -141,7 +141,7 @@ public class MainActivity extends Activity {
         LinearLayout selected=pages.get(name);
         if(selected==null)return;
         dismissFieldKeyboard();
-        if(historyPage!=null&&!"History".equals(name))historyPage.hide();
+        if(historyPage!=null&&!"History settings".equals(name))historyPage.hide();
         currentPage=name;
         for(LinearLayout page:pages.values())page.setVisibility(page==selected?View.VISIBLE:View.GONE);
         updateNowPlayingVisibility();
@@ -149,7 +149,7 @@ public class MainActivity extends Activity {
         if(welcomeRefresh!=null)welcomeRefresh.setVisibility("Welcome".equals(name)?View.VISIBLE:View.GONE);
         menuButton.requestFocus();
         pageScroll.scrollTo(0,0);
-        if(uiResumed){restartUiRefresh();if(historyPage!=null&&"History".equals(name))historyPage.show();if("Welcome".equals(name))checkGitHubUpdate(false);}
+        if(uiResumed){restartUiRefresh();if(historyPage!=null&&"History settings".equals(name))historyPage.show();if("Welcome".equals(name))checkGitHubUpdate(false);}
     }
 
     @Override protected void onSaveInstanceState(Bundle state){
@@ -480,7 +480,7 @@ public class MainActivity extends Activity {
         nowPlayingCard=playingCard;root.removeView(playingCard);root.addView(playingCard,3);
         finishPage("Welcome");
         historyPage=new HistoryPage(this,visibleSection(root,null));
-        finishPage("History");
+        finishPage("History settings");
         LinearLayout privacyPanel=visibleSection(root,null);
         privacyPanel.addView(label("Allow screenshots and screen recording throughout AvoCARDo, including setup, backups and pairing. Revealed passwords, pairing codes and personal settings may be captured. Only share redacted screenshots. This choice stays on this device until changed.",13,MUTED));
         Switch screenshots=new Switch(this);screenshots.setText(R.string.main_allow_screenshots_throughout_app);screenshots.setTextColor(WHITE);
@@ -1367,7 +1367,7 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(request==HISTORY_DASHBOARD){
-            if(result==HistoryDashboardActivity.RESULT_HISTORY_SETTINGS)showNativePage("History");
+            if(result==HistoryDashboardActivity.RESULT_HISTORY_SETTINGS)showNativePage("History settings");
             return;
         }
         if(request==SETUP_GUIDE){if(result==RESULT_OK)recreate();return;}
@@ -1739,7 +1739,7 @@ public class MainActivity extends Activity {
         handler.removeCallbacks(update);
         handler.post(update);
     }
-    @Override protected void onResume(){super.onResume();uiResumed=true;ScreenshotPolicy.apply(this,getWindow(),revealedSecretFields>0);if(pageRoot==null)return;refreshUpdateAlerts();if(MediaListener.recoveryAllowed(this)){if(MediaListener.listenerReady)MediaListener.refreshCapture();else MediaListener.requestRecovery(this);}if(monitorSwitch!=null)monitorSwitch.setChecked(prefs.getBoolean("monitor",true));restartUiRefresh();if(historyPage!=null&&"History".equals(currentPage))historyPage.show();if("Welcome".equals(currentPage)||"About and licences".equals(currentPage))checkGitHubUpdate(false);}
+    @Override protected void onResume(){super.onResume();uiResumed=true;ScreenshotPolicy.apply(this,getWindow(),revealedSecretFields>0);if(pageRoot==null)return;refreshUpdateAlerts();if(MediaListener.recoveryAllowed(this)){if(MediaListener.listenerReady)MediaListener.refreshCapture();else MediaListener.requestRecovery(this);}if(monitorSwitch!=null)monitorSwitch.setChecked(prefs.getBoolean("monitor",true));restartUiRefresh();if(historyPage!=null&&"History settings".equals(currentPage))historyPage.show();if("Welcome".equals(currentPage)||"About and licences".equals(currentPage))checkGitHubUpdate(false);}
     @Override protected void onPause(){if(historyPage!=null)historyPage.hide();uiResumed=false;stopLan();handler.removeCallbacks(update);super.onPause();}
 
 }
