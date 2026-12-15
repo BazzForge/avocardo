@@ -1,0 +1,50 @@
+# Experimental public beta preparation
+
+AvoCARDo is an experimental test project, not a stable production release.
+Use a spare device or isolated Home Assistant configuration, with backups.
+A passed build is not a substitute for testing on your own hardware.
+
+## Compatibility evidence
+
+| Component | Evidence | Remaining limits |
+| --- | --- | --- |
+| Buddy on NVIDIA Shield | Maintainer confirmed delivery of v0.7.7; release pipeline includes installation verification | Fresh install, remote-only setup and permission lifecycle need explicit acceptance |
+| Buddy on Android phones/tablets | Android minimum API 26 (Android 8); release JVM tests and APK builds | Not a guarantee that every model or Android version works; fresh standalone install and update retention pending |
+| History on Home Assistant | Isolated Core 2026.12.2 clean install and v0.7.4-to-candidate upgrade tests | Other Core versions, legacy migration and actual Marketplace installation are not certified |
+| Now Playing | Automated JavaScript rendering and metadata regression checks | Browser/device acceptance for current release pending |
+| Marketplace | Separate distribution layouts and local packaging checks | No official catalogue listing or approved custom repository install yet |
+
+Evidence: [v0.7.7 post-merge validation](https://github.com/BazzForge/avocardo/actions/runs/49551979949).
+The [public readiness checklist](public-readiness.md) tracks the outstanding release gates.
+
+## Test plan
+
+Record the exact app version, Android/Core version, device category and pass/fail/not-tested result. Use synthetic playback titles and test credentials rather than household information.
+
+### A. Standalone Android
+
+1. Install the official signed APK on a spare phone/tablet. Complete the standalone setup without MQTT or provider credentials.
+2. Grant media access, enable a supported source and optional local recording. Play for at least two minutes, pause, resume and stop; check Now Playing and History.
+3. Close/reopen the app and verify history remains. Test revoking access and stopping background monitoring; verify the controls reflect permission changes.
+4. Export a synthetic report and clear local history. Confirm that clearing the app's copy does not imply deletion of independent exports.
+
+### B. In-place Android update
+
+1. On a test device with a signed older version, save non-sensitive test settings and record sample history. Do not uninstall.
+2. Use Check for updates and approve the native Android installer. Verify the exact new version, settings and history after reopening.
+3. With MQTT disconnected, opt into update alerts and confirm notification permission, delivery, no repeated alert for the same version and opt-out. A genuinely newer release is needed to verify delivery; otherwise record not tested.
+4. Check offline/failure behavior. Do not disable signature checks or install an unsigned replacement.
+
+### C. Android TV
+
+Repeat A and B on a spare TV or Shield test profile/device. Navigate Welcome, setup, menu, History, update controls and export using only the remote. Verify which system permissions, installation dialogs and notification behavior are actually supported. Record any unavailable document picker separately.
+
+### D. Optional Home Assistant
+
+Use an isolated test installation and a restricted MQTT account. Install the matching source ZIP using the [manual guide](home-assistant-install.md). Check Now Playing, dashboard access, synthetic history and export. Back up the configuration and database before replacing the branded integration, restart, and confirm history, settings and dashboard edits survive. Test offline download/reconnect and queued sync without duplicating playback. Do not install both History domains for the same playback sources.
+
+## Share a result safely
+
+Use the [bug report or feature request templates](https://github.com/BazzForge/avocardo/issues/new/choose). Include the test section, versions and result, a short reproduction, and only redacted technical diagnostics. Do not include broker URLs, private IPs, tokens, pairing codes, real titles, device IDs, screenshots containing personal data or full logs. For vulnerabilities follow [SECURITY.md](../SECURITY.md) rather than posting publicly.
+
+No new test results are claimed by this guide. A release may remain experimental even when all automated checks pass.
