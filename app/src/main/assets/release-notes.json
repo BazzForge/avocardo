@@ -1,4 +1,8 @@
 {
+  "0.6.1": [
+    "Public installation and privacy guides now match the experimental app, including standalone history and optional update alerts.",
+    "Fixed missing README images and links, added a public readiness checklist and automated documentation checks."
+  ],
   "0.6.0": [
     "Optional Android notifications when a verified public app update is available, without Home Assistant, MQTT or a GitHub account.",
     "Background update checks run about every six hours when Android allows. Tap a notification to open Software updates; installation remains your choice.",
