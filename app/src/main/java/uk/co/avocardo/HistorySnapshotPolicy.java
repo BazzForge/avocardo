@@ -56,6 +56,14 @@ final class HistorySnapshotPolicy {
         if("month".equals(period))return !previousPeriod(period,first,end);
         return true;
     }
+    static boolean batchComplete(int count){return count==periods().length;}
+    static String batchMessage(int count){
+        int total=periods().length;
+        if(count<0)return "History is already syncing.";
+        if(batchComplete(count))return "All four history summaries are up to date.";
+        if(count==0)return "No summaries updated. Previous downloads are kept. Check the connection and try again.";
+        return count+" of "+total+" summaries updated. Previous downloads are kept if a connection fails.";
+    }
     static boolean downloadDue(boolean fresh,long now,long lastAttempt,long lastAck,long downloadedAck){
         if(lastAttempt<0||now<lastAttempt)return true;
         long age=now-lastAttempt;

@@ -181,7 +181,7 @@ final class HistoryPage {
                 String message;
                 try{
                     int count=HistoryCache.syncAll(activity,false);
-                    message=count<0?"History is already syncing.":count==4?"All four history summaries are up to date.":count+" of 4 summaries updated. Previous downloads are kept if a connection fails.";
+                    message=HistorySnapshotPolicy.batchMessage(count);
                 }catch(Exception failure){message="Couldn’t sync history. Check your Home Assistant connection and try again.";}
                 final String result=message;
                 activity.runOnUiThread(()->{if(!activity.isDestroyed())syncStatus.setText(result);});
