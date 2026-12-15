@@ -14,3 +14,16 @@ assert.equal(report.source,"This device");
 const partial=tools.model({scope:"household",from:"2026-12-01",to:"2026-12-15",zone:"UTC",cached_ms:1,insights:{viewing_stats:{films:3,titles_partial:false}}},null,"Offline",{},x=>x);
 assert.match(partial.cards.find(c=>c.key==="ranked").rows[0].detail,/At least/);
 assert.match(partial.status,/Downloaded/);
+
+assert.equal(tools.dateRange("2026-12-01","2026-12-15","2026-12-15"),true);
+assert.equal(tools.dateRange("2026-02-30","2026-12-15","2026-12-15"),false);
+assert.equal(tools.dateRange("2026-12-16","2026-12-16","2026-12-15"),false);
+assert.equal(tools.dateRange("2026-12-15","2026-12-01","2026-12-15"),false);
+assert.equal(tools.dateRange("2024-12-15","2026-12-15","2026-12-15"),false);
+assert.deepEqual(JSON.parse(JSON.stringify(tools.rangeQuery({period:"month",provider:"Plex",device:"TV",secret:"ignore"},"2026-12-01","2026-12-12"))),{period:"custom",start:"2026-12-01",end:"2026-12-12",provider:"Plex",device:"TV"});
+assert.equal(tools.exactRange({from:"2026-12-01",to:"2026-12-12"},"2026-12-01","2026-12-12"),true);
+assert.equal(tools.exactRange({from:"2026-12-02",to:"2026-12-12"},"2026-12-01","2026-12-12"),false);
+const dialog=p=>fs.readFileSync(p,"utf8").split("  openHistoryExport(){")[1].split("\n  }")[0];
+assert.equal(dialog(paths[0]),dialog(paths[1]));
+assert.match(dialog(paths[0]),/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+assert.match(dialog(paths[0]),/flex-direction:row;justify-content:flex-start/);

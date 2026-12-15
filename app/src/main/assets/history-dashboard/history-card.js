@@ -1,6 +1,6 @@
 /* Optional, local Lovelace card for the History overview API. */
 // Modified 2026-12-14: private standalone History panels.
-const frontendVersion="0.6.9";
+const frontendVersion="0.7.0";
 const panelModes=[["overview","Full overview"],["totals","Total playback"],["trend","Viewing over time"],["habits","Viewing habits"],["provider","Apps used"],["device","Devices used"],["type","Content types"],["genre","All genres"],["recent","Recent activity"],["heatmap","Viewing heatmap"],["ranked","Viewing statistics"],["comparison","Period comparison"],["insights","Viewing insights"],["music","Listening statistics"],["film_genres","Film genres"],["tv_genres","TV show genres"]];
 // Share only in-flight requests within the same authenticated HA connection.
 // Never retain household history after a request completes; Refresh stays fresh.
@@ -124,6 +124,18 @@ const HistoryExportTools=(()=>{
     add("music",["music","podcast","audiobook"].map((k,i)=>row(["Music","Podcasts","Audiobooks"][i],num(groups.type?.[k]))),"Recorded listening time.");
     return {source,from:data.from,to:data.to,zone,status:status.join(" · "),filters:filterText,cards};
   }
+
+  function dateRange(start,end,today){
+    const parse=v=>{if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v))return NaN;const ms=Date.parse(v+"T00:00:00Z");return Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===v?ms:NaN;};
+    const first=parse(start),last=parse(end),now=parse(today);
+    return Number.isFinite(first)&&Number.isFinite(last)&&Number.isFinite(now)&&first<=last&&last<=now&&last-first<730*86400000;
+  }
+  function rangeQuery(query,start,end){
+    const result={period:"custom",start,end};
+    for(const key of ["provider","device","type","genre"])if(typeof query?.[key]==="string"&&query[key])result[key]=query[key];
+    return result;
+  }
+  function exactRange(data,start,end){return !!data&&data.from===start&&data.to===end;}
   function csvCell(value){let s=String(value??"");if(/^[\s\u200b\ufeff]*[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
   function csv(report,cards){
     const lines=["card,label,seconds,count,detail,source,from,to,timezone,status,filters"];
@@ -194,7 +206,7 @@ const HistoryExportTools=(()=>{
     const mime={csv:"text/csv",pdf:"application/pdf",jpg:"image/jpeg"}[format],url=URL.createObjectURL(new Blob([bytes],{type:mime}));
     const a=document.createElement("a");a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
-  return {keys,labels,model,csv,save};
+  return {keys,labels,model,csv,save,dateRange,rangeQuery,exactRange};
 })();
 // END SHARED HISTORY EXPORT
 
@@ -203,27 +215,92 @@ class AvocardoHistoryQueryCard extends HTMLElement {
   openHistoryExport(){
     if(!this.latestData||!this.lastQuery||this.submitButton?.disabled||this.layoutDraft){if(this.status)this.status.textContent="Finish loading history before exporting.";return;}
     const root=this.shadowRoot;if(!root||root.querySelector(".history-export-dialog"))return;
-    let report;try{report=HistoryExportTools.model(this.latestData,this.compareData,this.comparisonNote,this.lastQuery,key=>this.deviceLabel(key));}catch{this.status.textContent="No report available to export.";return;}
+    const original=this.latestData,query={...this.lastQuery},originalPrevious=this.compareData,originalNote=this.comparisonNote,connection=this.connection;
+    const makeReport=(data,previous,note,q)=>HistoryExportTools.model(data,previous,note,q,key=>this.deviceLabel(key));
+    let report,today;try{
+      report=makeReport(original,originalPrevious,originalNote,query);
+      const parts=new Intl.DateTimeFormat("en-CA",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:report.zone}).formatToParts(new Date());
+      const date=Object.fromEntries(parts.map(p=>[p.type,p.value]));today=date.year+"-"+date.month+"-"+date.day;
+    }catch{this.status.textContent="No report available to export.";return;}
     const dialog=element("dialog",root);dialog.className="history-export-dialog";
-    const style=element("style",dialog);style.textContent=".history-export-dialog{width:min(440px,92vw);max-height:86vh;overflow:auto;padding:18px;border:1px solid var(--ht-line,#405546);border-radius:16px;background:var(--av-panel,#202823);color:var(--av-text,#f4f7f3)}.history-export-dialog::backdrop{background:#0009}.history-export-dialog label{display:flex;align-items:center;gap:10px;padding:7px 0}.history-export-dialog input{width:20px;height:20px;accent-color:#82b84e}.history-export-dialog button{margin:4px;padding:9px 13px;border:1px solid var(--av-line,#405546);border-radius:8px;background:var(--av-panel,#263b2c);color:inherit}.history-export-dialog select{padding:8px;width:100%;margin:8px 0}.history-export-dialog p{margin:8px 0;font-size:13px}";
-    element("h3",dialog,"Export history");
-    element("p",dialog,report.source+" · "+report.from+" to "+report.to);
-    element("p",dialog,"Choose the cards to include. Exports may contain private titles. CSV includes available rows; PDF and JPG are compact visual summaries.");
-    const all=element("button",dialog,"Clear all");all.type="button";
-    const list=element("div",dialog),choices=[];
+    const style=element("style",dialog);style.textContent=`
+      .history-export-dialog{box-sizing:border-box;width:min(540px,94vw);max-height:88vh;max-height:88dvh;margin:auto;padding:0;overflow:hidden;border:1px solid var(--ht-line,#405546);border-radius:16px;background:var(--av-panel,#202823);color:var(--av-text,#f4f7f3)}
+      .history-export-dialog::backdrop{background:#0009}
+      .history-export-dialog[open]{display:flex;flex-direction:column}
+      .history-export-dialog .export-header,.history-export-dialog .export-footer{flex:0 0 auto;padding:12px 14px;background:var(--av-panel,#202823)}
+      .history-export-dialog .export-header{border-bottom:1px solid var(--av-line)}
+      .history-export-dialog .export-footer{border-top:1px solid var(--av-line);display:grid;gap:8px}
+      .history-export-dialog .export-body{padding:10px 14px;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+      .history-export-dialog p{margin:4px 0;font-size:12px;line-height:1.35}
+      .history-export-dialog .export-dates,.history-export-dialog .export-cards,.history-export-dialog .export-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+      .history-export-dialog .export-dates label{display:flex;flex-direction:column;align-items:stretch;gap:4px;font-size:12px;padding:0;margin:0}
+      .history-export-dialog input[type=date],.history-export-dialog select{box-sizing:border-box;width:100%;min-width:0;min-height:38px;padding:6px;font-size:13px;color:var(--av-text);background:var(--av-panel);border:1px solid var(--av-line);border-radius:7px}
+      .history-export-dialog .export-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0 6px}
+      .history-export-dialog .export-heading button{width:auto;min-height:32px;padding:5px 9px}
+      .history-export-dialog .export-cards label{display:flex;flex-direction:row;justify-content:flex-start;align-items:center;text-align:left;gap:7px;min-height:42px;padding:6px;margin:0;border:1px solid var(--av-line);border-radius:7px;font-size:12px;line-height:1.2;color:var(--av-text);cursor:pointer}
+      .history-export-dialog .export-cards input[type=checkbox]{appearance:auto;flex:0 0 18px;width:18px;height:18px;min-width:18px;min-height:18px;margin:0;padding:0;accent-color:#82b84e;cursor:pointer}
+      .history-export-dialog .export-cards span{min-width:0;overflow-wrap:anywhere}
+      .history-export-dialog button{margin:0;min-height:38px;border:1px solid var(--av-line);border-radius:8px;background:var(--av-panel);color:var(--av-text)}
+      .history-export-dialog .export-save{background:var(--av-accent,#a4d86b);color:#152513;border-color:transparent}
+      .history-export-dialog .export-message:empty{display:none}
+      @media(max-height:460px){.history-export-dialog .export-header,.history-export-dialog .export-footer{padding:6px 12px}.history-export-dialog .export-body{padding:6px 12px}}
+`;
+    const header=element("div",dialog);header.className="export-header";
+    element("h3",header,"Export history");element("p",header,report.source+" · "+report.zone);
+    const body=element("div",dialog);body.className="export-body";
+    element("h3",body,"Date range");
+    const dates=element("div",body);dates.className="export-dates";
+    const start=element("input",element("label",dates,"From"));start.type="date";start.value=report.from;start.max=today;
+    const end=element("input",element("label",dates,"To"));end.type="date";end.value=report.to;end.max=today;
+    element("p",body,"Defaults to the displayed dates. Changing dates loads a separate report using the current filters.");
+    const heading=element("div",body);heading.className="export-heading";
+    const count=element("strong",heading,"Cards");
+    const all=element("button",heading,"Clear all");all.type="button";
+    const list=element("div",body);list.className="export-cards";const choices=[];
     for(const card of report.cards){const label=element("label",list),check=element("input",label);check.type="checkbox";check.checked=true;element("span",label,card.title);choices.push(check);}
-    const sync=()=>{all.textContent=choices.some(c=>c.checked)?"Clear all":"Select all";};
+    const sync=()=>{const selected=choices.filter(c=>c.checked).length;count.textContent="Cards ("+selected+"/"+choices.length+")";all.textContent=selected?"Clear all":"Select all";};
     choices.forEach(c=>c.addEventListener("change",sync));
-    all.addEventListener("click",()=>{const on=!choices.some(c=>c.checked);choices.forEach(c=>c.checked=on);sync();});
-    const format=element("select",dialog);format.setAttribute("aria-label","Export format");
+    all.addEventListener("click",()=>{const on=!choices.some(c=>c.checked);choices.forEach(c=>c.checked=on);sync();});sync();
+    element("p",body,"Exports may contain private titles. CSV includes available rows; PDF and JPG are compact visual summaries.");
+    const footer=element("div",dialog);footer.className="export-footer";
+    const format=element("select",footer);format.setAttribute("aria-label","Export format");
     for(const [value,label] of [["csv","CSV · Spreadsheet"],["pdf","PDF · Report"],["jpg","JPG · Image"]])element("option",format,label).value=value;
-    const message=element("p",dialog);message.setAttribute("role","status");
-    const cancel=element("button",dialog,"Cancel");cancel.type="button";cancel.addEventListener("click",()=>dialog.close());
-    const save=element("button",dialog,"Export");save.type="button";save.addEventListener("click",()=>{
-      const selected=report.cards.filter((_,i)=>choices[i].checked);if(!selected.length){message.textContent="Choose at least one card.";return;}
-      try{HistoryExportTools.save(report,selected,format.value,this.connection);dialog.close();}catch(e){message.textContent="Couldn’t export. Try fewer cards or CSV.";}
+    const message=element("p",footer);message.className="export-message";message.setAttribute("role","status");
+    const actions=element("div",footer);actions.className="export-actions";
+    const cancel=element("button",actions,"Cancel");cancel.type="button";cancel.addEventListener("click",()=>dialog.close());
+    const save=element("button",actions,"Export");save.type="button";save.className="export-save";
+    save.addEventListener("click",async()=>{
+      const selectedKeys=new Set(report.cards.filter((_,i)=>choices[i].checked).map(c=>c.key));
+      if(!selectedKeys.size){message.textContent="Choose at least one card.";return;}
+      const first=start.value,last=end.value,kind=format.value;
+      if(!HistoryExportTools.dateRange(first,last,today)){message.textContent="Choose valid dates, up to 730 days, ending today or earlier.";return;}
+      save.disabled=true;start.disabled=end.disabled=format.disabled=all.disabled=true;choices.forEach(c=>c.disabled=true);
+      try{
+        let output=report;
+        if(!HistoryExportTools.exactRange(original,first,last)){
+          message.textContent="Loading selected dates…";
+          const requested=HistoryExportTools.rangeQuery(query,first,last);
+          const args={type:"avocardo_history/overview",query:requested};if(this.config.entry_id)args.entry_id=this.config.entry_id;
+          let data;
+          try{data=await requestOverview(connection,args);}catch{if(dialog.open)message.textContent="Selected range unavailable. Connect to Home Assistant for other household dates, or use retained dates.";return;}
+          if(!dialog.open||!this.isConnected||connection!==this.connection)return;
+          if(!HistoryExportTools.exactRange(data,first,last)){message.textContent="Available range is "+String(data?.from||"unknown")+" to "+String(data?.to||"unknown")+". Choose those dates or a shorter retained range.";return;}
+          let previous=null,note="Previous range unavailable.";
+          if(selectedKeys.has("comparison")&&!data.cached_ms){
+            const day=86400000,f=Date.parse(first+"T00:00:00Z"),l=Date.parse(last+"T00:00:00Z"),span=l-f+day;
+            const pStart=new Date(f-span).toISOString().slice(0,10),pEnd=new Date(f-day).toISOString().slice(0,10);
+            const pArgs={...args,query:HistoryExportTools.rangeQuery(query,pStart,pEnd)};
+            try{const candidate=await requestOverview(connection,pArgs);if(HistoryExportTools.exactRange(candidate,pStart,pEnd))previous=candidate;}catch{}
+          }
+          if(!dialog.open||!this.isConnected||connection!==this.connection)return;
+          output=makeReport(data,previous,note,requested);
+        }
+        HistoryExportTools.save(output,output.cards.filter(c=>selectedKeys.has(c.key)),kind,connection);dialog.close();
+      }catch{if(dialog.open)message.textContent="Couldn’t export. Try fewer cards or CSV.";}
+      finally{if(dialog.open){save.disabled=false;start.disabled=end.disabled=format.disabled=all.disabled=false;choices.forEach(c=>c.disabled=false);}}
     });
     dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();
+    body.scrollTop=0;
   }
 
   static getConfigElement() { return document.createElement("avocardo-history-query-editor"); }
