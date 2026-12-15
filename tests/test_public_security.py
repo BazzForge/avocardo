@@ -74,6 +74,28 @@ class PublicSecurity(unittest.TestCase):
                 self.assertIn('setRequestProperty("Cache-Control","no-store, no-cache")', request)
                 self.assertIn("setInstanceFollowRedirects(false)", request)
 
+    def test_device_recovery_remains_explicit_and_local(self):
+        root = MAIN / "java/uk/co/avocardo"
+        recovery = (root / "DeviceRecoveryActivity.java").read_text()
+        journal = (root / "OfflineJournal.java").read_text()
+        setup = (root / "SetupActivity.java").read_text()
+        activity = (root / "MainActivity.java").read_text()
+        manifest = ET.parse(MAIN / "AndroidManifest.xml").getroot()
+        screen = next(a for a in manifest.findall("application/activity")
+                      if a.get(A+"name") == ".DeviceRecoveryActivity")
+        self.assertEqual(screen.get(A+"exported"), "false")
+        self.assertIn("HouseholdHistory.origin(base)", recovery)
+        self.assertIn("setInstanceFollowRedirects(false)", recovery)
+        self.assertIn("setUseCaches(false)", recovery)
+        self.assertIn('setRequestProperty("Authorization","Bearer "+token)', recovery)
+        self.assertIn('putBoolean("mqtt_enabled",false)', recovery)
+        self.assertNotIn('putBoolean("mqtt_enabled",true)', recovery)
+        self.assertIn('prefs.getBoolean("offline_journal_enabled",false)', recovery)
+        self.assertIn("journal.canChangeIdentity()", recovery)
+        self.assertIn('count(db)==0&&meta(db,"destination")==null', journal)
+        self.assertIn("DeviceRecoveryActivity.class", setup)
+        self.assertIn("DeviceRecoveryActivity.class", activity)
+
     def test_automatic_backup_excludes_app_storage(self):
         rules = ET.parse(MAIN / "res/xml/data_extraction_rules.xml").getroot()
         self.assertEqual([n.tag for n in rules], ["cloud-backup","device-transfer"])
