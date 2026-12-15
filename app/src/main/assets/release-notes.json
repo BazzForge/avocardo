@@ -1,4 +1,9 @@
 {
+  "0.9.0": [
+    "Added release APK integrity checks that compare the embedded History dashboard, legal notices and release notes against the exact candidate source.",
+    "Expanded automated frontend checks for Android History display, provider attribution and Plex status hints.",
+    "Release candidate preparation only. Experimental warnings remain until physical device acceptance, provider and security review, and Marketplace validation are complete."
+  ],
   "0.8.0": [
     "Added a public beta testing guide with a compatibility evidence matrix and reproducible Android, Android TV and Home Assistant test scenarios.",
     "Improved public bug report guidance, safe diagnostic reporting and setup documentation.",
