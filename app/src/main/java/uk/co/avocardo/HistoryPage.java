@@ -403,9 +403,10 @@ final class HistoryPage {
     private void render(JSONObject report,boolean shared){
         deviceNames=report.optJSONObject("device_names");
         long stamp=report.optLong("cached_ms",report.optLong("downloaded_ms",0));
-        if(!shared)stamp=System.currentTimeMillis();
+        boolean downloaded=shared&&stamp>0&&!report.optBoolean("cache_unavailable");
+        if(!downloaded)stamp=report.optLong("updated_ms",System.currentTimeMillis());
         String date=stamp>0?DateTimeFormatter.ofPattern("dd MMM uuuu HH:mm",Locale.UK).withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(stamp)):"";
-        versionLine.setText("v"+BuildConfig.VERSION_NAME+(date.isEmpty()?"":" - "+(shared?"Downloaded ":"Updated ")+date));
+        versionLine.setText("v"+BuildConfig.VERSION_NAME+(date.isEmpty()?"":" - "+(downloaded?"Downloaded ":"Updated ")+date));
         java.util.List<String> notices=new ArrayList<>();
         double pending=report.optDouble("pending_seconds",0);
         if(shared){
