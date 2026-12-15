@@ -48,6 +48,19 @@ class PublicSecurity(unittest.TestCase):
         self.assertEqual(root[1][0].text,"127.0.0.1")
         self.assertEqual(root[1][0].attrib,{"includeSubdomains":"false"})
 
+    def test_provider_requests_disable_http_cache_and_redirects(self):
+        # Static boundary guard: actual runtime and proxy behavior need device tests.
+        for name in ("MetadataEnricher.java", "ConnectionChecks.java"):
+            with self.subTest(name=name):
+                code = (MAIN / "java/uk/co/avocardo" / name).read_text()
+                self.assertEqual(code.count(".openConnection()"), 1)
+                start = code.index(".openConnection()")
+                end = code.index(".getResponseCode()", start)
+                request = code[start:end]
+                self.assertIn("setUseCaches(false)", request)
+                self.assertIn('setRequestProperty("Cache-Control","no-store, no-cache")', request)
+                self.assertIn("setInstanceFollowRedirects(false)", request)
+
     def test_automatic_backup_excludes_app_storage(self):
         rules = ET.parse(MAIN / "res/xml/data_extraction_rules.xml").getroot()
         self.assertEqual([n.tag for n in rules], ["cloud-backup","device-transfer"])
