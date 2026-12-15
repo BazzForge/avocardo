@@ -39,7 +39,7 @@ final class TvLicenceDialog extends Dialog {
         // A TV remote needs scrolling, not text-selection handles or clickable spans.
         body.setTextIsSelectable(false);body.setAutoLinkMask(0);body.setLinksClickable(false);body.setFocusable(false);
         body.setPadding(dp(8),dp(4),dp(12),dp(8));
-        scroll=new ScrollView(owner);scroll.setVerticalScrollBarEnabled(true);scroll.setScrollbarFadingEnabled(false);scroll.setFocusable(false);
+        scroll=VisibleScrollbars.create(owner);scroll.setFocusable(false);
         scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
         View line=new View(owner);line.setBackgroundColor(Appearance.border(owner));root.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));
