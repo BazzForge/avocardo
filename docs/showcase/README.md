@@ -42,6 +42,18 @@ Actual interface captures, with fictional Studio data for Now Playing and Histor
 
 [YouTube and SmartTube colour choices.](now-playing/app-colours/youtube-smarttube-colours.webp)
 
+## Home Assistant card editor
+
+Device and entity labels anonymised. Sample media previews.
+
+[Setup — Choose the playback state sensor, artwork entity and device title.](card-editor/setup.webp)
+
+[Layout — Adjust presets, metadata layout, card dimensions, grid columns, padding and spacing.](card-editor/layout.webp)
+
+[Appearance — Customise background opacity, text and accent colours, including app-specific colours.](card-editor/appearance.webp)
+
+[Media — Select the metadata fields to display, including film, TV and music information.](card-editor/media.webp)
+
 ## AvoCARDo History
 
 [Fictional playback totals, trend and ranked titles.](history/demo-gallery/overview-trends.webp)
