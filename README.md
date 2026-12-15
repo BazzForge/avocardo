@@ -49,6 +49,7 @@ An Android and Android TV app that helps bridge the gap between media applicatio
 - [What is AvoCARDo?](#what-is-avocardo)
 - [Key features](#key-features)
 - [A first look — screenshots](#a-first-look)
+- [Recent improvements and testing](#recent-improvements-and-testing)
 - [Supported media sources](#supported-media-sources)
 - [Your data, your home](#your-data-your-home)
 - [How it works](#how-it-works)
@@ -57,7 +58,6 @@ An Android and Android TV app that helps bridge the gap between media applicatio
   - [Phone-to-TV QR setup](#set-up-on-your-phone-scan-your-tv-and-youre-ready)
   - [Saved devices and identity recovery](#saved-devices-and-identity-recovery)
 - [Make it your own](#make-it-your-own)
-- [Recent improvements and testing](#recent-improvements-and-testing)
 - [Media information and artwork](#media-information-and-artwork)
 - [Frequently asked questions](#frequently-asked-questions)
 - [Feedback and contributions](#feedback-and-contributions)
@@ -138,6 +138,25 @@ The Home Assistant editor lets you adjust the layout, colours and visible media 
 <p align="center"><a href="docs/showcase/buddy/media-sources.webp"><img src="docs/showcase/buddy/media-sources.webp" width="245" alt="Buddy media source selection"></a> <a href="docs/showcase/buddy/history-export.webp"><img src="docs/showcase/buddy/history-export.webp" width="245" alt="Buddy date ranges and export selection"></a> <a href="docs/showcase/buddy/backup-restore.webp"><img src="docs/showcase/buddy/backup-restore.webp" width="245" alt="Buddy encrypted backup and pairing setup"></a></p>
 
 **[Explore the complete screenshot gallery](docs/showcase.md)** · **[Example exported report](docs/showcase/history/features/history-report-redacted.webp)** · [Latest release](https://github.com/BazzForge/avocardo/releases/latest)
+
+<a name="recent-improvements-and-testing"></a>
+
+## <img src="docs/assets/avocado/features.png" width="38" alt=""> Recent improvements and testing
+
+- **History (v0.6.9–v0.7.2):** CSV, PDF and JPG exports, selected cards, date ranges and matching chart colours.
+- **Installation and updates (v0.7.3–v0.7.6):** separate experimental HA packages, clean install and restart-upgrade checks, improved retry behaviour and Marketplace packaging preparation.
+- **Security and release checks (v0.7.7–v0.9.1):** stricter MQTT request parsing, privacy regression checks, APK asset integrity and exact dependency inventory review.
+- **Interface and History (v0.9.2–v0.9.6):** persistent scrollbars, balanced Android History margins, calendar-aware comparisons, friendlier missing-history states, covered offline household comparisons and a simplified navigation menu. See the release notes for details.
+
+- **Navigation (v0.9.16 candidate):** software updates and troubleshooting share Diagnostics & updates; About and licences retains project information and attribution.
+- **History display repair (v0.9.15):** live household reports include recovered SmartTube display titles; offline snapshots exclude external display metadata. Matched public TMDB/TVmaze posters are loaded natively with provider consent and bounded visible-list memory caching. Device validation pending.
+- **Interface refinements (v0.9.14):** consistent native action spacing, grouped navigation, simpler settings panels, reduced idle UI refresh work and background Now Playing artwork decoding. Device performance and visual acceptance pending.
+- **Avocado Soft (v0.9.13):** warm cream and olive-green light theme, matching dark palette, rounded flat native controls and QR action tiles. API-27+ navigation-bar styling is isolated from the Android 8.0 base theme. Phone and TV visual acceptance pending.
+- **Device identity (v0.9.11–v0.9.12):** encrypted saved-device lists, targeted settings transfers, retained MQTT discovery import and improved recipient selection visibility. Physical-device validation of the discovery workflow remains outstanding.
+
+**Maintainer testing — v0.9.1:** All seven reported checks passed, covering Welcome/Now Playing, History and thumbnails, exports, settings, retained history after updating, Shield remote navigation and Samsung update checking. These results do not certify clean installations, other devices or official Marketplace availability.
+
+See [release notes](https://github.com/BazzForge/avocardo/releases), [device acceptance and readiness](docs/public-readiness.md) and [beta test guide](docs/beta-testing.md). The project remains experimental.
 
 <a name="supported-media-sources"></a>
 
@@ -312,25 +331,6 @@ Or create your own theme using the built-in colour editor, with individual colou
 Whether you prefer a minimalist media card or a comprehensive statistics dashboard, you can make AvoCARDo your own.
 
 **[Explore the visual showcase](docs/showcase.md)** — real device screenshots are planned; the existing artwork is illustrative.
-
-<a name="recent-improvements-and-testing"></a>
-
-## <img src="docs/assets/avocado/features.png" width="38" alt=""> Recent improvements and testing
-
-- **History (v0.6.9–v0.7.2):** CSV, PDF and JPG exports, selected cards, date ranges and matching chart colours.
-- **Installation and updates (v0.7.3–v0.7.6):** separate experimental HA packages, clean install and restart-upgrade checks, improved retry behaviour and Marketplace packaging preparation.
-- **Security and release checks (v0.7.7–v0.9.1):** stricter MQTT request parsing, privacy regression checks, APK asset integrity and exact dependency inventory review.
-- **Interface and History (v0.9.2–v0.9.6):** persistent scrollbars, balanced Android History margins, calendar-aware comparisons, friendlier missing-history states, covered offline household comparisons and a simplified navigation menu. See the release notes for details.
-
-- **Navigation (v0.9.16 candidate):** software updates and troubleshooting share Diagnostics & updates; About and licences retains project information and attribution.
-- **History display repair (v0.9.15):** live household reports include recovered SmartTube display titles; offline snapshots exclude external display metadata. Matched public TMDB/TVmaze posters are loaded natively with provider consent and bounded visible-list memory caching. Device validation pending.
-- **Interface refinements (v0.9.14):** consistent native action spacing, grouped navigation, simpler settings panels, reduced idle UI refresh work and background Now Playing artwork decoding. Device performance and visual acceptance pending.
-- **Avocado Soft (v0.9.13):** warm cream and olive-green light theme, matching dark palette, rounded flat native controls and QR action tiles. API-27+ navigation-bar styling is isolated from the Android 8.0 base theme. Phone and TV visual acceptance pending.
-- **Device identity (v0.9.11–v0.9.12):** encrypted saved-device lists, targeted settings transfers, retained MQTT discovery import and improved recipient selection visibility. Physical-device validation of the discovery workflow remains outstanding.
-
-**Maintainer testing — v0.9.1:** All seven reported checks passed, covering Welcome/Now Playing, History and thumbnails, exports, settings, retained history after updating, Shield remote navigation and Samsung update checking. These results do not certify clean installations, other devices or official Marketplace availability.
-
-See [release notes](https://github.com/BazzForge/avocardo/releases), [device acceptance and readiness](docs/public-readiness.md) and [beta test guide](docs/beta-testing.md). The project remains experimental.
 
 <a name="media-information-and-artwork"></a>
 
