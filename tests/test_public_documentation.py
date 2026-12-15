@@ -6,7 +6,7 @@ from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ("README.md", "SECURITY.md", "docs/quick-start.md",
-        "docs/help-and-privacy.md", "docs/public-readiness.md", "docs/showcase.md",
+        "docs/help-and-privacy.md", "docs/public-readiness.md", "docs/beta-testing.md", "docs/showcase.md",
         "docs/home-assistant-install.md", "docs/marketplace.md",
         "home-assistant-card/README.md", "home-assistant-history/README.md")
 LINK = re.compile(r'\]\(([^)\s]+)\)|\b(?:src|href)="([^"]+)"')
@@ -26,3 +26,10 @@ class PublicDocumentationTest(unittest.TestCase):
                     self.assertTrue(dest.exists(), f"Missing local destination: {target}")
     def test_experimental_warning_retained(self):
         self.assertIn("DO NOT INSTALL ON PRODUCTION SYSTEMS", (ROOT / "README.md").read_text())
+
+    def test_beta_readiness_not_claimed_as_certified(self):
+        guide = (ROOT / "docs/beta-testing.md").read_text()
+        self.assertIn("No new test results are claimed", guide)
+        self.assertIn("No official catalogue listing", guide)
+        self.assertIn("Fresh Android installation", (ROOT / "docs/public-readiness.md").read_text())
+        self.assertIn("docs/beta-testing.md", (ROOT / "README.md").read_text())

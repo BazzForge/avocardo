@@ -13,6 +13,9 @@ Status: experimental test releases. This is a living acceptance record, not a ce
 - [x] Component package CI validation: v0.7.3 run 49526643528 completed successfully; package artifact 16871770935 generated, with reproducibility and checksum checks.
 - [x] Real HA 2026.12.2 clean package smoke test and full restart upgrade from v0.7.4: validated in v0.7.6 run 49550637730. Synthetic history, settings, dashboard identity and resource preservation verified in isolated CI. Physical device and legacy migration acceptance are separate.
 
+- [x] v0.7.7 public release and post-merge validation, with maintainer-confirmed Shield delivery.
+- [x] Documented beta acceptance scenarios and compatibility evidence: [beta testing guide](beta-testing.md). This is a test plan, not completed device acceptance.
+
 ## Before recommending general installation
 
 - [ ] Fresh Android installation with no Home Assistant or MQTT: setup, permissions, local recording, history and clear controls.
