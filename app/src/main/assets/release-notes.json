@@ -1,4 +1,8 @@
 {
+  "0.7.3": [
+    "Added separate experimental Home Assistant installation package generation for Now Playing and History, with source-commit provenance and checksums.",
+    "Added reproducibility and installation-file checks in CI. Marketplace listing and clean installation validation remain pending."
+  ],
   "0.7.2": [
     "PDF and JPG History exports now use the dashboard's multicolour chart palette, including matching app and genre colours.",
     "Other exported bar charts use the same rotating colour palette, while the heatmap keeps its intensity shading. The same improvements apply to Android and Home Assistant."

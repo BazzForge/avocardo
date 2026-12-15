@@ -12,9 +12,17 @@ AvoCARDo's source of truth is the [public BazzForge/avocardo repository](https:/
 
 The repository also includes a legacy compatibility integration. Do not install both History domains for the same playback sources.
 
+## Experimental component packages
+
+The repository now includes `tools/package_ha.py`, which builds two separate ZIPs from a committed source tree: the branded History integration and Now Playing dashboard module. Run `python3 tools/package_ha.py --output /tmp/avocardo-ha-packages` from the source repository. The validation workflow produces these as CI artifacts, with SHA256SUMS and source-commit provenance. These are not yet additional assets on the signed APK release.
+
+The History tree contains exactly one integration and its branding, translations and runtime assets. The Now Playing tree uses `dist/avocardo-now-playing.js` for a prospective repository named `avocardo-now-playing`, without changing the custom card type. Both retain the licence and notice files. The package builder fails if an unreviewed integration file is introduced.
+
+Current HACS publishing rules: [Integrations](https://www.hacs.xyz/docs/publish/integration/) and [Dashboard plugins](https://www.hacs.xyz/docs/publish/plugin/). The combined source repo remains the single development source. No separate repository or Marketplace listing has been created.
+
 ## Proposed catalogue distribution
 
-Separate installable Dashboard/plugin and Integration packages may be needed for catalogue validation. Do not assume that the combined development repository or its existing hacs.json is an approved catalogue listing. Separate repositories, if needed, should be generated from this public source rather than maintained as independent forks. No new repository or listing has been created by this documentation change.
+Separate installable Dashboard/plugin and Integration repositories are required for the proposed standard HACS routes; the generated trees prepare for that step. Do not assume that the combined development repository or its existing hacs.json is an approved catalogue listing. Separate repositories, if needed, should be generated from this public source rather than maintained as independent forks. No new repository or listing has been created by this documentation change.
 
 Before claiming Marketplace/HACS availability, verify the current official packaging rules, build narrowly scoped component packages, run the official validators, test installation and upgrades on a disposable Home Assistant instance, and verify the actual public listing or supported custom-repository route. Do not advertise one-click installation until that route is tested.
 

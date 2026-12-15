@@ -30,6 +30,18 @@ jobs:
         run: |
           node --check home-assistant-card/viewmetry-card.js
           node tests/now-playing-media.test.cjs
+      - name: Build experimental Home Assistant packages
+        run: |
+          python3 tools/package_ha.py --output "$RUNNER_TEMP/avocardo-ha-packages"
+          cd "$RUNNER_TEMP/avocardo-ha-packages"
+          sha256sum --check SHA256SUMS
+      - name: Retain validated package artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: avocardo-ha-packages
+          path: ${{ runner.temp }}/avocardo-ha-packages/
+          if-no-files-found: error
+          retention-days: 14
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 30
