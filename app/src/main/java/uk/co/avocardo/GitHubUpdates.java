@@ -24,6 +24,11 @@ import org.json.JSONObject;
 final class GitHubUpdates {
     static final String TOKEN="github_update_token";
     static final long CHECK_INTERVAL_MS=6L*60*60*1000;
+    static final long RETRY_INTERVAL_MS=15L*60*1000, RATE_LIMIT_INTERVAL_MS=60L*60*1000;
+    static final class CheckUnavailable extends java.io.IOException {
+        final boolean rateLimited;
+        CheckUnavailable(boolean rateLimited){super(rateLimited?"Update rate limited":"Update check unavailable");this.rateLimited=rateLimited;}
+    }
     static final String CERT="033894eeefc607378ba064f39b33606b81a3f97776fe9e59f4e7c92b196d6ffe";
     private static final String API="https://api.github.com/repos/BazzForge/avocardo";
     static final String RELEASES="/releases?per_page=30";
@@ -47,7 +52,13 @@ final class GitHubUpdates {
         }
         return 0;
     }
-    static boolean due(long now,long last){return MonitoringPolicy.due(now,last,CHECK_INTERVAL_MS);}
+    static boolean due(long now,long last){return due(now,last,CHECK_INTERVAL_MS);}
+    static boolean due(long now,long last,long interval){return MonitoringPolicy.due(now,last,interval);}
+    static long retryInterval(boolean successful,boolean rateLimited){return successful?CHECK_INTERVAL_MS:rateLimited?RATE_LIMIT_INTERVAL_MS:RETRY_INTERVAL_MS;}
+    static boolean isRateLimited(int status,String remaining,String retryAfter){
+        return status==429||status==403&&("0".equals(remaining)||(retryAfter!=null&&!retryAfter.trim().isEmpty()));
+    }
+    static boolean rateLimited(Exception failure){return failure instanceof CheckUnavailable&&((CheckUnavailable)failure).rateLimited;}
     static boolean hash(String value){return value!=null&&value.matches("[a-f0-9]{64}");}
     static Candidate check(String installed,long installedCode)throws Exception{return check(installed,installedCode,true);}
     static Candidate check(String installed,long installedCode,boolean includeNotes)throws Exception{
@@ -165,7 +176,8 @@ final class GitHubUpdates {
         HttpsURLConnection c=connect(new URL(API+path),"application/vnd.github+json");
         long deadline=SystemClock.elapsedRealtime()+30000;
         try{
-            if(c.getResponseCode()!=200)throw new java.io.IOException("Update check unavailable");
+            int status=c.getResponseCode();
+            if(status!=200)throw new CheckUnavailable(isRateLimited(status,c.getHeaderField("X-RateLimit-Remaining"),c.getHeaderField("Retry-After")));
             try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
                 byte[] buf=new byte[8192];
                 for(int n;(n=in.read(buf))!=-1;){

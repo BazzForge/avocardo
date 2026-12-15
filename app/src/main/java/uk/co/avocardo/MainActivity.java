@@ -1047,7 +1047,7 @@ public class MainActivity extends Activity {
     private boolean updateDownloading;
     private java.util.concurrent.Future<?> updateDownloadRequest;
     private GitHubUpdates.Candidate availableUpdate;
-    private long lastGitHubCheck=-1;
+    private long lastGitHubCheck=-1, gitHubCheckInterval=GitHubUpdates.CHECK_INTERVAL_MS;
     private boolean updateChecking,updateDisabledInProcess;
     private int updateGeneration;
     private java.util.concurrent.Future<?> updateRequest;
@@ -1073,20 +1073,27 @@ public class MainActivity extends Activity {
         if(updateStatus==null||updateChecking||updateDownloading||isDestroyed())return;
         if(updateDisabledInProcess)return;
         long now=android.os.SystemClock.elapsedRealtime();
-        if(!manual&&!GitHubUpdates.due(now,lastGitHubCheck))return;
+        if(!GitHubUpdates.due(now,lastGitHubCheck,gitHubCheckInterval)
+            &&(!manual||gitHubCheckInterval==GitHubUpdates.RATE_LIMIT_INTERVAL_MS)){
+            if(manual)setUpdateMessage("GitHub is limiting update checks. Please try again later.");
+            return;
+        }
         updateChecking=true;lastGitHubCheck=now;
         setUpdateMessage("Checking for updates…");setInstallEnabled(false);
         final int generation=updateGeneration;
         java.lang.ref.WeakReference<MainActivity> owner=new java.lang.ref.WeakReference<>(this);
         updateRequest=connectionWorker.submit(()->{
-            GitHubUpdates.Candidate result=null;String status;
-            try{result=GitHubUpdates.check(BuildConfig.VERSION_NAME,BuildConfig.VERSION_CODE);status=result==null?"You’re up to date":"Update available: v"+result.version;}
-            catch(Exception failure){status="Couldn’t check for updates. Check your internet connection and try again.";}
+            GitHubUpdates.Candidate result=null;String status;boolean successful=false,rateLimited=false;
+            try{result=GitHubUpdates.check(BuildConfig.VERSION_NAME,BuildConfig.VERSION_CODE);successful=true;status=result==null?"You’re up to date":"Update available: v"+result.version;}
+            catch(Exception failure){rateLimited=GitHubUpdates.rateLimited(failure);status=rateLimited?"GitHub is limiting update checks. Please try again later.":"Couldn’t check for updates. Try again when connected; automatic checks will retry sooner.";}
+            final long nextInterval=GitHubUpdates.retryInterval(successful,rateLimited);
             final GitHubUpdates.Candidate candidate=result;final String message=status;
             new Handler(Looper.getMainLooper()).post(()->{
                 MainActivity a=owner.get();
                 if(a==null||a.isDestroyed()||a.updateGeneration!=generation)return;
-                a.updateChecking=false;a.updateRequest=null;a.setUpdateMessage(message);
+                a.updateChecking=false;a.updateRequest=null;
+                a.lastGitHubCheck=android.os.SystemClock.elapsedRealtime();a.gitHubCheckInterval=nextInterval;
+                a.setUpdateMessage(message);
                 a.renderUpdateCandidate(candidate);
                 if(candidate!=null)UpdateAlerts.offer(a,candidate);
             });

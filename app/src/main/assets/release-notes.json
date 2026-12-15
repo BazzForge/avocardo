@@ -1,4 +1,9 @@
 {
+  "0.7.5": [
+    "Failed in-app update checks can retry after 15 minutes instead of six hours when you reopen the update screen.",
+    "GitHub rate limits have a longer in-app cooldown and a clearer message. APK checksum, package and signing checks remain unchanged.",
+    "Added automated Home Assistant upgrade tests to protect recorded history, settings and customised dashboards."
+  ],
   "0.7.4": [
     "Added isolated real Home Assistant installation validation using the packaged History integration, including setup, dashboard resources, synthetic playback and reload preservation.",
     "Confirmed v0.7.3 package generation and checksum checks. Live compatibility and catalogue approval remain separate release gates."
