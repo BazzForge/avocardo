@@ -18,11 +18,21 @@
 
 ## A first look
 
-<p align="center"><a href="docs/showcase/avocardo_player_media_card_grid.png"><img src="docs/showcase/avocardo_player_media_card_grid.png" width="780" alt="Illustrative AvoCARDo Now Playing card layouts for film, television, music and video"></a></p>
+Actual interface screenshots from Home Assistant and AvoCARDo Buddy, using fictional demonstration content or privacy-redacted examples.
 
-*Illustrative promotional design, not a current device screenshot. Real Android, Shield and Home Assistant captures will be added after review.*
+### Now Playing — your media, your layout
 
-**[View the full showcase](docs/showcase.md)** · [Latest release](https://github.com/BazzForge/avocardo/releases/latest) · [Screenshot capture plan](docs/screenshot-plan.md)
+<p align="center"><a href="docs/showcase/screenshots/now-playing/layouts/minimal-compact-modern.webp"><img src="docs/showcase/screenshots/now-playing/layouts/minimal-compact-modern.webp" width="920" alt="Minimal, Compact and Modern Now Playing cards displaying fictional media"></a></p>
+
+### History — understand your viewing
+
+<p align="center"><a href="docs/showcase/screenshots/history/demo-gallery/overview-trends.webp"><img src="docs/showcase/screenshots/history/demo-gallery/overview-trends.webp" width="920" alt="Home Assistant History totals, viewing trends and ranked fictional titles"></a></p>
+
+### Buddy — Android and Android TV companion
+
+<p align="center"><a href="docs/showcase/screenshots/buddy/media-sources.webp"><img src="docs/showcase/screenshots/buddy/media-sources.webp" width="245" alt="Buddy media source selection"></a> <a href="docs/showcase/screenshots/buddy/history-export.webp"><img src="docs/showcase/screenshots/buddy/history-export.webp" width="245" alt="Buddy date ranges and export selection"></a> <a href="docs/showcase/screenshots/buddy/backup-restore.webp"><img src="docs/showcase/screenshots/buddy/backup-restore.webp" width="245" alt="Buddy encrypted backup and pairing setup"></a></p>
+
+**[Explore the complete screenshot gallery](docs/showcase.md)** · **[Example exported report](docs/showcase/screenshots/history/features/history-report-redacted.webp)** · [Latest release](https://github.com/BazzForge/avocardo/releases/latest)
 
 ## Contents
 
@@ -116,7 +126,7 @@ Experimental functionality is subject to device compatibility and testing. Monit
 - **History (v0.6.9–v0.7.2):** CSV, PDF and JPG exports, selected cards, date ranges and matching chart colours.
 - **Installation and updates (v0.7.3–v0.7.6):** separate experimental HA packages, clean install and restart-upgrade checks, improved retry behaviour and Marketplace packaging preparation.
 - **Security and release checks (v0.7.7–v0.9.1):** stricter MQTT request parsing, privacy regression checks, APK asset integrity and exact dependency inventory review.
-- **Interface (v0.9.2 source):** persistent wider scrollbars on app-owned screens, including Android TV. Check the latest release for APK availability; physical appearance testing is pending.
+- **Interface and History (v0.9.2–v0.9.6):** persistent scrollbars, balanced Android History margins, calendar-aware comparisons, friendlier missing-history states, covered offline household comparisons and a simplified navigation menu. See the release notes for details.
 
 **Maintainer testing — v0.9.1:** All seven reported checks passed, covering Welcome/Now Playing, History and thumbnails, exports, settings, retained history after updating, Shield remote navigation and Samsung update checking. These results do not certify clean installations, other devices or official Marketplace availability.
 
