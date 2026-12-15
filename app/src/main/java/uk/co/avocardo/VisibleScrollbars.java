@@ -18,8 +18,12 @@ final class VisibleScrollbars {
         return scroll;
     }
 
+    static int widthDp(Context context){
+        return TivimateReader.isTv(context)?8:6;
+    }
+
     static void apply(View view,int thumbColor,int trackColor){
-        int width=Math.max(1,Math.round((TivimateReader.isTv(view.getContext())?8:6)
+        int width=Math.max(1,Math.round(widthDp(view.getContext())
                 *view.getResources().getDisplayMetrics().density));
         view.setVerticalScrollBarEnabled(true);
         view.setScrollbarFadingEnabled(false);

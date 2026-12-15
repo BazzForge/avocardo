@@ -163,6 +163,10 @@ public final class HistoryDashboardActivity extends Activity {
         final ThreadPoolExecutor artworkJobs=artworkExecutor;
         web=new WebView(this);
         VisibleScrollbars.apply(web,0xffb5ef4b,0xff344c40);
+        // WebView's native inset does not reliably reserve CSS layout space.
+        // Use one explicit document gutter instead, with the native thumb in that lane.
+        web.setScrollBarStyle(android.view.View.SCROLLBARS_INSIDE_OVERLAY);
+        web.setVerticalScrollbarPosition(android.view.View.SCROLLBAR_POSITION_RIGHT);
         web.setBackgroundColor(0xff17201b);
         WebSettings settings=web.getSettings();
         settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);
@@ -268,7 +272,7 @@ public final class HistoryDashboardActivity extends Activity {
         root.addView(web,new LinearLayout.LayoutParams(-1,0,1));
         web.setFocusable(true);web.setFocusableInTouchMode(true);
         try{
-            String html=asset("index.html").replace("/* SHARED_CARD */",asset("history-card.js")).replace("/* ANDROID_ADAPTER */",asset("adapter.js"));
+            String html=asset("index.html").replace("/* ANDROID_SCROLLBAR_GUTTER */6px",VisibleScrollbars.widthDp(this)+"px").replace("/* SHARED_CARD */",asset("history-card.js")).replace("/* ANDROID_ADAPTER */",asset("adapter.js"));
             web.loadDataWithBaseURL(ORIGIN,html,"text/html","UTF-8",null);
         }catch(Exception e){
             closePage();scopeLabel.setText("Dashboard unavailable");new android.app.AlertDialog.Builder(this).setTitle("History dashboard unavailable").setMessage("Open History settings to view your recorded activity.").setPositiveButton("Open settings",(d,w)->{setResult(RESULT_HISTORY_SETTINGS);finish();}).setNegativeButton("Back",(d,w)->finish()).show();
