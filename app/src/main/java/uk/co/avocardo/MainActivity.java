@@ -66,7 +66,7 @@ public class MainActivity extends Activity {
         drawerOverlay.addView(dismissArea,new LinearLayout.LayoutParams(0,-1,1));
         TextView heading=label("Navigation",18,GREEN);heading.setTypeface(null,android.graphics.Typeface.BOLD);drawerPanel.addView(heading);
         View rule=new View(this);rule.setBackgroundColor(Appearance.border(this));drawerPanel.addView(rule,new LinearLayout.LayoutParams(-1,dp(1)));
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(true);
+        ScrollView scroll=VisibleScrollbars.create(this);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(true);
         drawerPanel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         drawerRows=new LinearLayout(this);drawerRows.setOrientation(LinearLayout.VERTICAL);scroll.addView(drawerRows);
         for(int i=0;i<DRAWER_ORDER.length;i++){
@@ -414,7 +414,7 @@ public class MainActivity extends Activity {
 
     private EditText field(LinearLayout layout,String title,String key,String hint,boolean password){layout.addView(label(title,14,MUTED));EditText e=new EditText(this);e.setSingleLine();protectPrivateField(e);e.setHint(hint);e.setText(prefs.getString(key,key.equals("device_name")?Build.MODEL:""));e.setInputType(password?InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD:InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);layout.addView(e);if(password){CheckBox show=new CheckBox(this);show.setText("Show "+title);show.setTextColor(MUTED);show.setOnCheckedChangeListener((v,on)->{if(on){revealedSecretFields++;ScreenshotPolicy.apply(this,getWindow(),true);}else{revealedSecretFields=Math.max(0,revealedSecretFields-1);}int pos=Math.max(0,e.getSelectionEnd());e.setTransformationMethod(on?null:android.text.method.PasswordTransformationMethod.getInstance());e.setSelection(Math.min(pos,e.length()));if(!on&&revealedSecretFields==0)ScreenshotPolicy.apply(this,getWindow(),false);});layout.addView(show);}return e;}
     @Override public void onCreate(Bundle saved){setTheme(Appearance.theme(this));super.onCreate(saved);GREEN=Appearance.accent(this);WHITE=Appearance.foreground(this);MUTED=Appearance.muted(this);prefs=SecureSettings.open(this);if(!((SecureSettings)prefs).ready()){((SecureSettings)prefs).showRecovery(this);return;}tvLayout=TivimateReader.isTv(this);
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(Appearance.background(this));
+        ScrollView scroll=VisibleScrollbars.create(this);scroll.setFillViewport(true);scroll.setBackgroundColor(Appearance.background(this));
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(tvLayout?48:20),dp(tvLayout?28:20),dp(tvLayout?48:20),dp(32));scroll.addView(root);
         pageRoot=root;pageScroll=scroll;
         LinearLayout shell=new LinearLayout(this);shell.setOrientation(LinearLayout.VERTICAL);shell.setBackgroundColor(Appearance.background(this));
@@ -950,7 +950,7 @@ public class MainActivity extends Activity {
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(20),dp(8),dp(20),dp(8));
         panel.addView(label(full?"Private report: review every field. It may contain personal titles, URLs and activity. Never share it publicly.":"Review the technical information below. Your media titles, history, addresses and credentials are not included.",14,MUTED));
         TextView preview=label(report,13,WHITE);preview.setTextIsSelectable(true);
-        ScrollView scroll=new ScrollView(this);scroll.addView(preview);
+        ScrollView scroll=VisibleScrollbars.create(this);scroll.addView(preview);
         panel.addView(scroll,new LinearLayout.LayoutParams(-1,dp(tvLayout?200:280)));
         android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
             .setTitle(full?"Private diagnostic report":"Safe diagnostic report")
@@ -1030,7 +1030,7 @@ public class MainActivity extends Activity {
         String notes=candidate==null?GitHubUpdates.installedNotes(this,version):candidate.notes;
         if(notes==null||notes.trim().isEmpty())notes="Release notes aren’t available for this version yet.";
         TextView text=label(notes,14,WHITE);text.setPadding(dp(22),dp(12),dp(22),dp(18));text.setTextIsSelectable(true);
-        ScrollView scroll=new ScrollView(this);scroll.addView(text);
+        ScrollView scroll=VisibleScrollbars.create(this);scroll.addView(text);
         new android.app.AlertDialog.Builder(this).setTitle("What’s new · v"+version).setView(scroll).setPositiveButton("Close",null).show();
     }
     private static final int UPDATE_ALERT_PERMISSION=81;
@@ -1177,7 +1177,7 @@ public class MainActivity extends Activity {
                     if(tvLayout){new TvLicenceDialog(this,titles[which],document).show();return;}
                     TextView body=label(document,14,WHITE);
                     body.setTextIsSelectable(true);body.setPadding(dp(16),dp(8),dp(16),dp(16));
-                    ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setFocusable(true);scroll.addView(body);
+                    ScrollView scroll=VisibleScrollbars.create(this);scroll.setFillViewport(true);scroll.setFocusable(true);scroll.addView(body);
                     new android.app.AlertDialog.Builder(this).setTitle(titles[which]).setView(scroll).setPositiveButton("Close",null).show();
                 }catch(java.io.IOException ex){Toast.makeText(this,"Couldn’t open the licence file.",Toast.LENGTH_LONG).show();}
             }).setNegativeButton("Close",null).show();
@@ -1229,7 +1229,7 @@ public class MainActivity extends Activity {
         receivePanel.addView(label("Expires in 2 minutes. Settings require your approval.",13,MUTED));
         LinearLayout manual=settingsSection(receivePanel,"Manual pairing details");
         manual.addView(label("Address: "+session.endpoint()+"\nPairing key: "+session.keyText,14,WHITE));
-        ScrollView receiveScroll=new ScrollView(this);receiveScroll.addView(receivePanel);
+        ScrollView receiveScroll=VisibleScrollbars.create(this);receiveScroll.addView(receivePanel);
         lanDialog=tvLayout?new TvActionDialog(this,"Receive settings",null,receiveScroll,"Cancel",null,false):
             new android.app.AlertDialog.Builder(this).setTitle("Receive settings")
                 .setView(receiveScroll).setNegativeButton("Cancel",(d,w)->stopLan()).create();
@@ -1280,7 +1280,7 @@ public class MainActivity extends Activity {
         CheckBox[] checks=new CheckBox[SettingsBackup.LABELS.length];
         for(int k=0;k<checks.length;k++){if((SettingsBackup.IDENTITY&(1<<k))!=0)continue;CheckBox cb=new CheckBox(this);cb.setText(SettingsBackup.LABELS[k]);cb.setChecked((SettingsBackup.DEFAULT_SELECTION&(1<<k))!=0);if((SettingsBackup.EPG&(1<<k))!=0&&!TivimateRefresh.configured(this)){cb.setEnabled(false);cb.setChecked(false);}fields.addView(cb);checks[k]=cb;}
         fields.addView(label("Only saved settings are transferred. The receiver keeps its name and MQTT ID.",13,MUTED));
-        ScrollView scroll=new ScrollView(this);scroll.addView(fields);
+        ScrollView scroll=VisibleScrollbars.create(this);scroll.addView(fields);
         android.app.Dialog dialog=tvLayout?new TvActionDialog(this,"Send settings",null,scroll,"Cancel","Send selected",true):
             new android.app.AlertDialog.Builder(this).setTitle("Send settings").setView(scroll).setNegativeButton("Cancel",null).setPositiveButton("Send selected",null).create();
         dialog.setOnShowListener(d->{
@@ -1408,7 +1408,7 @@ public class MainActivity extends Activity {
             }
         }
         TextView feedback=new TextView(this);feedback.setPadding(0,dp(8),0,dp(8));fields.addView(feedback);
-        ScrollView backupScroll=new ScrollView(this);backupScroll.addView(fields);
+        ScrollView backupScroll=VisibleScrollbars.create(this);backupScroll.addView(fields);
         String backupTitle=export?"Encrypt and verify backup":verify?"Verify settings backup":"Unlock settings backup";
         String backupMessage=export?"Choose a unique password of at least 12 characters. Enter it twice. The encrypted backup is prepared first. Then choose a file location. The saved file will be reopened and compared with the authenticated encrypted contents. Only settings already saved in the app are included.":verify?"Check that this backup decrypts and contains valid settings. No current settings will change.":"Unlock the backup to choose which categories to restore. Device identity is not selected by default. MQTT stays off until you review and enable it.";
         String backupAction=export?"Choose file and save":verify?"Verify":"Choose settings";
@@ -1484,7 +1484,7 @@ public class MainActivity extends Activity {
                 final int index=i;CheckBox cb=new CheckBox(this);cb.setText(labels.get(i));cb.setChecked(selected[i]);
                 cb.setOnCheckedChangeListener((button,checked)->selected[index]=checked);fields.addView(cb);
             }
-            ScrollView scroll=new ScrollView(this);scroll.addView(fields);
+            ScrollView scroll=VisibleScrollbars.create(this);scroll.addView(fields);
             choose=new TvActionDialog(this,"Choose settings to restore","Review the selected categories. Cancel leaves all current settings unchanged.",scroll,"Cancel","Restore selected",false);
         }else choose=new android.app.AlertDialog.Builder(this).setTitle("Choose settings to restore")
             .setMultiChoiceItems(labels.toArray(new String[0]),selected,(dialog,which,checked)->selected[which]=checked)
