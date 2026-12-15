@@ -1,4 +1,8 @@
 {
+  "0.9.7": [
+    "Now Playing design sharing excludes custom device names and external artwork preferences. Importing or resetting a design preserves the local settings, including channel logos and optional SmartTube thumbnails.",
+    "Added automated checks for design privacy and preservation of local artwork choices. This is an experimental release; the broader security and device acceptance review remains ongoing."
+  ],
   "0.9.6": [
     "Household period comparisons can use previously downloaded encrypted history when offline, where the complete earlier date range is covered.",
     "Downloaded comparison totals are identified as such. Missing dates remain unavailable rather than being treated as zero, and older cached periods use accurate labels.",
