@@ -51,6 +51,11 @@ public class MainActivity extends Activity {
         b.setTextColor(selected?GREEN:WHITE);
         b.setSelected(selected);
     }
+    private void drawerGroup(String name){
+        TextView group=label(name,12,MUTED);group.setTypeface(null,android.graphics.Typeface.BOLD);
+        group.setPadding(dp(12),dp(12),dp(12),dp(6));drawerRows.addView(group);
+        group.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);if(Build.VERSION.SDK_INT>=28)group.setAccessibilityHeading(true);
+    }
     private void buildDrawer(){
         drawerOverlay=new LinearLayout(this);drawerOverlay.setOrientation(LinearLayout.HORIZONTAL);
         drawerOverlay.setBackgroundColor(0x99000000);drawerOverlay.setVisibility(View.GONE);
@@ -72,10 +77,10 @@ public class MainActivity extends Activity {
         for(int i=0;i<DRAWER_ORDER.length;i++){
             final String name=DRAWER_ORDER[i];
             if(!pages.containsKey(name)&&!"History".equals(name))throw new IllegalStateException("Missing navigation page");
-            if("Diagnostics".equals(name)){
-                View divider=new View(this);divider.setBackgroundColor(Appearance.border(this));
-                LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(-1,dp(1));line.topMargin=dp(10);line.bottomMargin=dp(8);drawerRows.addView(divider,line);
-            }
+            if(i==0)drawerGroup("Everyday");
+            if(i==2)drawerGroup("Device & monitoring");
+            if(i==7)drawerGroup("Help & information");
+            if(i==9)drawerGroup("App preferences");
             Button item=new Button(this);item.setId(View.generateViewId());item.setAllCaps(false);
             item.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);item.setPadding(dp(12),dp(8),dp(10),dp(8));
             item.setTextSize(tvLayout?18:16);item.setText(DRAWER_ICONS[i]+"   "+name);
@@ -90,7 +95,7 @@ public class MainActivity extends Activity {
         Button support=new Button(this);support.setId(View.generateViewId());support.setAllCaps(false);
         support.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);support.setPadding(dp(12),dp(8),dp(10),dp(8));support.setTextSize(tvLayout?18:16);
         support.setText(R.string.main_support_avocardo);support.setContentDescription("Support AvoCARDo, opens GitHub Sponsors in browser");support.setMinimumHeight(dp(48));support.setFocusable(true);
-        drawerRows.addView(support,new LinearLayout.LayoutParams(-1,-2));styleDrawerRow(support,false);support.setTextColor(GREEN);
+        drawerRows.addView(support,actionSpacing());styleDrawerRow(support,false);support.setTextColor(GREEN);
         support.setOnClickListener(v->{closeDrawer();try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/sponsors/BazzForge")));}catch(android.content.ActivityNotFoundException e){Toast.makeText(this,"Open github.com/sponsors/BazzForge in your browser",Toast.LENGTH_LONG).show();}});
         Button previous=menuButton;
         for(Button item:drawerItems.values()){
@@ -106,6 +111,7 @@ public class MainActivity extends Activity {
         pageScroll.setVisibility(View.VISIBLE);pageScroll.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         menuButton.setText("☰");menuButton.setContentDescription("Open navigation menu");menuButton.setNextFocusDownId(View.NO_ID);
         menuButton.requestFocus();
+        if(uiResumed)restartUiRefresh();
     }
     private View nowPlayingCard;
     private static final String STATE_PAGE="navigation_page";
@@ -142,7 +148,8 @@ public class MainActivity extends Activity {
         if(selected==null)return;
         dismissFieldKeyboard();
         if(historyPage!=null&&!"History settings".equals(name))historyPage.hide();
-        currentPage=name;
+        String previous=currentPage;currentPage=name;
+        if(!previous.equals(name)){Button old=drawerItems.get(previous),next=drawerItems.get(name);if(old!=null)styleDrawerRow(old,false);if(next!=null)styleDrawerRow(next,true);}
         for(LinearLayout page:pages.values())page.setVisibility(page==selected?View.VISIBLE:View.GONE);
         updateNowPlayingVisibility();
         pageHeading.setText(name.equals("Welcome")?"AvoCARDo":name);
@@ -168,11 +175,11 @@ public class MainActivity extends Activity {
     private void showMenu(){
         if(drawerOpen){closeDrawer();return;}
         dismissFieldKeyboard();
-        drawerOpen=true;
+        drawerOpen=true;handler.removeCallbacks(update);
         // Hide the current page from focus and accessibility while the drawer is open.
         pageScroll.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         pageScroll.setVisibility(View.INVISIBLE);
-        for(java.util.Map.Entry<String,Button> e:drawerItems.entrySet())styleDrawerRow(e.getValue(),e.getKey().equals(currentPage));
+        // Selection styling is updated when navigating, not on every drawer open.
         drawerOverlay.setVisibility(View.VISIBLE);
         menuButton.setText("×");menuButton.setContentDescription("Close navigation menu");
         Button selected=drawerItems.get(currentPage);
@@ -202,7 +209,7 @@ public class MainActivity extends Activity {
         java.util.ArrayList<String> selected=new java.util.ArrayList<>();
         for(int i=0;i<keys.length;i++)if(MediaListener.appEnabled("youtube".equals(keys[i])?"YouTube (test)":names[i],prefs)){enabledCount++;selected.add(names[i]);}
         JSONObject live=MediaListener.latest.state;
-        sourceHealth.setText(getString(R.string.source_overview,enabledCount,keys.length,
+        setTextIfChanged(sourceHealth,getString(R.string.source_overview,enabledCount,keys.length,
             selected.isEmpty()?getString(R.string.no_sources_enabled):android.text.TextUtils.join(" · ",selected),
             live.optInt("session_count",0)));
         JSONObject d=MqttBridge.diagnostics();
@@ -214,12 +221,12 @@ public class MainActivity extends Activity {
             try{transport="\n"+MqttTransportPolicy.description(prefs.getString("broker",""));}
             catch(RuntimeException unavailable){transport="\nConnection security unavailable";}
         }
-        connectionHealth.setText(FriendlyStatus.connection(mqttOn,status,published,System.currentTimeMillis())+transport);
+        setTextIfChanged(connectionHealth,FriendlyStatus.connection(mqttOn,status,published,System.currentTimeMillis())+transport);
         connectionHealth.setTextColor(FriendlyStatus.connected(mqttOn,status)?GREEN:WHITE);
-        connectionTechnical.setText(getString(R.string.connection_overview,
+        setTextIfChanged(connectionTechnical,getString(R.string.connection_overview,
             getString(mqttOn?R.string.mqtt_on:R.string.mqtt_off),status,d.optInt("connections_this_process",0),
             published>0?getString(R.string.mqtt_last_publish,Math.max(0,(System.currentTimeMillis()-published)/1000)):getString(R.string.mqtt_no_publish)));
-        offlineHealth.setText(OfflineSync.dashboard());
+        setTextIfChanged(offlineHealth,OfflineSync.dashboard());
     }
     private Spinner appearanceChoice(LinearLayout parent,String[] values,int selection){
         Spinner spinner=new Spinner(this);
@@ -229,7 +236,7 @@ public class MainActivity extends Activity {
     private LinearLayout overviewCard(LinearLayout root,String title){
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(14),dp(12),dp(14),dp(12));
         android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(Appearance.surface(this));bg.setCornerRadius(dp(18));card.setBackground(bg);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);root.addView(card,lp);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(12);root.addView(card,lp);
         card.addView(label(title,18,GREEN));return card;
     }
     private TextView now, raw, playerSource, playerState, playerSubtitle, playerElapsed, playerRemaining, playerNote;
@@ -256,6 +263,8 @@ public class MainActivity extends Activity {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private boolean showRaw=false;
     private byte[] priorArt;
+    private long artworkGeneration;
+    private final java.util.concurrent.ExecutorService artworkWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
     private final java.util.concurrent.ExecutorService videoDisplayWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
     private String videoDisplayId="",videoDisplayRoute="",videoDisplayTitle="";
     private long videoDisplayExpires=0;
@@ -284,10 +293,29 @@ public class MainActivity extends Activity {
     private void jumpTo(View target){
         if(target!=null)target.post(()->{target.requestFocus();target.requestRectangleOnScreen(new android.graphics.Rect(0,0,target.getWidth(),target.getHeight()),false);});
     }
+    private LinearLayout.LayoutParams actionSpacing(){
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.topMargin=dp(4);lp.bottomMargin=dp(4);return lp;
+    }
+    // Apply one vertical action rhythm, including native and legacy action buttons.
+    private void normalizeActionSpacing(View view){
+        if(!(view instanceof ViewGroup))return;
+        ViewGroup group=(ViewGroup)view;
+        for(int i=0;i<group.getChildCount();i++){
+            View child=group.getChildAt(i);
+            if(group instanceof LinearLayout&&((LinearLayout)group).getOrientation()==LinearLayout.VERTICAL
+                &&child instanceof Button&&!(child instanceof CompoundButton)
+                &&child.getLayoutParams() instanceof LinearLayout.LayoutParams){
+                LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)child.getLayoutParams();
+                lp.topMargin=dp(4);lp.bottomMargin=dp(4);child.setLayoutParams(lp);
+            }
+            normalizeActionSpacing(child);
+        }
+    }
     private void button(LinearLayout layout,String name,Runnable action){actionButton(layout,name,SoftUi.Kind.OUTLINE,action);}
     private Button actionButton(LinearLayout layout,String name,SoftUi.Kind kind,Runnable action){
         Button b=new Button(this);b.setText(name);SoftUi.button(b,kind);b.setOnClickListener(v->action.run());
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(4);lp.bottomMargin=dp(4);layout.addView(b,lp);return b;
+        layout.addView(b,actionSpacing());return b;
     }
     private void pairingTiles(LinearLayout parent){
         LinearLayout row=new LinearLayout(this);
@@ -300,7 +328,7 @@ public class MainActivity extends Activity {
             Button b=new Button(this);b.setText(labels[i]);SoftUi.tile(b,i==0?SoftUi.Kind.SOFT:SoftUi.Kind.OUTLINE,icons[i]);
             final Runnable action=actions[i];b.setOnClickListener(v->action.run());
             LinearLayout.LayoutParams lp=horizontal?new LinearLayout.LayoutParams(0,-2,1):new LinearLayout.LayoutParams(-1,-2);
-            if(horizontal)lp.leftMargin=i==0?0:dp(6);else lp.topMargin=dp(6);
+            if(horizontal)lp.setMarginStart(i==0?0:dp(8));else {lp.topMargin=dp(4);lp.bottomMargin=dp(4);}
             row.addView(b,lp);
         }
     }
@@ -334,7 +362,7 @@ public class MainActivity extends Activity {
     private LinearLayout appPanel(LinearLayout parent,String name,String key,boolean def,int accent){
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(10),dp(8),dp(10),dp(8));
         android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(Appearance.surface(this));bg.setCornerRadius(dp(18));bg.setStroke(dp(1),Appearance.border(this));card.setBackground(bg);
-        LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(-1,-2);cardParams.bottomMargin=dp(8);parent.addView(card,cardParams);
+        LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(-1,-2);cardParams.bottomMargin=dp(12);parent.addView(card,cardParams);
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);card.addView(header);
         TextView title=label(name,19,accent);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         Switch sw=new Switch(this);sw.setChecked(prefs.getBoolean(key,def));sw.setContentDescription("Monitor "+name);header.addView(sw);
@@ -356,7 +384,7 @@ public class MainActivity extends Activity {
         body.setPadding(dp(12),dp(12),dp(12),dp(12));
         android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
         bg.setColor(Appearance.surface(this));bg.setCornerRadius(dp(18));bg.setStroke(dp(1),Appearance.border(this));body.setBackground(bg);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);parent.addView(body,lp);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(12);parent.addView(body,lp);
         if(heading!=null&&!heading.isEmpty()){
             TextView title=label(heading,18,GREEN);title.setTypeface(null,android.graphics.Typeface.BOLD);body.addView(title);
         }
@@ -364,10 +392,8 @@ public class MainActivity extends Activity {
     }
     private LinearLayout settingsSection(LinearLayout parent,String name){
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(8),dp(4),dp(8),dp(4));
-        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
-        bg.setColor(Appearance.surface(this));bg.setCornerRadius(dp(18));bg.setStroke(dp(1),Appearance.border(this));card.setBackground(bg);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(6);parent.addView(card,lp);
+        card.setPadding(dp(0),dp(4),dp(0),dp(4));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);parent.addView(card,lp);
         Button header=new Button(this);header.setAllCaps(false);header.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
         header.setText(name+"  ▾");header.setContentDescription("Expand "+name);card.addView(header);
         header.setMinimumHeight(dp(48));header.setPadding(dp(10),dp(8),dp(10),dp(8));
@@ -375,9 +401,9 @@ public class MainActivity extends Activity {
         android.graphics.drawable.StateListDrawable headerBg=new android.graphics.drawable.StateListDrawable();
         headerBg.addState(new int[]{android.R.attr.state_focused},menuShape(Appearance.surface(this),GREEN));
         headerBg.addState(new int[]{android.R.attr.state_pressed},menuShape(Appearance.surface(this),GREEN));
-        headerBg.addState(new int[]{},menuShape(Appearance.surface(this),0));header.setBackground(headerBg);
+        headerBg.addState(new int[]{},menuShape(SoftUi.soft(this),0));header.setBackground(headerBg);header.setStateListAnimator(null);header.setElevation(0);
         LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(4),0,dp(4),dp(6));body.setVisibility(View.GONE);card.addView(body);
+        body.setPadding(dp(8),dp(4),dp(8),dp(8));body.setVisibility(View.GONE);card.addView(body);
         body.setTag(header);
         header.setOnClickListener(v->{boolean open=body.getVisibility()!=View.VISIBLE;
             body.setVisibility(open?View.VISIBLE:View.GONE);header.setText(name+(open?"  ▴":"  ▾"));
@@ -387,7 +413,7 @@ public class MainActivity extends Activity {
     }
     private interface ConnectionTask { ConnectionChecks.Result run(); }
     private void connectionButton(LinearLayout parent,String title,java.util.function.Supplier<ConnectionTask> prepare){
-        Button b=new Button(this);b.setText(title);SoftUi.button(b,SoftUi.Kind.SOFT);parent.addView(b);
+        Button b=new Button(this);b.setText(title);SoftUi.button(b,SoftUi.Kind.SOFT);parent.addView(b,actionSpacing());
         TextView result=label("",13,MUTED);result.setVisibility(View.GONE);parent.addView(result);
         b.setOnClickListener(v->{
             ConnectionTask task=prepare.get();b.setEnabled(false);result.setText(R.string.main_checking);result.setTextColor(MUTED);result.setVisibility(View.VISIBLE);
@@ -422,7 +448,7 @@ public class MainActivity extends Activity {
             String capture=!access?"Permission needed":MediaListener.listenerReady?"Connected":"Allowed, waiting to connect";
             String tivi=!tiviOpt?"Not enabled":!reader?"Permission needed":TivimateReader.readerConnected()?"Connected":"Allowed, waiting to connect";
             boolean notifications=Build.VERSION.SDK_INT<33||checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)==android.content.pm.PackageManager.PERMISSION_GRANTED;
-            permissionHealth.setText("Media access: "+capture+"\nTiviMate reader: "+tivi+"\nApp notifications: "+(notifications?"Allowed":"Not allowed")+"\nBackground monitoring: "+(prefs.getBoolean("monitor",true)?"Enabled":"Disabled")+"\nPersistent service: "+(MonitoringService.running()?"Running":MonitoringService.authorized(this)?"Allowed, not running":"Not started")+"\nBattery optimisation: "+(MonitoringService.batteryExempt(this)?"Exempt":"Managed by Android")+"\nBackground restricted: "+(MonitoringService.backgroundRestricted(this)?"Yes":"No"));
+            setTextIfChanged(permissionHealth,"Media access: "+capture+"\nTiviMate reader: "+tivi+"\nApp notifications: "+(notifications?"Allowed":"Not allowed")+"\nBackground monitoring: "+(prefs.getBoolean("monitor",true)?"Enabled":"Disabled")+"\nPersistent service: "+(MonitoringService.running()?"Running":MonitoringService.authorized(this)?"Allowed, not running":"Not started")+"\nBattery optimisation: "+(MonitoringService.batteryExempt(this)?"Exempt":"Managed by Android")+"\nBackground restricted: "+(MonitoringService.backgroundRestricted(this)?"Yes":"No"));
             permissionHealth.setTextColor(access&&MediaListener.listenerReady&&(!tiviOpt||reader&&TivimateReader.readerConnected())?GREEN:Appearance.warning(this));
         }
 
@@ -548,7 +574,7 @@ public class MainActivity extends Activity {
         LinearLayout offline=overviewCard(root,"Offline recording");
         offline.addView(label("Record confirmed playback intervals while away from home. Requires explicit approval in compatible AvoCARDo History. When enrolled, History uses journal accounting even online, to avoid duplicates. Titles and timing are stored locally with encryption. MQTT off pauses uploads; pausing the journal stops new offline history. Existing queued records are retained.",14,MUTED));
         offlineDetail=label("",14,WHITE);offline.addView(offlineDetail);
-        offlineDetail.setText(OfflineSync.dashboard());
+        setTextIfChanged(offlineDetail,OfflineSync.dashboard());
         Switch journalToggle=new Switch(this);journalToggle.setText(R.string.main_record_offline_history);journalToggle.setTextColor(WHITE);journalToggle.setChecked(prefs.getBoolean("offline_journal_enabled",false));offline.addView(journalToggle);
         journalToggle.setOnCheckedChangeListener((v,on)->{
             if(on==prefs.getBoolean("offline_journal_enabled",false))return;
@@ -867,7 +893,7 @@ public class MainActivity extends Activity {
         identity.setText(MqttBridge.deviceId(prefs));
         button(mqttAdvanced,"Restore this device’s MQTT ID",()->confirmIdentityRestore(identity));
         finishPage("MQTT connection");
-        LinearLayout backupPanel=visibleSection(root,null);
+        LinearLayout backupPanel=root;
         LinearLayout intro=visibleSection(backupPanel,"Keep your setup safe");
         intro.setBackground(SoftUi.shape(this,SoftUi.soft(this),Appearance.border(this),0,20));
         intro.addView(label("Back up your saved settings, move them to another device or restore them from a file.",15,WHITE));
@@ -884,7 +910,7 @@ public class MainActivity extends Activity {
         actionButton(devices,"Saved devices",SoftUi.Kind.SOFT,this::showSavedDevices);
         backupPanel.addView(label("Transfers are encrypted. Choose the intended recipient to recover an identity; the receiver must approve it. MQTT stays off after ordinary restore until reviewed. EPG credentials are optional and restored separately. Use only trusted files and networks.",13,MUTED));
         finishPage("Backup and restore");
-        LinearLayout about=visibleSection(root,null);
+        LinearLayout about=root;
         about.addView(label("AvoCARDo v"+BuildConfig.VERSION_NAME+" • Android and Android TV",14,WHITE));
         LinearLayout updates=visibleSection(about,"Software updates");
         updates.addView(label("Installed version: v"+BuildConfig.VERSION_NAME,16,WHITE));
@@ -948,6 +974,7 @@ public class MainActivity extends Activity {
         root.addView(label("Selected media sessions and optional TiviMate observations are captured. No screen recording or notification messages are read. TiviMate estimates are not confirmed playback.",13,MUTED));
         finishPage("Diagnostics");
         // All pages are built once. Hiding a page does not destroy fields, unsaved edits or listeners.
+        normalizeActionSpacing(root);
         buildDrawer();
         styleTvControls(shell);
         String destination=UpdateAlerts.OPEN_UPDATES.equals(getIntent().getAction())?"About and licences":saved==null?"Welcome":saved.getString(STATE_PAGE,"Welcome");
@@ -1031,7 +1058,7 @@ public class MainActivity extends Activity {
     private Button updateAction,aboutUpdateAction,welcomeNotesButton,aboutAvailableNotes,pauseUpdatesButton;
     private Button updateButton(String text,boolean primary,Runnable action){
         Button b=new Button(this);b.setText(text);b.setTextSize(14);SoftUi.button(b,primary?SoftUi.Kind.PRIMARY:SoftUi.Kind.OUTLINE);b.setOnClickListener(v->action.run());
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(7);b.setLayoutParams(lp);return b;
+        b.setLayoutParams(actionSpacing());return b;
     }
     private void updatePauseLabel(){if(pauseUpdatesButton!=null)pauseUpdatesButton.setText(updateDisabledInProcess?"Resume in-app checks":"Pause in-app checks");}
     private void setUpdateMessage(String message){
@@ -1707,7 +1734,7 @@ public class MainActivity extends Activity {
     private JSONObject readBackup(android.net.Uri uri,char[] secret)throws Exception{
         try(java.io.InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new java.io.IOException("Cannot open backup");return SettingsBackup.decrypt(in,secret);}
     }
-    @Override protected void onDestroy(){videoDisplayWorker.shutdownNow();invalidateUpdateCheck();if(historyPage!=null)historyPage.close();uiResumed=false;handler.removeCallbacksAndMessages(null);if(pendingBackup!=null){pendingBackup.close();pendingBackup=null;}stopLan();lanWorker.shutdownNow();backupWorker.shutdown();connectionWorker.shutdownNow();apkWorker.shutdownNow();if(tmdbLogo!=null){android.view.ViewParent p=tmdbLogo.getParent();if(p instanceof android.view.ViewGroup)((android.view.ViewGroup)p).removeView(tmdbLogo);tmdbLogo.destroy();tmdbLogo=null;}super.onDestroy();}
+    @Override protected void onDestroy(){artworkGeneration++;artworkWorker.shutdownNow();videoDisplayWorker.shutdownNow();invalidateUpdateCheck();if(historyPage!=null)historyPage.close();uiResumed=false;handler.removeCallbacksAndMessages(null);if(pendingBackup!=null){pendingBackup.close();pendingBackup=null;}stopLan();lanWorker.shutdownNow();backupWorker.shutdown();connectionWorker.shutdownNow();apkWorker.shutdownNow();if(tmdbLogo!=null){android.view.ViewParent p=tmdbLogo.getParent();if(p instanceof android.view.ViewGroup)((android.view.ViewGroup)p).removeView(tmdbLogo);tmdbLogo.destroy();tmdbLogo=null;}super.onDestroy();}
     private static String get(JSONObject s,String key){return s.isNull(key)?"—":s.optString(key,"—");}
     private static String time(JSONObject s,String key){if(s.isNull(key)||!s.has(key))return "—";long sec=s.optLong(key)/1000;return String.format(java.util.Locale.ROOT,"%02d:%02d:%02d",sec/3600,(sec/60)%60,sec%60);}
     private Button logoRefreshButton;
@@ -1717,7 +1744,7 @@ public class MainActivity extends Activity {
         if(logoRefreshButton==null)return;
         boolean active=ChannelLogos.refreshing();
         logoRefreshButton.setEnabled(!active);
-        logoRefreshButton.setText(active?"Downloading worldwide logo catalogue…":"Download / update worldwide logo catalogue");
+        setTextIfChanged(logoRefreshButton,active?"Downloading worldwide logo catalogue…":"Download / update worldwide logo catalogue");
         logoProgress.setVisibility(active?View.VISIBLE:View.GONE);
         if(active){
             JSONObject j=ChannelLogos.progress();
@@ -1726,12 +1753,12 @@ public class MainActivity extends Activity {
             logoProgress.setIndeterminate(!known);
             if(known)logoProgress.setProgress((int)Math.min(1000,records>0?1000L*j.optInt("processed")/records:1000L*j.optLong("stage_bytes")/total));
         }
-        logoProgressText.setText(ChannelLogos.progressText(this));
+        setTextIfChanged(logoProgressText,ChannelLogos.progressText(this));
     }
     private void refreshEpgProgress(){
         if(epgRefreshButton==null)return;
         boolean active=TivimateRefresh.refreshing();
-        epgRefreshButton.setEnabled(!active);epgRefreshButton.setText(active?"Refreshing EPG…":"Refresh EPG now");
+        epgRefreshButton.setEnabled(!active);setTextIfChanged(epgRefreshButton,active?"Refreshing EPG…":"Refresh EPG now");
         epgProgress.setVisibility(active?View.VISIBLE:View.GONE);
         if(active){
             JSONObject j=TivimateRefresh.progress(this);
@@ -1740,7 +1767,7 @@ public class MainActivity extends Activity {
             epgProgress.setIndeterminate(!determinate);
             if(determinate)epgProgress.setProgress((int)Math.min(1000,1000L*read/total));
         }
-        epgProgressText.setText(TivimateRefresh.progressText(this));
+        setTextIfChanged(epgProgressText,TivimateRefresh.progressText(this));
     }
     private static String mediaText(JSONObject s,String key){
         if(s.isNull(key))return "";String value=s.optString(key,"").trim();
@@ -1772,13 +1799,14 @@ public class MainActivity extends Activity {
         if(lower.contains("unavailable")||lower.contains("unknown")||lower.contains("expired"))return "Timing not verified";
         return "Timing: "+value.replace('_',' ');
     }
+    private static void setTextIfChanged(TextView view,CharSequence value){if(!android.text.TextUtils.equals(view.getText(),value))view.setText(value);}
     private void refresh(){
         if(pageRoot==null)return;
         switch(currentPage){
             case "Welcome": updateDashboard();refreshPlayer(MediaListener.latest);break;
             case "Monitoring": refreshHealth();break;
             case "Media sources": refreshEpgProgress();refreshLogoProgress();break;
-            case "Offline recording": offlineDetail.setText(OfflineSync.dashboard());break;
+            case "Offline recording": setTextIfChanged(offlineDetail,OfflineSync.dashboard());break;
             case "Diagnostics": refreshDiagnostics(MediaListener.latest);break;
             default: break;
         }
@@ -1868,39 +1896,65 @@ public class MainActivity extends Activity {
         String displaySource=s.optBoolean("generic_media_provider",false)?GenericMediaPolicy.displayName(this,mediaText(s,"package")):app;
         if(displaySource.isEmpty())displaySource=app;
         String categoryLabel=nowPlayingCategory(type);
-        playerSource.setText(displaySource.isEmpty()?"Now playing":joinMedia(displaySource,categoryLabel," · "));playerSource.setTextColor(Appearance.readable(this,accent));playerState.setText(stateLabel);playerState.setVisibility(stateLabel.isEmpty()?View.GONE:View.VISIBLE);
-        now.setText(heading);playerSubtitle.setText(subtitle);playerSubtitle.setVisibility(subtitle.isEmpty()?View.GONE:View.VISIBLE);
+        setTextIfChanged(playerSource,displaySource.isEmpty()?"Now playing":joinMedia(displaySource,categoryLabel," · "));playerSource.setTextColor(Appearance.readable(this,accent));setTextIfChanged(playerState,stateLabel);playerState.setVisibility(stateLabel.isEmpty()?View.GONE:View.VISIBLE);
+        setTextIfChanged(now,heading);setTextIfChanged(playerSubtitle,subtitle);playerSubtitle.setVisibility(subtitle.isEmpty()?View.GONE:View.VISIBLE);
         progress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
         progress.setVisibility(Double.isFinite(shownProgress)?View.VISIBLE:View.GONE);progress.setProgress(Double.isFinite(shownProgress)?(int)Math.round(Math.max(0,Math.min(100,shownProgress))*10):0);
-        playerElapsed.setText(elapsed);playerRemaining.setText(remaining.isEmpty()?"":"−"+remaining);
+        setTextIfChanged(playerElapsed,elapsed);setTextIfChanged(playerRemaining,remaining.isEmpty()?"":"−"+remaining);
         ((View)playerElapsed.getParent()).setVisibility(elapsed.isEmpty()&&remaining.isEmpty()?View.GONE:View.VISIBLE);
-        playerNote.setText(note);playerNote.setVisibility(note.isEmpty()?View.GONE:View.VISIBLE);
+        setTextIfChanged(playerNote,note);playerNote.setVisibility(note.isEmpty()?View.GONE:View.VISIBLE);
         String metaProvider=mediaText(s,"metadata_source"), artProvider=mediaText(s,"artwork_source");
         boolean tmdb=!app.isEmpty()&&("TMDB".equalsIgnoreCase(metaProvider)||"TMDB".equalsIgnoreCase(artProvider));
         boolean mazeData=!app.isEmpty()&&"TVmaze".equalsIgnoreCase(metaProvider), mazeArt=!app.isEmpty()&&"TVmaze".equalsIgnoreCase(artProvider);
-        youtubeCredit.setText("SmartTube".equals(app)&&!heading.equals(mediaText(s,"title"))&&!videoDisplayTitle.isEmpty()?"Title: YouTube Data API":"YouTube content · local Android media session");
+        setTextIfChanged(youtubeCredit,"SmartTube".equals(app)&&!heading.equals(mediaText(s,"title"))&&!videoDisplayTitle.isEmpty()?"Title: YouTube Data API":"YouTube content · local Android media session");
         youtubeCredit.setVisibility(YoutubeMetadata.supported(app)?View.VISIBLE:View.GONE);
         tmdbCredit.setVisibility(tmdb?View.VISIBLE:View.GONE);
-        tvmazeCredit.setText(mazeData?"Data: TVmaze · CC BY-SA 4.0 (see About for licence)":"Artwork: TVmaze");
+        setTextIfChanged(tvmazeCredit,mazeData?"Data: TVmaze · CC BY-SA 4.0 (see About for licence)":"Artwork: TVmaze");
         tvmazeCredit.setVisibility(mazeData||mazeArt?View.VISIBLE:View.GONE);
         tvmazeCredit.setOnClickListener(v->openProvider(tvmazeRecord(mediaText(s,"metadata_url"))));
-        if(!java.util.Arrays.equals(priorArt,snap.artwork)||(snap.artwork!=null&&image.getDrawable()==null)){priorArt=snap.artwork;if(priorArt==null){image.setImageDrawable(null);image.setVisibility(View.GONE);}else{image.setImageBitmap(BitmapFactory.decodeByteArray(priorArt,0,priorArt.length));image.setVisibility(View.VISIBLE);}}
+        refreshArtwork(snap.artwork);
+    }
+    private void refreshArtwork(byte[] bytes){
+        if(java.util.Arrays.equals(priorArt,bytes))return;
+        priorArt=bytes;final long generation=++artworkGeneration;
+        image.setImageDrawable(null);image.setVisibility(View.GONE);
+        if(bytes==null||bytes.length==0)return;
+        final int target=dp(tvLayout?312:176);
+        artworkWorker.execute(()->{
+            android.graphics.Bitmap decoded=null;
+            try{
+                BitmapFactory.Options options=new BitmapFactory.Options();options.inJustDecodeBounds=true;
+                BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
+                options.inSampleSize=1;
+                while(Math.max(options.outWidth,options.outHeight)/options.inSampleSize>target*2)options.inSampleSize*=2;
+                options.inJustDecodeBounds=false;
+                decoded=BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
+            }catch(RuntimeException ignored){}
+            final android.graphics.Bitmap bitmap=decoded;
+            runOnUiThread(()->{
+                if(isDestroyed()||generation!=artworkGeneration){if(bitmap!=null)bitmap.recycle();return;}
+                image.setImageBitmap(bitmap);image.setVisibility(bitmap==null?View.GONE:View.VISIBLE);
+            });
+        });
     }
     private void refreshDiagnostics(MediaListener.Snapshot snap){
         JSONObject s=snap.state;
         StringBuilder detail=new StringBuilder();for(String k:new String[]{"plex_troubleshooting","local_history_status","plex_detection_source","plex_companion_status","plex_transition_recovery","plex_notification_check","plex_audio_media_count","plex_audio_music_count","plex_audio_movie_count","plex_reader_status","tivimate_reader_status","tivimate_mode","tivimate_vod_status","tivimate_vod_scan_nodes","tivimate_vod_scan_labels","tivimate_vod_timing_labels","tivimate_vod_title_labels","tivimate_vod_single_times","tivimate_vod_slash_labels","tivimate_vod_aligned_matches","tivimate_vod_observed_at","tivimate_vod_progress_status","tivimate_vod_motion_evidence","tivimate_vod_estimate_limit_minutes","tivimate_vod_estimate_until_end","tivimate_vod_observed_position_ms","release_year","series_year","series_country","tivimate_foreground_status","tivimate_info_bar_status","tivimate_guide_status","tivimate_epg_refresh_status","tivimate_epg_refresh_hours","tivimate_epg_last_success","tivimate_guide_slot","tivimate_guide_country","tivimate_channel_logo_url","tivimate_channel_logo_status","tivimate_channel_logo_source","tivimate_channel_country","tivimate_channel_logo_country","tivimate_channel_logo_lookup_name","tivimate_channel_logo_match_scope","tivimate_guide_match_scope","tivimate_guide_world_candidates","tivimate_guide_world_verified","tivimate_guide_channel_candidates","tivimate_guide_candidates_with_listings","tivimate_guide_verified_candidates","tivimate_last_channel","tivimate_observed_at","tivimate_channel_number","tivimate_programme_title","tivimate_programme_description","tivimate_programme_start","tivimate_programme_end","tivimate_programme_start_display","tivimate_programme_end_display","tivimate_display_zone","tivimate_observation_device_zone","tivimate_programme_clock_source","tivimate_programme_start_utc","tivimate_programme_end_utc","tivimate_guide_match_diagnostics","tivimate_programme_duration_ms","tivimate_programme_position_ms","tivimate_programme_remaining_ms","tivimate_programme_progress_pct","tivimate_programme_progress_status","tivimate_programme_observed_remaining_ms","tivimate_next_programme", "tivimate_scan_nodes","tivimate_scan_labels","tivimate_scan_badges","tivimate_scan_at","channel_name","video_id","video_id_status","thumbnail_status","video_url","content_type","metadata_status","metadata_source","metadata_license","match_confidence","artwork_source","release_date","director","cast","genre","rating","synopsis","metadata_url"})if(!s.isNull(k))detail.append(k.replace('_',' ')).append(": ").append(s.optString(k)).append("\n");
-        details.setText(detail.toString());
-        raw.setVisibility(showRaw?View.VISIBLE:View.GONE);if(showRaw)try{raw.setText(snap.raw.toString(2));}catch(Exception ignored){}
+        setTextIfChanged(details,detail.toString());
+        raw.setVisibility(showRaw?View.VISIBLE:View.GONE);if(showRaw)try{setTextIfChanged(raw,snap.raw.toString(2));}catch(Exception ignored){}
     }
     private boolean uiResumed;
     private final Runnable update=new Runnable(){public void run(){
-        if(!uiResumed||pageRoot==null||isDestroyed())return;
+        if(!uiResumed||pageRoot==null||isDestroyed()||drawerOpen)return;
         refresh();
-        handler.postDelayed(this,"Welcome".equals(currentPage)&&nowPlayingCard.getVisibility()==View.VISIBLE?1000:3000);
+        if(isLivePage(currentPage))handler.postDelayed(this,"Welcome".equals(currentPage)&&nowPlayingCard.getVisibility()==View.VISIBLE?1000:3000);
     }};
+    private static boolean isLivePage(String name){
+        return "Welcome".equals(name)||"Monitoring".equals(name)||"Media sources".equals(name)||"Offline recording".equals(name)||"Diagnostics".equals(name);
+    }
     private void restartUiRefresh(){
         handler.removeCallbacks(update);
-        handler.post(update);
+        if(!drawerOpen&&isLivePage(currentPage))handler.post(update);
     }
     @Override protected void onResume(){super.onResume();uiResumed=true;ScreenshotPolicy.apply(this,getWindow(),revealedSecretFields>0);if(pageRoot==null)return;refreshUpdateAlerts();if(MediaListener.recoveryAllowed(this)){if(MediaListener.listenerReady)MediaListener.refreshCapture();else MediaListener.requestRecovery(this);}if(monitorSwitch!=null)monitorSwitch.setChecked(prefs.getBoolean("monitor",true));restartUiRefresh();if(historyPage!=null&&"History settings".equals(currentPage))historyPage.show();if("Welcome".equals(currentPage)||"About and licences".equals(currentPage))checkGitHubUpdate(false);}
     @Override protected void onPause(){if(historyPage!=null)historyPage.hide();uiResumed=false;stopLan();handler.removeCallbacks(update);super.onPause();}

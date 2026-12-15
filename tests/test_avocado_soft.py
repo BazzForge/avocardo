@@ -62,3 +62,18 @@ class AvocadoSoftTest(unittest.TestCase):
             self.assertEqual(modern.find(f"style[@name='{name}']/item[@name='android:windowLightNavigationBar']").text, light)
         self.assertEqual(base.find("style[@name='BuddyLightBase']/item[@name='android:navigationBarColor']").text, "#20251D")
         self.assertEqual(modern.find("style[@name='BuddyLight']/item[@name='android:navigationBarColor']").text, "#FAF9F4")
+
+    def test_shared_spacing_grouped_navigation_and_refresh_policy(self):
+        main = (JAVA / "MainActivity.java").read_text()
+        self.assertIn("parent.addView(b,actionSpacing())", main)
+        self.assertIn("normalizeActionSpacing(root)", main)
+        self.assertIn("lp.topMargin=dp(4);lp.bottomMargin=dp(4)", main)
+        for group in ("Everyday", "Device & monitoring", "Help & information", "App preferences"):
+            self.assertIn(f'drawerGroup("{group}")', main)
+        self.assertIn("if(isLivePage(currentPage))handler.postDelayed", main)
+        self.assertIn("||drawerOpen)return;", main)
+        self.assertIn("artworkWorker.execute", main)
+        self.assertIn("generation!=artworkGeneration", main)
+        self.assertIn("options.inSampleSize", main)
+        self.assertIn("artworkWorker.shutdownNow()", main)
+        self.assertIn("setTextIfChanged", main)

@@ -1,4 +1,9 @@
 {
+  "0.9.14": [
+    "More consistent spacing between native settings actions, QR tiles and cards. Simplified nested settings and grouped navigation menu.",
+    "Reduced unnecessary UI refreshes on static screens and while navigation is open. Now Playing artwork is decoded and sampled off the UI thread; unchanged live text is not redrawn unnecessarily.",
+    "Existing settings, permissions and history behavior are retained. Device performance and visual acceptance are pending."
+  ],
   "0.9.13": [
     "Avocado Soft: warm cream and olive-green light theme, matching flat dark palette, rounded native buttons and clear focus/disabled states.",
     "Backup and restore groups file actions and presents Scan QR, Receive and Send as rounded icon tiles. Existing encrypted transfer and saved-device functionality is unchanged.",
