@@ -1,4 +1,9 @@
 {
+  "0.8.0": [
+    "Added a public beta testing guide with a compatibility evidence matrix and reproducible Android, Android TV and Home Assistant test scenarios.",
+    "Improved public bug report guidance, safe diagnostic reporting and setup documentation.",
+    "The app remains experimental; independent device acceptance, security review and Marketplace approval are not yet complete."
+  ],
   "0.7.7": [
     "Hardened household History requests against ambiguous and excessively nested MQTT messages.",
     "Added automated checks for Android component exposure, update file sharing, backup exclusions and cleartext network policy.",
