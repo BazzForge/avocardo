@@ -1,4 +1,9 @@
 {
+  "0.7.6": [
+    "Prepared separate Home Assistant History and Now Playing distribution packages with explicit compatibility and module metadata.",
+    "Added packaging checks to reject mixed components, incorrect manifests and missing licence notices.",
+    "Updated Marketplace preparation documentation. Official listing and installation approval remain pending."
+  ],
   "0.7.5": [
     "Failed in-app update checks can retry after 15 minutes instead of six hours when you reopen the update screen.",
     "GitHub rate limits have a longer in-app cooldown and a clearer message. APK checksum, package and signing checks remain unchanged.",

@@ -14,6 +14,8 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 HISTORY = "custom_components/avocardo_history/"
+HISTORY_MIN_HA = "2026.12.2"
+PLAYER_FILENAME = "avocardo-now-playing.js"
 NOTICE_FILES = ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "docs/licensing-review.md")
 HISTORY_REQUIRED = ("__init__.py", "config_flow.py", "const.py", "dashboard_install.py",
                     "history-card.js", "history.py", "journal_receiver.py", "journal_router.py",
@@ -41,6 +43,54 @@ def zip_bytes(files):
             z.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
     return out.getvalue()
 
+def json_bytes(value):
+    return (json.dumps(value, sort_keys=True, indent=2) + "\n").encode()
+
+def validate_repository_tree(files, kind):
+    """Local structural preflight, not official HACS/Marketplace validation."""
+    metadata = json.loads(files["hacs.json"])
+    if not isinstance(metadata.get("name"), str) or not metadata["name"].strip():
+        raise ValueError("Missing Marketplace name")
+    if not files.get("README.md") or not set(NOTICE_FILES).issubset(files):
+        raise ValueError("Missing documentation or notices")
+    if metadata.get("render_readme") is not True or metadata.get("zip_release", False) or metadata.get("content_in_root", False):
+        raise ValueError("Unexpected distribution layout")
+    if kind == "history":
+        domains = {p.split("/")[1] for p in files if p.startswith("custom_components/")}
+        if domains != {"avocardo_history"} or any(p.startswith("dist/") for p in files):
+            raise ValueError("Expected a single branded integration")
+        if metadata.get("homeassistant") != HISTORY_MIN_HA or "filename" in metadata:
+            raise ValueError("Unexpected History compatibility metadata")
+        manifest = json.loads(files[HISTORY + "manifest.json"])
+        for key in ("domain", "name", "documentation", "issue_tracker", "version"):
+            if not isinstance(manifest.get(key), str) or not manifest[key].strip():
+                raise ValueError("Missing integration manifest field: " + key)
+        if manifest["domain"] != "avocardo_history" or not re.fullmatch(r"\d+\.\d+\.\d+", manifest["version"]):
+            raise ValueError("Invalid integration manifest")
+        owners = manifest.get("codeowners")
+        if not isinstance(owners, list) or not owners or not all(isinstance(x, str) and x.startswith("@") for x in owners):
+            raise ValueError("Missing integration codeowners")
+        for key in ("documentation", "issue_tracker"):
+            if not manifest[key].startswith("https://github.com/BazzForge/avocardo/"):
+                raise ValueError("Unexpected upstream support link")
+        if {p for p in files if p.startswith(HISTORY)} != {HISTORY + n for n in HISTORY_REQUIRED}:
+            raise ValueError("Incomplete or unexpected integration inventory")
+    elif kind == "player":
+        if any(p.startswith("custom_components/") for p in files):
+            raise ValueError("Dashboard package contains integration")
+        if metadata.get("filename") != PLAYER_FILENAME:
+            raise ValueError("Dashboard filename mismatch")
+        if {p for p in files if p.startswith("dist/") and p.endswith(".js")} != {"dist/" + PLAYER_FILENAME}:
+            raise ValueError("Expected one dashboard module")
+        if not files.get("dist/attribution/youtube.svg"):
+            raise ValueError("Missing attribution asset")
+    else:
+        raise ValueError("Unknown repository type")
+    allowed_root = set(NOTICE_FILES) | {"SOURCE.json", "hacs.json", "README.md"}
+    prefix = HISTORY if kind == "history" else "dist/"
+    if any(not safe_name(p) or (p not in allowed_root and not p.startswith(prefix)) for p in files):
+        raise ValueError("Unexpected repository member")
+
 def packages(read, names, commit):
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise ValueError("Invalid source commit")
@@ -61,7 +111,8 @@ def packages(read, names, commit):
     manifest = json.loads(history[HISTORY + "manifest.json"])
     if manifest["domain"] != "avocardo_history" or not re.fullmatch(r"\d+\.\d+\.\d+", manifest["version"]):
         raise ValueError("Invalid integration manifest")
-    history["hacs.json"] = b'{\n  "name": "AvoCARDo History",\n  "render_readme": true\n}\n'
+    history["hacs.json"] = json_bytes({"name": "AvoCARDo History", "render_readme": True,
+                                      "homeassistant": HISTORY_MIN_HA})
     history["README.md"] = (
         "# AvoCARDo History\n\nExperimental package, not an approved HACS listing.\n\n"
         "Manual install: copy custom_components/avocardo_history into your Home Assistant "
@@ -72,9 +123,10 @@ def packages(read, names, commit):
     ).encode()
     player = dict(shared)
     # Keep the original custom element registration for existing dashboards.
-    player["dist/avocardo-now-playing.js"] = read("home-assistant-card/viewmetry-card.js")
+    player["dist/" + PLAYER_FILENAME] = read("home-assistant-card/viewmetry-card.js")
     player["dist/attribution/youtube.svg"] = read("home-assistant-card/attribution/youtube.svg")
-    player["hacs.json"] = b'{\n  "name": "AvoCARDo Now Playing",\n  "render_readme": true\n}\n'
+    player["hacs.json"] = json_bytes({"name": "AvoCARDo Now Playing", "render_readme": True,
+                                     "filename": PLAYER_FILENAME})
     player["README.md"] = (
         "# AvoCARDo Now Playing\n\nExperimental package, not an approved HACS listing.\n\n"
         "Manual install: copy dist/avocardo-now-playing.js to your Home Assistant www directory "
@@ -83,6 +135,8 @@ def packages(read, names, commit):
         "Full setup: https://github.com/BazzForge/avocardo/blob/main/docs/home-assistant-install.md\n"
         "Support: https://github.com/BazzForge/avocardo/issues\n"
     ).encode()
+    validate_repository_tree(history, "history")
+    validate_repository_tree(player, "player")
     return {f"AvoCARDo-History-{manifest['version']}.zip": zip_bytes(history),
             f"AvoCARDo-Now-Playing-{version}.zip": zip_bytes(player)}
 

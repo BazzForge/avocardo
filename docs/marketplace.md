@@ -18,7 +18,9 @@ The repository now includes `tools/package_ha.py`, which builds two separate ZIP
 
 The History tree contains exactly one integration and its branding, translations and runtime assets. The Now Playing tree uses `dist/avocardo-now-playing.js` for a prospective repository named `avocardo-now-playing`, without changing the custom card type. Both retain the licence and notice files. The package builder fails if an unreviewed integration file is introduced.
 
-Current HACS publishing rules: [Integrations](https://www.hacs.xyz/docs/publish/integration/) and [Dashboard plugins](https://www.hacs.xyz/docs/publish/plugin/). The combined source repo remains the single development source. No separate repository or Marketplace listing has been created.
+Home Assistant 2026.11 and later includes the native Marketplace, which replaces HACS while retaining the same catalog and repository metadata. Follow the current [Marketplace repository structure](https://contributors.home-assistant.io/marketplace/reference/repository-structure/) and [manifest reference](https://contributors.home-assistant.io/marketplace/reference/hacs-json/). For older installations, see [HACS integration](https://hacs.dev/docs/publish/integration/) and [dashboard plugin](https://hacs.dev/docs/publish/plugin/) rules. The combined source repository remains the single development source. No separate repository or Marketplace listing has been created.
+
+The generated History repository manifest sets `homeassistant` to `2026.12.2` as a conservative compatibility floor matching the automated runtime test; older versions are not offered once a distribution release uses this metadata. Now Playing declares its exact module filename. The local packaging preflight rejects mixed integration/dashboard trees, incorrect manifest fields, missing notices, and unexpected root content. This is not the official Marketplace validator, and the ZIPs are repository snapshots, not `zip_release` assets.
 
 ## Proposed catalogue distribution
 
@@ -28,7 +30,7 @@ Before claiming Marketplace/HACS availability, verify the current official packa
 
 ## Acceptance and migration
 
-The dedicated `ha-runtime` CI job installs the generated History ZIP into a disposable Home Assistant 2026.12.2 container. It exercises the actual integration config flow, dashboard and resource creation, synthetic playback accounting and reload preservation. No live Home Assistant, real MQTT broker or provider API is used; the container runs without external networking. This is a targeted runtime smoke test, not a full upgrade-from-legacy or browser/device acceptance test.
+The dedicated `ha-runtime` CI job installs the generated History ZIP into a disposable Home Assistant 2026.12.2 container. It exercises the actual integration config flow, dashboard and resource creation, synthetic playback accounting and reload preservation. No live Home Assistant, real MQTT broker or provider API is used; the container runs without external networking. The same job also installs an immutable v0.7.4 baseline, records synthetic data, replaces the integration and restarts a second isolated container to check settings, database, dashboard and resource preservation. This is a targeted runtime smoke test, not a full upgrade-from-legacy or browser/device acceptance test.
 
 Earlier isolated Home Assistant 2026.11.3 tests and browser/MQTT acceptance were recorded for previous candidates. They do not establish support for all current versions or official catalogue installation. Repeat clean-install and upgrade tests for the current source. Preserve the existing integration entry, dashboard configuration and database; follow the [migration guide](avocardo-migration.md) for legacy deployments.
 

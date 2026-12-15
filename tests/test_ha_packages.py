@@ -35,6 +35,35 @@ class PackageHATest(unittest.TestCase):
                     self.assertEqual(z.read("dist/avocardo-now-playing.js"),
                                      read("home-assistant-card/viewmetry-card.js"))
                     self.assertIn(b'customElements.define("media-bridge-card"', z.read("dist/avocardo-now-playing.js"))
+    def test_marketplace_layout_and_reject_conflicts(self):
+        names = [package.HISTORY + n for n in package.HISTORY_REQUIRED]
+        results = package.packages(lambda n: (ROOT / n).read_bytes(), names, "a" * 40)
+        for name, content in results.items():
+            with zipfile.ZipFile(io.BytesIO(content)) as z:
+                files = {p: z.read(p) for p in z.namelist()}
+            kind = "history" if "History-" in name else "player"
+            package.validate_repository_tree(files, kind)
+            manifest = json.loads(files["hacs.json"])
+            if kind == "history":
+                self.assertEqual(manifest["homeassistant"], "2026.12.2")
+                wrong = dict(files, **{"custom_components/legacy/manifest.json": b"{}"})
+                with self.assertRaisesRegex(ValueError, "single branded integration"):
+                    package.validate_repository_tree(wrong, kind)
+                bad_manifest = json.loads(files[package.HISTORY + "manifest.json"])
+                del bad_manifest["codeowners"]
+                wrong = dict(files, **{package.HISTORY + "manifest.json": package.json_bytes(bad_manifest)})
+                with self.assertRaisesRegex(ValueError, "codeowners"):
+                    package.validate_repository_tree(wrong, kind)
+            else:
+                self.assertEqual(manifest["filename"], "avocardo-now-playing.js")
+                manifest["filename"] = "wrong.js"
+                wrong = dict(files, **{"hacs.json": package.json_bytes(manifest)})
+                with self.assertRaisesRegex(ValueError, "filename mismatch"):
+                    package.validate_repository_tree(wrong, kind)
+            wrong = dict(files, **{"app/private.txt": b"not distribution content"})
+            with self.assertRaisesRegex(ValueError, "Unexpected repository member"):
+                package.validate_repository_tree(wrong, kind)
+
     def test_reject_unreviewed_runtime_file(self):
         names = [package.HISTORY + n for n in package.HISTORY_REQUIRED] + [package.HISTORY + "unexpected.txt"]
         with self.assertRaisesRegex(ValueError, "Review integration file inventory"):
