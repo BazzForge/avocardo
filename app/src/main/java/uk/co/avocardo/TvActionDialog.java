@@ -41,7 +41,7 @@ final class TvActionDialog extends Dialog {
         setCancelable(true);setCanceledOnTouchOutside(false);
         root=new LinearLayout(activity);root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(tv?20:12),dp(12),dp(tv?20:12),dp(12));
-        root.setBackground(SoftUi.shape(activity,Appearance.surface(activity),Appearance.border(activity),1,24));
+        root.setBackground(SoftUi.shape(activity,Appearance.surface(activity),Appearance.border(activity),1));
         // Title and explanatory copy share the scroll viewport, rather than competing with the footer.
         View content=scroll.getChildAt(0);
         if(!(content instanceof LinearLayout))throw new IllegalArgumentException("TV form requires a linear body");
@@ -92,7 +92,7 @@ final class TvActionDialog extends Dialog {
     private void styleControl(View v){
         if(v.getId()==View.NO_ID)v.setId(View.generateViewId());
         v.setFocusable(v.isEnabled());v.setMinimumHeight(dp(44));
-        GradientDrawable outline=new GradientDrawable();outline.setColor(Color.TRANSPARENT);outline.setCornerRadius(dp(v instanceof Button&&!(v instanceof android.widget.CompoundButton)?24:12));outline.setStroke(dp(3),Appearance.accent(owner));
+        GradientDrawable outline=new GradientDrawable();outline.setColor(Color.TRANSPARENT);outline.setCornerRadius(SoftUi.corner(owner));outline.setStroke(dp(3),Appearance.accent(owner));
         StateListDrawable focus=new StateListDrawable();focus.addState(new int[]{android.R.attr.state_focused},outline);
         focus.addState(new int[]{},new ColorDrawable(Color.TRANSPARENT));v.setForeground(focus);
     }

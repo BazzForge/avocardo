@@ -34,7 +34,7 @@ public class MainActivity extends Activity {
     private static final String[] DRAWER_ICONS={"⌂","▥","◉","▤","⇄","↔","▣","≡","ⓘ","Aa","◇"};
     private android.graphics.drawable.GradientDrawable menuShape(int fill,int edge){
         android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();
-        d.setColor(fill);d.setCornerRadius(dp(24));
+        d.setColor(fill);d.setCornerRadius(SoftUi.corner(this));
         if(edge!=0)d.setStroke(dp(2),edge);
         return d;
     }
@@ -235,7 +235,7 @@ public class MainActivity extends Activity {
     }
     private LinearLayout overviewCard(LinearLayout root,String title){
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(14),dp(12),dp(14),dp(12));
-        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(Appearance.surface(this));bg.setCornerRadius(dp(18));card.setBackground(bg);
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(Appearance.surface(this));bg.setCornerRadius(SoftUi.corner(this));card.setBackground(bg);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(12);root.addView(card,lp);
         card.addView(label(title,18,GREEN));return card;
     }
@@ -283,7 +283,7 @@ public class MainActivity extends Activity {
             view.setMinimumHeight(dp(48));
             if(!tvLayout)return;
             android.graphics.drawable.GradientDrawable outline=new android.graphics.drawable.GradientDrawable();
-            outline.setColor(Color.TRANSPARENT);outline.setCornerRadius(dp(view instanceof Button&&!(view instanceof CompoundButton)?24:12));outline.setStroke(dp(3),GREEN);
+            outline.setColor(Color.TRANSPARENT);outline.setCornerRadius(SoftUi.corner(this));outline.setStroke(dp(3),GREEN);
             android.graphics.drawable.StateListDrawable focus=new android.graphics.drawable.StateListDrawable();
             focus.addState(new int[]{android.R.attr.state_focused},outline);
             focus.addState(new int[]{},new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
@@ -361,7 +361,7 @@ public class MainActivity extends Activity {
     }
     private LinearLayout appPanel(LinearLayout parent,String name,String key,boolean def,int accent){
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(10),dp(8),dp(10),dp(8));
-        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(Appearance.surface(this));bg.setCornerRadius(dp(18));bg.setStroke(dp(1),Appearance.border(this));card.setBackground(bg);
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(Appearance.surface(this));bg.setCornerRadius(SoftUi.corner(this));bg.setStroke(dp(1),Appearance.border(this));card.setBackground(bg);
         LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(-1,-2);cardParams.bottomMargin=dp(12);parent.addView(card,cardParams);
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);card.addView(header);
         TextView title=label(name,19,accent);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
@@ -383,7 +383,7 @@ public class MainActivity extends Activity {
         LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(12),dp(12),dp(12),dp(12));
         android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
-        bg.setColor(Appearance.surface(this));bg.setCornerRadius(dp(18));bg.setStroke(dp(1),Appearance.border(this));body.setBackground(bg);
+        bg.setColor(Appearance.surface(this));bg.setCornerRadius(SoftUi.corner(this));bg.setStroke(dp(1),Appearance.border(this));body.setBackground(bg);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(12);parent.addView(body,lp);
         if(heading!=null&&!heading.isEmpty()){
             TextView title=label(heading,18,GREEN);title.setTypeface(null,android.graphics.Typeface.BOLD);body.addView(title);
@@ -501,7 +501,7 @@ public class MainActivity extends Activity {
         LinearLayout offlineCard=overviewCard(root,"Offline recording");offlineHealth=label("",14,WHITE);offlineCard.addView(offlineHealth);
         actionButton(root,prefs.getBoolean(SetupActivity.SEEN,false)?"Setup guide":"Get started · Setup guide",SoftUi.Kind.PRIMARY,()->startActivityForResult(new Intent(this,SetupActivity.class),SETUP_GUIDE));
         LinearLayout playingCard=new LinearLayout(this);playingCard.setOrientation(LinearLayout.VERTICAL);playingCard.setPadding(dp(12),dp(8),dp(12),dp(8));
-        android.graphics.drawable.GradientDrawable playingBg=new android.graphics.drawable.GradientDrawable();playingBg.setColor(Appearance.surface(this));playingBg.setCornerRadius(dp(18));playingCard.setBackground(playingBg);root.addView(playingCard);
+        android.graphics.drawable.GradientDrawable playingBg=new android.graphics.drawable.GradientDrawable();playingBg.setColor(Appearance.surface(this));playingBg.setCornerRadius(SoftUi.corner(this));playingCard.setBackground(playingBg);root.addView(playingCard);
         LinearLayout sourceRow=new LinearLayout(this);sourceRow.setGravity(Gravity.CENTER_VERTICAL);playingCard.addView(sourceRow);
         playerSource=label("Now playing",15,GREEN);playerSource.setTypeface(null,android.graphics.Typeface.BOLD);
         sourceRow.addView(playerSource,new LinearLayout.LayoutParams(0,-2,1));
@@ -895,7 +895,7 @@ public class MainActivity extends Activity {
         finishPage("MQTT connection");
         LinearLayout backupPanel=root;
         LinearLayout intro=visibleSection(backupPanel,"Keep your setup safe");
-        intro.setBackground(SoftUi.shape(this,SoftUi.soft(this),Appearance.border(this),0,20));
+        intro.setBackground(SoftUi.shape(this,SoftUi.soft(this),Appearance.border(this),0));
         intro.addView(label("Back up your saved settings, move them to another device or restore them from a file.",15,WHITE));
         LinearLayout files=visibleSection(backupPanel,"Backup & restore");
         actionButton(files,"Back up settings to a file",SoftUi.Kind.PRIMARY,()->chooseBackup(EXPORT_SETTINGS));

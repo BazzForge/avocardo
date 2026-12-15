@@ -668,6 +668,9 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       .activity .feed>.event-detail .detail-art img{display:block;width:100%;height:auto;max-width:100%;object-fit:contain;border-radius:0 0 8px 8px}
       .activity .feed>.event-detail .detail-copy{padding:0 8px}
       .activity .feed>.event-detail .detail-copy>h3{display:none}
+      /* Native Buddy corner token: chart marks, circular indicators and media images retain their geometry. */
+      :host{--buddy-corner:/* BUDDY_CORNER */18px}
+      button:not(.bar-slot),select,input:not([type=checkbox]):not([type=radio]):not([type=range]),dialog,ha-card,.hero,.mini,.metric,.activity,.trend,.filter-shell,.viewing-stat,.layout-controls,.layout-tile-tools,.theme-preview,.theme-preview-hero,.theme-preview-chart,.theme-color-row{border-radius:var(--buddy-corner)!important}
     `);
     const card = element("ha-card", root);
     const topline=element("div",card);topline.className="topline";

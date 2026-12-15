@@ -1,4 +1,8 @@
 {
+  "0.9.17": [
+    "Unified the app’s rounded shape around the original Send settings tile: 18dp corners for native buttons, cards, menus, setup, TV dialogs and History controls.",
+    "Shared shape resource for light and dark themes, with consistent focus outlines. Chart bars, circular indicators and Android system widgets retain their intended shapes."
+  ],
   "0.9.16": [
     "Moved software updates, release notes and update notification settings into Diagnostics & updates. About and licences now focuses on project information and credits.",
     "Update notifications open the combined page. The Welcome update banner and existing update checks remain unchanged."

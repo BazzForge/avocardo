@@ -64,7 +64,7 @@ public class SetupActivity extends Activity {
         v.setMinimumHeight(dp(48));v.setFocusable(true);
         if(!tv)return;
         android.graphics.drawable.GradientDrawable border=new android.graphics.drawable.GradientDrawable();
-        border.setColor(Color.TRANSPARENT);border.setCornerRadius(dp(v instanceof Button&&!(v instanceof android.widget.CompoundButton)?24:12));border.setStroke(dp(3),GREEN);
+        border.setColor(Color.TRANSPARENT);border.setCornerRadius(SoftUi.corner(this));border.setStroke(dp(3),GREEN);
         android.graphics.drawable.StateListDrawable focus=new android.graphics.drawable.StateListDrawable();
         focus.addState(new int[]{android.R.attr.state_focused},border);
         focus.addState(new int[]{},new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
