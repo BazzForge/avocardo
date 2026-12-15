@@ -95,6 +95,7 @@ function historyComparison(query,data){
   if(period==="week"&&d.getUTCDay()===1&&count<=7){start=first-7*day;end=start+(count-1)*day;labels=["This week","Last week"];}
   if(period==="month"&&date===1&&new Date(last).getUTCMonth()===m&&new Date(last).getUTCFullYear()===y){start=Date.UTC(y,m-1,1);end=Math.min(first-day,start+(count-1)*day);labels=["This month","Last month"];}
   if(period==="year"&&m===0&&date===1&&new Date(last).getUTCFullYear()===y){start=Date.UTC(y-1,0,1);end=Math.min(first-day,start+(count-1)*day);labels=["This year","Last year"];}
+  if(data.cached_previous_period)labels=["Downloaded range","Previous range"];
   return {start:new Date(start).toISOString().slice(0,10),end:new Date(end).toISOString().slice(0,10),labels,shorter:(end-start)/day+1<count};
 }
 
@@ -150,7 +151,7 @@ const HistoryExportTools=(()=>{
     counts.push(row("Active playback days",null,"",daily.filter(([,v])=>v>0).length));
     add("ranked",counts,"Distinct titles, not completed programmes.");
     const comparison=historyComparison(query,data);
-    add("comparison",comparison&&previous&&(previous.coverage_start!=null||num(previous.seconds)>0)&&previous.from===comparison.start&&previous.to===comparison.end&&/^\d{4}-\d{2}-\d{2}$/.test(previous.from)&&/^\d{4}-\d{2}-\d{2}$/.test(previous.to)?[row(comparison.labels[0],total,data.from+" to "+data.to),row(comparison.labels[1],num(previous.seconds),previous.from+" to "+previous.to),row("Change",null,num(previous.seconds)>0?((total-num(previous.seconds))/num(previous.seconds)*100).toFixed(1)+"%":"Unavailable")]:[...(comparison?[row(comparison.labels[0],total,data.from+" to "+data.to)]:[]),row(comparison?.labels[1]||"Comparison",null,query?.period==="all"?"Choose a shorter period to compare":clean(comparisonNote)||"Not enough history yet")],comparison?.shorter?"The previous calendar period is shorter.":"");
+    add("comparison",comparison&&previous&&(previous.coverage_start!=null||num(previous.seconds)>0)&&previous.from===comparison.start&&previous.to===comparison.end&&/^\d{4}-\d{2}-\d{2}$/.test(previous.from)&&/^\d{4}-\d{2}-\d{2}$/.test(previous.to)?[row(comparison.labels[0],total,data.from+" to "+data.to),row(comparison.labels[1],num(previous.seconds),previous.from+" to "+previous.to),row("Change",null,num(previous.seconds)>0?((total-num(previous.seconds))/num(previous.seconds)*100).toFixed(1)+"%":"Unavailable")]:[...(comparison?[row(comparison.labels[0],total,data.from+" to "+data.to)]:[]),row(comparison?.labels[1]||"Comparison",null,query?.period==="all"?"Choose a shorter period to compare":clean(comparisonNote)||"Not enough history yet")],[comparison?.shorter?"The previous calendar period is shorter.":"",previous?.comparison_snapshot?"Earlier total from downloaded household history; may not include recent syncs.":""].filter(Boolean).join(" "));
     const best=[...daily].sort((a,b)=>b[1]-a[1])[0];
     add("insights",[row("Average daily playback",daily.length?total/daily.length:0),row("Active days",null,"",daily.filter(([,v])=>v>0).length),row("Busiest recorded date",null,best&&best[1]>0?best[0]:"Unavailable")],"Averages use retained calendar days.");
     add("music",["music","podcast","audiobook"].map((k,i)=>row(["Music","Podcasts","Audiobooks"][i],num(groups.type?.[k]))),"Recorded listening time.");
