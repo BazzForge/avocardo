@@ -1,4 +1,12 @@
 {
+  "0.6.0": [
+    "Optional Android notifications when a verified public app update is available, without Home Assistant, MQTT or a GitHub account.",
+    "Background update checks run about every six hours when Android allows. Tap a notification to open Software updates; installation remains your choice.",
+    "Update alerts are off until enabled in About and licences → Software updates."
+  ],
+  "0.5.9": [
+    "Accurate history download status and timestamps; background comparisons no longer replace the displayed report status."
+  ],
   "0.5.0": [
     "Viewing and listening history now distinguishes media categories, and groups resumed playback within a one-hour window.",
     "Optional AntennaPod and Smart AudioBook Player monitoring, with separate listening-history permissions.",
