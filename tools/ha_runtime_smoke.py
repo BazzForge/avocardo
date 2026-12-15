@@ -52,6 +52,8 @@ async def recovery_smoke(hass):
     registry = er.async_get(hass)
     entry = registry.async_get_or_create("sensor","mqtt",a+"_state",
         suggested_object_id="avocardo_recovery_test", original_name="Synthetic recovery device")
+    await hass.async_block_till_done()
+    hass.states.async_remove(entry.entity_id)
     recovery = hass.data[KEY]
     endpoint = "http://127.0.0.1:8123/api/avocardo_history/v1/device_recovery"
     try:
