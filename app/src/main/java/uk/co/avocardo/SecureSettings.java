@@ -126,6 +126,12 @@ final class SecureSettings implements SharedPreferences {
     @Override public long getLong(String n,long d){return raw.getLong(n,d);}
     @Override public float getFloat(String n,float d){return raw.getFloat(n,d);}
     @Override public Set<String> getStringSet(String n,Set<String> d){return raw.getStringSet(n,d);}
+    /** Enumerate only generic-media setting names, without decrypting credentials. */
+    synchronized Set<String> genericMediaKeys(){
+        Set<String> names=new HashSet<>();
+        for(String n:raw.getAll().keySet())if(n.startsWith("generic_media_")&&n.endsWith("_monitor"))names.add(n);
+        return Collections.unmodifiableSet(names);
+    }
     @Override public synchronized Map<String,?> getAll(){
         Map<String,Object> values=new HashMap<>(raw.getAll());
         for(String n:PROTECTED){values.remove(PREFIX+n);values.remove(n);if(contains(n))values.put(n,getString(n,""));}
