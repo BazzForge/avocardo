@@ -3,6 +3,7 @@
   const pending=new Map(),reports=new Map(),reportIds=new WeakMap();let next=1,card,visible=[],artworkToken="";
   const bridge={
     user:{id:"buddy-device"},connection:{},states:Object.create(null),
+    historyConnectionAvailable(){try{return BuddyHistory.connectionAvailable()===true;}catch(e){return false;}},
     prepareRecent(data,recent){
       // Remove every previously attached transient thumbnail before the next
       // list is rendered. Only the current visible rows may carry a JPEG.
@@ -92,6 +93,7 @@
   // remains visible, but do not close filters, details or unsaved edits.
   setInterval(()=>{
     if(document.hidden||!card.isConnected||!card.lastQuery||card.layoutDraft||!card.form||!card.submitButton||card.submitButton.disabled||pending.size)return;
+    if(!bridge.historyConnectionAvailable())return;
     const root=card.shadowRoot;
     if(root?.querySelector('dialog[open], .event[aria-expanded="true"], .filter-shell:not([hidden])'))return;
     if([...root?.querySelectorAll(".activity select")||[]].some(s=>s.value))return;

@@ -459,7 +459,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
         if (this.config.entry_id) args.entry_id = this.config.entry_id;
         const result = await requestOverview(this.connection,args);
         if (id === this.request && this.isConnected){
-          this.lastQuery={...query};this.cardResults.clear();this.compareData=null;this.comparisonNote="";this.show(result);this.loadExtendedData(query,result,id);
+          this.lastQuery={...query};this.cardResults.clear();this.compareData=null;this.comparisonNote=result.cached_ms?"Connect to Home Assistant to compare with an earlier period.":"";this.show(result);if(!result.cached_ms)this.loadExtendedData(query,result,id);
           const count=dimensions.filter(([key])=>Boolean(query[key])).length;
           appliedPeriod=query.period;
           if(quickButtons.has(query.period))selectedPeriod=query.period;
@@ -675,7 +675,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
     }
   }
   async loadExtendedData(query,result,request){
-    if(this.config.panel!=="overview"&&this.config.panel!=="comparison")return;
+    if(result.cached_ms||this.config.panel!=="overview"&&this.config.panel!=="comparison")return;
     const parse=s=>Date.parse(s+"T00:00:00Z"),day=86400000,first=parse(result.from),last=parse(result.to),count=Math.round((last-first)/day)+1;
     if(!Number.isFinite(count)||count<1||count>730){this.comparisonNote="Previous range unavailable.";return;}
     const previous={...query,period:"custom",start:new Date(first-count*day).toISOString().slice(0,10),end:new Date(first-day).toISOString().slice(0,10)};

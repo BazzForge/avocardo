@@ -135,6 +135,9 @@ public final class HistoryDashboardActivity extends Activity {
             }
         });
         web.addJavascriptInterface(new Object(){
+            @JavascriptInterface public boolean connectionAvailable(){
+                return active&&owner==generation&&(!shared||FriendlyStatus.connected(true,MediaListener.mqttStatus));
+            }
             @JavascriptInterface public void request(String message){
                 if(!active||owner!=generation||message==null||message.length()>4096)return;
                 String id="";
