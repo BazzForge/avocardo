@@ -24,6 +24,14 @@ Actual interface screenshots from Home Assistant and AvoCARDo Buddy, using ficti
 
 <p align="center"><a href="docs/showcase/now-playing/layouts/minimal-compact-modern.webp"><img src="docs/showcase/now-playing/layouts/minimal-compact-modern.webp" width="920" alt="Minimal, Compact and Modern Now Playing cards displaying fictional media"></a></p>
 
+### Configure your card visually
+
+The Home Assistant editor lets you adjust the layout, colours and visible media information with an instant live preview. Sample media can be used without sending commands to your devices.
+
+<p align="center"><a href="docs/showcase/card-editor/layout.webp"><img src="docs/showcase/card-editor/layout.webp" width="440" alt="Now Playing visual editor with layout controls and TiviMate sample preview"></a> <a href="docs/showcase/card-editor/appearance.webp"><img src="docs/showcase/card-editor/appearance.webp" width="440" alt="Now Playing appearance editor with colours and Spotify sample preview"></a></p>
+
+**[See all four card editor screenshots](docs/showcase.md#home-assistant-card-editor)**
+
 ### History — understand your viewing
 
 <p align="center"><a href="docs/showcase/history/demo-gallery/overview-trends.webp"><img src="docs/showcase/history/demo-gallery/overview-trends.webp" width="920" alt="Home Assistant History totals, viewing trends and ranked fictional titles"></a></p>
