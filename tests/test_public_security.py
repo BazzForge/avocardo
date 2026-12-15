@@ -48,6 +48,19 @@ class PublicSecurity(unittest.TestCase):
         self.assertEqual(root[1][0].text,"127.0.0.1")
         self.assertEqual(root[1][0].attrib,{"includeSubdomains":"false"})
 
+    def test_media_discovery_does_not_decrypt_all_credentials(self):
+        root = MAIN / "java/uk/co/avocardo"
+        activity = (root / "MainActivity.java").read_text()
+        settings = (root / "SecureSettings.java").read_text()
+        self.assertNotIn("prefs.getAll()", activity)
+        self.assertIn("SecureSettings.open(this).genericMediaKeys()", activity)
+        accessor = settings.split("synchronized Set<String> genericMediaKeys(){", 1)[1].split("@Override", 1)[0]
+        self.assertIn('n.startsWith("generic_media_")', accessor)
+        self.assertIn('n.endsWith("_monitor")', accessor)
+        self.assertNotIn("decrypt(", accessor)
+        self.assertNotIn("getString(", accessor)
+        self.assertNotIn("requireReady(", accessor)
+
     def test_provider_requests_disable_http_cache_and_redirects(self):
         # Static boundary guard: actual runtime and proxy behavior need device tests.
         for name in ("MetadataEnricher.java", "ConnectionChecks.java"):
