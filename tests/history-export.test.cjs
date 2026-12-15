@@ -3,7 +3,10 @@ const paths=["app/src/main/assets/history-dashboard/history-card.js","custom_com
 const extract=p=>fs.readFileSync(p,"utf8").split("// BEGIN SHARED HISTORY EXPORT")[1].split("// END SHARED HISTORY EXPORT")[0];
 assert.equal(extract(paths[0]),extract(paths[1]),"export logic is identical on Android and HA");
 const context=vm.createContext({TextEncoder,Intl});
-vm.runInContext(extract(paths[0]),context);
+const colors=p=>fs.readFileSync(p,"utf8").match(/const appColors=[^\n]+\nconst genreColors=[^\n]+\nconst palette=[^\n]+\nconst historyChartColor=[\s\S]*?\n};/)[0];
+const known=p=>fs.readFileSync(p,"utf8").match(/const knownGenre=[^\n]+/)[0];
+assert.equal(colors(paths[0]),colors(paths[1]),"dashboard palette and mapping are identical");
+vm.runInContext(colors(paths[0])+"\n"+known(paths[0])+"\n"+extract(paths[0]),context);
 const tools=vm.runInContext("HistoryExportTools",context);
 const report=tools.model({scope:"local",from:"2026-12-01",to:"2026-12-15",zone:"UTC",seconds:60,daily:{"2026-12-01":60},breakdowns:{provider:{Plex:60}},recent:[{title:"=1+1",display_title:"external title",provider:"Plex",device:"TV",seconds:60,details:{secret:"private token"}}]},null,"Unavailable",{},x=>x);
 assert.equal(report.cards.length,15);
@@ -38,3 +41,19 @@ assert.deepEqual(plain(tools.presetRange("year","2026-12-15",true)),{start:"2026
 assert.deepEqual(plain(tools.exportQuery({provider:"Plex"},"2026-12-14","2026-12-15","week","2026-12-15")),{period:"week",provider:"Plex"});
 assert.deepEqual(plain(tools.exportQuery({provider:"Plex"},"2026-12-13","2026-12-15","week","2026-12-15")),{period:"custom",start:"2026-12-13",end:"2026-12-15",provider:"Plex"});
 assert.match(dialog(paths[0]),/export-presets/);
+
+const colored=tools.model({scope:"local",from:"2026-12-01",to:"2026-12-15",zone:"UTC",seconds:180,daily:{"2026-12-01":60,"2026-12-02":120},breakdowns:{provider:{SmartTube:120,Plex:60},device:{"sensor.tv":120,"sensor.phone":60},genre:{Unknown:200,Action:120,Drama:60},type:{film:120,episode:60}}},null,"",{},x=>x);
+assert.deepEqual(plain(colored.cards.find(c=>c.key==="provider").rows.map(r=>r.color)),["#ff5151","#e5a00d"]);
+assert.deepEqual(plain(colored.cards.find(c=>c.key==="device").rows.map(r=>r.color)),["#a4d86b","#63b9a0"]);
+assert.deepEqual(plain(colored.cards.find(c=>c.key==="genre").rows.filter(r=>r.chartVisible).map(r=>r.color)),["#f5ab42","#d777af"]);
+assert.match(new TextDecoder().decode(tools.csv(colored,colored.cards.filter(c=>c.key==="genre"))),/Unknown/,"CSV still retains report rows");
+const drawn=[];
+context.document={createElement(tag){assert.equal(tag,"canvas");return {width:0,height:0,getContext(){return {fillStyle:"",font:"",measureText(s){return {width:s.length*8}},fillText(){},fillRect(x,y,w,h){if(w>0&&h>0)drawn.push(this.fillStyle)}}},toDataURL(){return "data:image/jpeg;base64,/9j/2Q=="}}}};
+context.atob=s=>Buffer.from(s,"base64").toString("binary");
+const selected=colored.cards.filter(c=>["provider","device","genre","trend"].includes(c.key));
+for(const format of ["jpg","pdf"]){
+  drawn.length=0;let saved;
+  tools.save(colored,selected,format,{saveHistoryExport(kind,name,bytes){saved={kind,name,bytes}}});
+  assert.equal(saved.kind,format);assert.ok(saved.bytes.length>0);
+  for(const color of ["#ff5151","#e5a00d","#a4d86b","#63b9a0","#f5ab42","#d777af"])assert.ok(drawn.includes(color),format+" rendered "+color);
+}

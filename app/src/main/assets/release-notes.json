@@ -1,4 +1,8 @@
 {
+  "0.7.2": [
+    "PDF and JPG History exports now use the dashboard's multicolour chart palette, including matching app and genre colours.",
+    "Other exported bar charts use the same rotating colour palette, while the heatmap keeps its intensity shading. The same improvements apply to Android and Home Assistant."
+  ],
   "0.7.1": [
     "Added Day, Week, Month and Year shortcuts to History export, alongside the custom start and end dates.",
     "Presets use calendar periods up to today, retain the selected filters and respect available history. Same controls in Android and Home Assistant."

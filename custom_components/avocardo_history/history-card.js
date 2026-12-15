@@ -1,6 +1,6 @@
 /* Optional, local Lovelace card for the History overview API. */
 // Modified 2026-12-14: private standalone History panels.
-const frontendVersion="0.1.26";
+const frontendVersion="0.1.27";
 const panelModes=[["overview","Full overview"],["totals","Total playback"],["trend","Viewing over time"],["habits","Viewing habits"],["provider","Apps used"],["device","Devices used"],["type","Content types"],["genre","All genres"],["recent","Recent activity"],["heatmap","Viewing heatmap"],["ranked","Viewing statistics"],["comparison","Period comparison"],["insights","Viewing insights"],["music","Listening statistics"],["film_genres","Film genres"],["tv_genres","TV show genres"]];
 // Share only in-flight requests within the same authenticated HA connection.
 // Never retain household history after a request completes; Refresh stays fresh.
@@ -41,6 +41,12 @@ const dimensions = [["provider", "Provider"], ["device", "Device"], ["type", "Co
 const appColors={Plex:"#e5a00d",SmartTube:"#ff5151",TiviMate:"#39a6ff",Spotify:"#1db954",YouTube:"#ff5151"};
 const genreColors={Horror:"#ef626b",Action:"#f5ab42",Drama:"#d777af","Science Fiction":"#9b87f5",Comedy:"#4ebd8a",Crime:"#8b9bb4",Mystery:"#58b5c9",Thriller:"#e38c64",Animation:"#eac665",Family:"#65bfa8",Kids:"#86b5fa"};
 const palette=["#a4d86b","#63b9a0","#83a9e3","#ce9cd9","#e3b477","#dd8d94","#9ea4df"];
+const historyChartColor=(key,name,index)=>{
+  const fallback=palette[index%palette.length];
+  if(key==="provider"&&Object.hasOwn(appColors,name))return appColors[name];
+  if((key==="genre"||key.endsWith("_genres"))&&Object.hasOwn(genreColors,name))return genreColors[name];
+  return fallback;
+};
 const historyThemeFields=[["accent","Accent and buttons"],["canvas","Dashboard background"],["panel","Card background"],["line","Borders and grid lines"],["text","Main text"],["muted","Secondary text"],["start","Total card gradient start"],["end","Total card gradient end"],["chart","Chart gradient"]];
 const historyThemes={
  avocado:["Avocado","#a4d86b","#17201b","#202823","#39483f","#f4f7f3","#a9b8ae","#173b29","#365c38","#4f965c"],
@@ -109,7 +115,17 @@ const HistoryExportTools=(()=>{
     add("trend",daily.map(([k,v])=>row(k,v)));
     const hours=data.video_hours,validHours=Array.isArray(hours?.seconds)&&hours.seconds.length===24&&Number.isInteger(hours.days)&&hours.days>0;
     add("habits",validHours?hours.seconds.map((v,h)=>row(String(h).padStart(2,"0")+":00",num(v)/hours.days,"Average per day")):[],"Video only. "+(validHours?duration(hours.unknown_seconds)+" without retained hour.":"Hourly data unavailable."));
-    for(const key of ["provider","device","type","genre","film_genres","tv_genres"])add(key,entries(groups[key]).map(([k,v])=>row(key==="device"?deviceLabel(k):k,v)),key.includes("genre")?"Genres may overlap.":"");
+    for(const key of ["provider","device","type","genre","film_genres","tv_genres"]){
+      const rows=entries(groups[key]);
+      // Match the positive, classified rows and order used by the dashboard.
+      // Keep the existing CSV rows, including zero or unclassified entries.
+      let colorIndex=0;
+      add(key,rows.map(([k,v])=>{
+        const item=row(key==="device"?deviceLabel(k):k,v);
+        const visible=v>0&&(!key.includes("genre")||knownGenre(k));
+        return {...item,chartVisible:visible,color:visible?historyChartColor(key,k,colorIndex++):null};
+      }),key.includes("genre")?"Genres may overlap.":"");
+    }
     const recent=(Array.isArray(data.recent)?data.recent:[]).slice(0,100);
     add("recent",recent.map(x=>{
       let when="";try{const v=num(x.last_seen);if(v>0)when=new Intl.DateTimeFormat("en-GB",{dateStyle:"short",timeStyle:"short",timeZone:zone}).format(new Date(v*1000));}catch{}
@@ -186,19 +202,20 @@ const HistoryExportTools=(()=>{
         txt("00:00                 06:00                 12:00                 18:00",x+45,y+330,14,"#52675b",false,cellW-65);
       }else if(["trend","habits"].includes(card.key)&&card.rows.some(r=>r.seconds>0)){
         const vals=card.rows.map(r=>r.seconds||0),max=Math.max(1,...vals),barW=(cellW-48)/vals.length;
-        vals.forEach((v,k)=>{ctx.fillStyle="#699f42";const h=245*v/max;ctx.fillRect(x+24+k*barW,y+310-h,Math.max(1,barW-1),h);});
+        vals.forEach((v,k)=>{ctx.fillStyle=historyChartColor(card.key,card.rows[k].label,k);const h=245*v/max;ctx.fillRect(x+24+k*barW,y+310-h,Math.max(1,barW-1),h);});
         txt(card.rows[0].label+" — "+card.rows.at(-1).label,x+24,y+340,17,"#52675b",false,cellW-48);
       }else{
-        const shown=card.rows.slice(0,card.key==="recent"?6:9),max=Math.max(1,...shown.map(r=>r.seconds||0));
+        const visibleRows=card.rows.filter(r=>r.chartVisible!==false),shown=visibleRows.slice(0,card.key==="recent"?6:9),max=Math.max(1,...shown.map(r=>r.seconds||0));
+        if(!shown.length)txt("No matching recorded activity",x+20,y+80,18,"#52675b",false,cellW-40);
         shown.forEach((r,k)=>{
           const ry=y+70+k*(card.key==="recent"?44:31);
           txt(r.label,x+20,ry,18,"#233d2f",false,cellW-180);
           const value=r.seconds!==null?duration(r.seconds):r.count!==null?(r.detail.startsWith("At least")?"≥ ":"")+String(r.count):r.detail;
           txt(value,x+cellW-150,ry,16,"#234e35",true,132);
-          if(r.seconds!==null&&card.key!=="recent"){ctx.fillStyle="#e7efe1";ctx.fillRect(x+20,ry+5,cellW-40,4);ctx.fillStyle="#82b84e";ctx.fillRect(x+20,ry+5,(cellW-40)*r.seconds/max,4);}
+          if(r.seconds!==null&&card.key!=="recent"){ctx.fillStyle="#e7efe1";ctx.fillRect(x+20,ry+5,cellW-40,4);ctx.fillStyle=r.color||historyChartColor(card.key,r.label,k);ctx.fillRect(x+20,ry+5,(cellW-40)*r.seconds/max,4);}
           if(card.key==="recent")txt(r.detail,x+20,ry+19,14,"#52675b",false,cellW-40);
         });
-        if(card.rows.length>shown.length)txt("Showing "+shown.length+" of "+card.rows.length+" rows · CSV includes available rows",x+20,y+354,14,"#52675b",false,cellW-40);
+        if(visibleRows.length>shown.length)txt("Showing "+shown.length+" of "+visibleRows.length+" rows · CSV includes available rows",x+20,y+354,14,"#52675b",false,cellW-40);
       }
       if(card.note)txt(card.note,x+20,y+376,13,"#52675b",false,cellW-40);
     });
@@ -1371,7 +1388,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
     const isGenre=key==="genre"||key.endsWith("_genres");
     if(unknown===null){element("p",section,"Update the History integration to enable this breakdown.").className="empty";return;}
     const sorted=rows.filter(([name,v])=>(!isGenre||knownGenre(name))&&Number.isFinite(Number(v))&&Number(v)>0).sort((a,b)=>b[1]-a[1]);
-    const colored=sorted.map(([name,value],i)=>[name,Number(value),key==="provider"?(Object.hasOwn(appColors,name)?appColors[name]:palette[i%palette.length]):isGenre?(Object.hasOwn(genreColors,name)?genreColors[name]:palette[i%palette.length]):palette[i%palette.length]]);
+    const colored=sorted.map(([name,value],i)=>[name,Number(value),historyChartColor(key,name,i)]);
     // Only mutually exclusive breakdowns use a donut. Genre tags may overlap.
     const sum=colored.reduce((n,x)=>n+x[1],0);
     if(!isGenre&&sum>0){
