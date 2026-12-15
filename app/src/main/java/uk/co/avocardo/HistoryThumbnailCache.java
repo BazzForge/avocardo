@@ -30,12 +30,13 @@ final class HistoryThumbnailCache {
     private String binding="";
     private long generation;
     HistoryThumbnailCache(LongSupplier clock){this.clock=clock;}
+    static boolean validKey(String key){return SmartTubeDisplay.validId(key)||MetadataEnricher.validHistoryPoster(key);}
     synchronized long select(String account,Collection<String> ids){
         boolean changed=!binding.equals(account);
         if(changed){entries.clear();binding=account;}
         Set<String> next=new LinkedHashSet<>();
         for(String id:ids){
-            if(SmartTubeDisplay.validId(id))next.add(id);
+            if(validKey(id))next.add(id);
             if(next.size()==MAX_ITEMS)break;
         }
         changed|=!visible.equals(next);
