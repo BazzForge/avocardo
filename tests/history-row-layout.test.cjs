@@ -68,3 +68,13 @@ for(const path of ["custom_components/avocardo_history/history-card.js","app/src
  assert.doesNotMatch(css,/\.layout-tile>\.activity \.feed\{max-height:clamp/);
 }
 console.log("Recent activity flexible height regression checks passed");
+
+const rowEditorSource=fs.readFileSync("custom_components/avocardo_history/history-card.js","utf8");
+assert.match(rowEditorSource,/\.studio-layout\.is-editing>\.row-move-tools\{grid-column:1\/-1/);
+assert.match(rowEditorSource,/\.studio-layout\.is-editing\{margin-top:20px/);
+assert.match(rowEditorSource,/rowBar=element\("div",grid\)/);
+assert.doesNotMatch(rowEditorSource,/rowBar=element\("div",tile\)/);
+assert.match(rowEditorSource,/grid\.insertBefore\(control\.bar,tile\)/);
+assert.match(rowEditorSource,/for\(const \{bar\} of rowControls\.values\(\)\)bar\.hidden=true/);
+assert.match(rowEditorSource,/if\(width===lastRowWidth\)return/);
+console.log("Full-width editing row headers and resize guard regression checks passed");
