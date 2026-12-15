@@ -78,3 +78,26 @@ assert.equal(compare({period:"all"},{from:"2026-01-01",to:"2026-12-15"}),null);
 assert.equal(compare({period:"month"},{from:"2026-03-01",to:"2026-03-31"}).shorter,true);
 assert.deepEqual(plain(compare({period:"year"},{from:"2026-11-16",to:"2026-12-15"}).labels),["Selected range","Previous range"]);
 for(const p of paths)assert.match(fs.readFileSync(p,"utf8"),/if\(\["overview","provider","device","type","genre","film_genres","tv_genres"\]\.includes\(this.config.panel\)\)/);
+
+for(const p of paths){
+  const source=fs.readFileSync(p,"utf8");
+  const periodCode=source.split("\n").filter(line=>line.startsWith("const quickPeriods=")||line.startsWith("const quickPeriodsFor=")).join("\n");
+  const ctx=vm.createContext({});
+  vm.runInContext(periodCode,ctx);
+  const get=vm.runInContext("quickPeriodsFor",ctx);
+  assert.deepEqual(plain(get("comparison").map(x=>x[0])),["today","week","month","year"]);
+  assert.deepEqual(plain(get("overview").map(x=>x[0])),["today","week","month","all"]);
+  assert.match(source,/friendly\("Your history is building"/);
+  assert.match(source,/stat\(comparison.labels\[1\],"Not available yet"\)/);
+}
+const current={from:"2026-12-01",to:"2026-12-15",seconds:120,zone:"UTC"};
+const noEarlier={from:"2026-11-01",to:"2026-11-15",seconds:0,coverage_start:null};
+const missing=tools.model(current,noEarlier,"",{period:"month"},x=>x).cards.find(c=>c.key==="comparison").rows;
+assert.equal(missing[0].label,"This month");
+assert.equal(missing[0].seconds,120);
+assert.equal(missing[1].label,"Last month");
+assert.equal(missing[1].seconds,null);
+assert.match(missing[1].detail,/Not enough history yet/);
+assert.ok(!missing.some(r=>r.label==="Change"));
+const recordedZero=tools.model(current,{...noEarlier,coverage_start:"2026-11-01"},"",{period:"month"},x=>x).cards.find(c=>c.key==="comparison").rows;
+assert.equal(recordedZero[1].seconds,0);
