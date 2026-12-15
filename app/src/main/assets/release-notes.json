@@ -1,4 +1,9 @@
 {
+  "0.9.4": [
+    "Period comparison now uses meaningful labels such as Today and Yesterday, This week and Last week, and This month and Last month.",
+    "Compares the corresponding elapsed calendar dates in the previous period, with exact dates and a note when the previous period is shorter. Custom dates retain generic labels; all-time reports have no preceding retained period.",
+    "Matching comparison labels in Android and Home Assistant exports, plus a correction for standalone Film genres and TV show genres panels."
+  ],
   "0.9.3": [
     "Reserved a separate lane for the permanent History scrollbar, keeping it clear of the card borders and restoring balanced spacing.",
     "Kept the existing scrollbar style and width, with the larger Android TV lane. Other pages and the Home Assistant dashboard are unchanged."
