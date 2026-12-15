@@ -41,6 +41,7 @@
         applyImages(result.images||{});
       }catch(e){}
     },
+    offlineHistoryComparison(query){return this.callWS({type:"avocardo_history/overview",query,offline_comparison:true});},
     callWS(args){
       if(args.type!=="avocardo_history/overview")return Promise.reject(new Error("Local preferences only"));
       if(pending.size>=8)return Promise.reject(new Error("Too many requests"));
@@ -48,7 +49,7 @@
         const id=String(next++);
         const timer=setTimeout(()=>{pending.delete(id);reject(new Error("History request timed out"));},25000);
         pending.set(id,{resolve,reject,timer});
-        try{BuddyHistory.request(JSON.stringify({id,query:args.query}));}
+        try{BuddyHistory.request(JSON.stringify({id,query:args.query,...(args.offline_comparison===true?{offline_comparison:true}:{})}));}
         catch(e){clearTimeout(timer);pending.delete(id);reject(e);}
       });
     }
@@ -60,7 +61,7 @@
       const data=JSON.parse(payload);
       const states=Object.create(null);
       for(const [key,name] of Object.entries(data.device_names||{}))if(typeof name==="string")states[key]={attributes:{friendly_name:name}};
-      bridge.states=states;
+      if(!data.comparison_snapshot)bridge.states=states;
       if(Array.isArray(data.video_week_hours))data.insights=Object.assign({},data.insights,{heatmap:data.video_week_hours});
       if(Number(data.pending_seconds)>0&&data.insights)delete data.insights.ranked;
       if(data.scope==="local"&&data.coverage_start===undefined)data.coverage_start=Object.keys(data.daily||{}).sort().find(k=>Number(data.daily[k])>0)||null;
