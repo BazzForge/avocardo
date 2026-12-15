@@ -763,7 +763,7 @@ public class MainActivity extends Activity {
         discovered.addView(label("Play something in another app, then return here to see compatible Android media sessions. Discovery is local only and does not enable monitoring or History.",13,MUTED));
         button(discovered,"Choose other media apps",()->{
             java.util.Set<String> packages=new java.util.TreeSet<>(MediaListener.discoveredGenericPackages());
-            for(String key:prefs.getAll().keySet()){
+            for(String key:SecureSettings.open(this).genericMediaKeys()){
                 if(key.startsWith("generic_media_")&&key.endsWith("_monitor")){
                     String name=key.substring("generic_media_".length(),key.length()-"_monitor".length());
                     if(GenericMediaPolicy.validPackage(name)&&MediaListener.app(name)==null&&GenericMediaPolicy.enabled(prefs,name))packages.add(name);
@@ -1414,8 +1414,8 @@ public class MainActivity extends Activity {
         String backupAction=export?"Choose file and save":verify?"Verify":"Choose settings";
         android.app.Dialog dialog=new TvActionDialog(this,backupTitle,backupMessage,backupScroll,"Cancel",backupAction,true);
         Runnable validate=()->{
-            int n=password.length();boolean enough=n>=12&&n<=1024;
-            boolean match=!export||password.getText().toString().contentEquals(confirm.getText());
+            boolean enough=BackupPassphrase.valid(password.getText());
+            boolean match=!export||BackupPassphrase.matches(password.getText(),confirm.getText());
             boolean ok=enough&&match;
             feedback.setText(!enough?"Enter 12–1024 characters":!match?"Passwords do not match":export?"Passwords match":"Ready to unlock");
             feedback.setTextColor(ok?GREEN:Appearance.warning(this));
@@ -1430,12 +1430,11 @@ public class MainActivity extends Activity {
         dialog.setOnShowListener(d->{
             validate.run();
             dialogButton(dialog,android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-                String p=password.getText().toString();
-                if(p.length()<12||p.length()>1024||(export&&!p.contentEquals(confirm.getText()))||backupBusy)return;
+                if(!BackupPassphrase.valid(password.getText())||(export&&!BackupPassphrase.matches(password.getText(),confirm.getText()))||backupBusy)return;
                 int mask=0;
                 if(export){for(int k=0;k<categories.length;k++)if(categories[k].isChecked())mask|=1<<k;if(mask==0){Toast.makeText(this,"Select at least one category",Toast.LENGTH_SHORT).show();return;}}
                 final int exportMask=transfer?mask&SettingsBackup.TRANSFER:mask;
-                char[] secret=p.toCharArray();password.getText().clear();confirm.getText().clear();dialog.dismiss();
+                char[] secret=BackupPassphrase.copy(password.getText());password.getText().clear();confirm.getText().clear();dialog.dismiss();
                 if(export){prepareBackupExport(request,exportMask,secret);return;}
                 backupBusy=true;
                 Toast.makeText(this,verify?"Checking backup…":"Unlocking your backup…",Toast.LENGTH_SHORT).show();
