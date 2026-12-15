@@ -178,8 +178,10 @@ final class HistoryCache {
                 report=MqttBridge.readHousehold(rawQuery(query));
                 HistorySnapshotPolicy.checkCancelled();
                 if(!binding.equals(route(c)))throw new IllegalStateException("MQTT route changed");
-                if(period!=null)try{save(c,binding,period,report,ticket);}catch(Exception failure){HistorySnapshotPolicy.rethrowCancellation(failure);report.put("cache_unavailable",true);}
-                report.put("downloaded_ms",System.currentTimeMillis());
+                if(period!=null)try{
+                    if(save(c,binding,period,report,ticket))report.put("downloaded_ms",System.currentTimeMillis());
+                }catch(Exception failure){HistorySnapshotPolicy.rethrowCancellation(failure);report.put("cache_unavailable",true);}
+                report.put("updated_ms",System.currentTimeMillis());
                 if(ticket!=null)report.put("request_started_ms",ticket.startedMs);
                 else report.put("request_started_ms",requestStarted);
             }catch(Exception failure){

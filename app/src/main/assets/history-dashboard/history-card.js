@@ -496,6 +496,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
   show(data) {
     this.loadHistoryTheme();
     this.latestData=data;
+    this.connection?.showHistoryNotice?.(data);
     this.result.replaceChildren();
     this.status.textContent = "";
     this.versionLine.textContent="v"+frontendVersion+" - Updated "+new Intl.DateTimeFormat("en-GB",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZone:data.zone}).format(new Date()).replace(",","");
