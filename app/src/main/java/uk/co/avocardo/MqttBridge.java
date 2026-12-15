@@ -65,7 +65,10 @@ final class MqttBridge {
     private final OfflineSync journal;
     private volatile MediaListener.Snapshot snapshot;
     private volatile boolean enabled=false;
-    private MqttClient client;
+    private volatile MqttClient client;
+    private volatile boolean locatorSubscribed;
+    private Boolean locatorDiscovered;
+    private final android.os.Handler locatorHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private List<String> configuration;
     private byte[] lastArtwork;
     private boolean artworkSent=false;
@@ -264,13 +267,39 @@ final class MqttBridge {
         send("homeassistant/image/"+id+"/artwork/config",image.toString(),true);
         lastDiscovery=System.currentTimeMillis();
     }
+    private String locatorTopic(){return base+"/command/find_remote";}
+    private boolean locatorAllowed(){
+        return prefs.getBoolean(RemoteLocator.PREF,false)&&RemoteLocator.supported(appContext);
+    }
+    private void reconcileLocator(boolean refresh){
+        boolean wanted=locatorAllowed();
+        try{
+            if(wanted&&!locatorSubscribed){client.subscribe(locatorTopic(),1);locatorSubscribed=true;}
+            if(!wanted&&locatorSubscribed){locatorSubscribed=false;client.unsubscribe(locatorTopic());}
+            if(refresh||locatorDiscovered==null||locatorDiscovered!=locatorSubscribed){
+                String topic="homeassistant/button/"+id+"/find_remote/config";
+                String body=locatorSubscribed?common("find_remote","Find remote").put("command_topic",locatorTopic()).put("payload_press",RemoteLocator.PAYLOAD).put("qos",1).put("retain",false).put("icon","mdi:remote-tv").toString():"";
+                send(topic,body,true);locatorDiscovered=locatorSubscribed;
+            }
+        }catch(Exception e){RemoteLocator.status="MQTT locator setup unavailable: "+e.getClass().getSimpleName();}
+    }
+    private void locatorCommand(MqttClient source,String topic,MqttMessage message){
+        if(!locatorTopic().equals(topic)||!RemoteLocator.validMessage(message.getPayload(),message.isRetained(),message.isDuplicate())||closed.get())return;
+        try{worker.execute(()->{
+            if(client!=source||!locatorSubscribed||!publishingAllowed(configuration)||!locatorAllowed())return;
+            locatorHandler.post(()->{
+                if(client==source&&locatorSubscribed&&publishingAllowed(configuration)&&locatorAllowed())RemoteLocator.launch(appContext);
+            });
+        });}catch(RejectedExecutionException ignored){}
+    }
     private void connect(String uri,String username,String password)throws Exception{
         client=new MqttClient(uri,id,new MemoryPersistence());client.setTimeToWait(6000);
         // Paho notices dead sockets independently of our heartbeat. Wake the
         // existing serialized worker immediately; do not start a second client.
+        final MqttClient source=client;
         client.setCallback(new MqttCallback(){
             @Override public void connectionLost(Throwable cause){kick();}
-            @Override public void messageArrived(String topic,MqttMessage message){}
+            @Override public void messageArrived(String topic,MqttMessage message){locatorCommand(source,topic,message);}
             @Override public void deliveryComplete(IMqttDeliveryToken token){}
         });
         MqttConnectOptions options=new MqttConnectOptions();options.setCleanSession(true);options.setConnectionTimeout(5);options.setKeepAliveInterval(MonitoringPolicy.MQTT_KEEPALIVE_SECONDS);
@@ -353,7 +382,9 @@ final class MqttBridge {
             boolean fresh=client==null||!client.isConnected();
             if(fresh){if(now<nextRetry)return;disconnect(false);connect(uri,user,pass);}
             if(!publishingAllowed(config)){disconnect(true);return;}
-            if(fresh||System.currentTimeMillis()-lastDiscovery>300000)discovery();
+            boolean refreshDiscovery=fresh||System.currentTimeMillis()-lastDiscovery>300000;
+            if(refreshDiscovery)discovery();
+            reconcileLocator(refreshDiscovery);
             // Connection/discovery can block: read a fresh sample again before publishing.
             s=snapshot;now=android.os.SystemClock.elapsedRealtime();
             if(!publishingAllowed(config)){disconnect(true);return;}
@@ -379,6 +410,8 @@ final class MqttBridge {
         }catch(Exception e){failures++;long delay=Math.min(60000,3000L*(1L<<Math.min(failures-1,5)));nextRetry=android.os.SystemClock.elapsedRealtime()+delay;lastError=e.getClass().getSimpleName()+(e instanceof MqttException?" ("+((MqttException)e).getReasonCode()+")":"");MediaListener.mqttStatus="Retrying · "+lastError+" · backoff "+delay/1000+"s";disconnect(false);}
     }
     private void disconnect(boolean clear){
+        locatorSubscribed=false;locatorDiscovered=null;
+        locatorHandler.removeCallbacksAndMessages(null);
         journal.disconnected();
         encodedSnapshot=null;encodedState="";encodedSemantic="";lastArtwork=null;
         if(client==null)return;

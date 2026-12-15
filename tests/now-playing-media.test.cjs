@@ -92,6 +92,15 @@ card._dragging=true;card.hass=h;check(redraws,2);
 card._dragging=false;card._refreshLive();check(redraws,3);
 card._preview=true;card.hass=h;check(redraws,3);
 card._preview=false;
+card._c=config({entity:"sensor.shield_android_tv_avocardo_state"});
+const button="button.shield_android_tv_avocardo_find_remote";
+const other="button.other_find_remote";
+card._h={states:{[button]:{state:"unknown"},[other]:{state:"unknown"}},entities:{"sensor.shield_android_tv_avocardo_state":{device_id:"shield"},[button]:{device_id:"shield",platform:"mqtt"},[other]:{device_id:"other",platform:"mqtt"}},services:{button:{press:{}}}};
+check(card._findRemoteEntity(),button);check(card._cap("find"),true);
+card._h.entities[button].device_id="other";check(card._findRemoteEntity(),"");check(card._cap("find"),false);
+card._h.entities={};check(card._findRemoteEntity(),button);
+card._h.states[button].state="unavailable";check(card._cap("find"),false);
+card._c=settings;card._h=h;
 check(JSON.parse(card._liveSignature(Date.now()+200000))[0].online,false);
 
 `,Object.assign(context,{check:assert.equal}));
