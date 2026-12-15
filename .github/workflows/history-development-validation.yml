@@ -192,6 +192,8 @@ jobs:
         run: |
           gradle --no-daemon --stacktrace :app:writeReleaseArtifactIndex
           python3 tools/collect_dependency_notices.py app/build/dependency-review/artifact-index.json "$RUNNER_TEMP/avocardo-dependency-review"
+      - name: Verify dependency identities against reviewed inventory baseline
+        run: python3 tools/check_dependency_drift.py tools/dependency-baseline.json "$RUNNER_TEMP/avocardo-dependency-review/inventory.json"
       - name: Retain dependency review evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
