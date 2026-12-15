@@ -10,6 +10,7 @@ Status: experimental test releases. This is a living acceptance record, not a ce
 - [x] Optional standalone update notifications implemented in v0.6.0.
 - [x] Public setup and privacy documentation updated to distinguish local use from optional Home Assistant.
 - [x] Regression check for missing local links and images in the main public documentation.
+- [ ] Component package CI validation: reproducible experimental archives, correct single-domain layout and checksum verification. Generator and tests added; verify actual workflow artifact before marking complete.
 
 ## Before recommending general installation
 
