@@ -274,7 +274,10 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       .insight-stat,.insight-ranked,.metric-head,.section-head,.event-detail,.event-title,.event-meta{min-width:0}
       .insight-stat strong{font-size:clamp(13px,3cqw,20px);text-align:right}
       .insight-ranked{grid-template-columns:18px minmax(0,1fr) auto}
-      .layout-tile>.activity .feed{max-height:clamp(320px,80cqw,620px);overflow:auto;flex:1 1 auto}
+      /* Give the feed a preferred size, not a ceiling: taller tiles can use all remaining height. */
+      .layout-tile>.activity,.result>.activity{display:flex;flex-direction:column;align-items:stretch;min-height:0}
+      .activity>.section-head,.activity>.activity-filters{flex:0 0 auto}
+      .layout-tile>.activity .feed,.result>.activity .feed{height:auto;min-height:0;max-height:none;overflow:auto;flex:1 1 clamp(320px,80cqw,620px);overscroll-behavior-y:contain}
       .layout-tile>.metric .metric-list{max-height:clamp(220px,65cqw,420px);overflow:auto;flex:1 1 auto}
       .layout-tile>.hero .mini{padding:clamp(8px,2cqw,14px)}
       .layout-tile>.hero .total{font-size:clamp(28px,7cqw,58px)}
@@ -341,14 +344,19 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       :host([studio-standalone]) .brand-copy{flex-direction:row;flex-wrap:wrap;align-items:baseline;justify-content:flex-start;column-gap:10px;row-gap:3px}
       :host([studio-standalone]) .version-line{margin:0}
       .studio-layout{position:relative}
-      .row-move-tools{display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:5px 6px;margin:0 0 4px;border:1px solid var(--av-accent);border-radius:8px;background:var(--av-panel);color:var(--av-text)}
-      .row-move-tools span{font-size:11px;font-weight:700;white-space:nowrap}
+      .studio-layout.is-editing{margin-top:20px;row-gap:14px;padding-block:12px 24px;grid-auto-flow:row}
+      .studio-layout.is-editing>.row-move-tools{grid-column:1/-1;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:8px 12px;margin:24px 0 0;border:1px solid var(--av-line);border-top:2px solid var(--av-accent);border-radius:9px;background:var(--av-panel);color:var(--av-text)}
+      .studio-layout.is-editing>.row-move-tools.is-first{margin-top:0}
+      .row-move-tools>span{flex:1 1 auto;font-size:13px;font-weight:700;white-space:nowrap}
+      .row-move-tools button span{font-size:11px;font-weight:600;white-space:nowrap}
+      .studio-layout.is-editing>.layout-tile>.layout-tile-tools{margin:0 0 8px}
+      .studio-layout.is-editing>.layout-row-break[hidden]{display:none!important}
       .row-move-tools button{width:auto;min-height:32px;display:inline-flex;align-items:center;gap:4px;padding:4px 7px;font-size:11px}
       .row-move-tools button ha-icon{--mdc-icon-size:18px}
       .row-move-tools button:disabled{cursor:default;opacity:.35}
       .row-move-tools[hidden]{display:none!important}
       .layout-row-break{grid-column:1/-1;height:0;margin-block:-6px;pointer-events:none}
-      .row-drop-indicator{position:absolute;left:0;right:0;height:3px;background:var(--av-accent);z-index:5;pointer-events:none;text-align:center;font-size:11px;font-weight:700;color:var(--av-accent);line-height:1;box-shadow:0 0 8px var(--av-accent);border-radius:3px}
+      .row-drop-indicator{position:absolute;left:0;right:0;height:24px;transform:translateY(-50%);display:grid;place-items:center;background:var(--av-panel);border:1px dashed var(--av-accent);z-index:5;pointer-events:none;text-align:center;font-size:11px;font-weight:700;color:var(--av-accent);line-height:1;box-shadow:0 0 6px var(--av-accent);border-radius:6px}
       .row-drop-indicator[hidden]{display:none}
       :host([history-theme]:not([history-theme="avocado"])){--av-accent:var(--ht-accent);--av-panel:var(--ht-panel);--av-line:var(--ht-line);--av-text:var(--ht-text);--av-muted:var(--ht-muted)}
       :host([history-theme]:not([history-theme="avocado"])) ha-card{background:var(--ht-canvas);border-radius:17px}
@@ -865,7 +873,7 @@ class AvocardoHistoryQueryCard extends HTMLElement {
   arrangeLayout(){
     const originals=new Map([...this.result.querySelectorAll("[data-panel]")].map(node=>[node.dataset.panel,node]));
     const layout=this.getLayout(), editing=!!this.layoutDraft;
-    const grid=element("div",this.result);grid.className="studio-layout";
+    const grid=element("div",this.result);grid.className="studio-layout";if(editing)grid.classList.add("is-editing");
     const move=(from,to)=>{if(!this.layoutDraft||!Number.isInteger(from)||!Number.isInteger(to)||from<0||to<0||from>=this.layoutDraft.length||to>=this.layoutDraft.length||from===to)return;const [item]=this.layoutDraft.splice(from,1);this.layoutDraft.splice(to,0,item);this.show(this.latestData);};
     const used=new Set(), fitted=this.fitLayoutWidths(layout);
     const indicator=element("div",grid);indicator.className="row-drop-indicator";indicator.hidden=true;indicator.textContent="＋ New row";
@@ -890,16 +898,30 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       return rows.map(row=>row.indices);
     };
     const rowControls=new Map();
+    let lastRowWidth=-1;
     const syncRowControls=()=>{
       if(!editing||!grid.isConnected)return;
+      const width=grid.clientWidth;
+      if(width===lastRowWidth)return;
+      lastRowWidth=width;
+      // Measure the original responsive card rows without inserted headers.
+      for(const {bar} of rowControls.values())bar.hidden=true;
+      const breaks=[...grid.querySelectorAll(".layout-row-break")];
+      for(const spacer of breaks)spacer.hidden=false;
       const rows=visibleRows();
-      for(const [index,control] of rowControls){
-        const row=rows.findIndex(indices=>indices[0]===index);
-        control.bar.hidden=row<0;
-        control.label.textContent=row<0?"":"Row "+(row+1);
-        control.up.disabled=row<=0;
-        control.down.disabled=row<0||row>=rows.length-1;
-      }
+      const tiles=new Map([...grid.querySelectorAll(".layout-tile")].map(tile=>[Number(tile.dataset.layoutIndex),tile]));
+      for(const spacer of breaks)spacer.hidden=true;
+      // Each header occupies its own full-width grid row; no card is pushed down independently.
+      rows.forEach((indices,row)=>{
+        const control=rowControls.get(indices[0]),tile=tiles.get(indices[0]);
+        if(!control||!tile)return;
+        grid.insertBefore(control.bar,tile);
+        control.bar.classList.toggle("is-first",row===0);
+        control.label.textContent="Row "+(row+1);
+        control.up.disabled=row===0;
+        control.down.disabled=row===rows.length-1;
+        control.bar.hidden=false;
+      });
     };
     const moveRow=(index,delta)=>{
       if(!this.layoutDraft)return;
@@ -917,16 +939,19 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       if(!rows.length)return null;
       for(let i=0;i<=rows.length;i++){
         const prev=rows[i-1],next=rows[i];
-        const low=prev?prev.bottom-3:rows[0].top-16;
-        const high=next?next.top+3:rows[rows.length-1].bottom+16;
-        if(y>=low&&y<=high)return {before:next?next.index:layout.length,y:prev&&next?(prev.bottom+next.top)/2:next?next.top-5:prev.bottom+5};
+        const low=prev?prev.bottom-3:bounds.top-8;
+        const high=next?next.top+3:bounds.bottom+8;
+        const header=next?rowControls.get(next.index)?.bar:null;
+        const gapEnd=header&&!header.hidden?header.getBoundingClientRect().top:next?next.top:bounds.bottom;
+        const gapStart=prev?prev.bottom:bounds.top;
+        if(y>=low&&y<=high)return {before:next?next.index:layout.length,y:(gapStart+gapEnd)/2};
       }
       return null;
     };
     layout.forEach((item,index)=>{
       const tile=element("div",grid);tile.className="layout-tile size-"+fitted[index];tile.dataset.layoutIndex=String(index);tile.dataset.preferredSize=item.size;if(item.rowStart&&index>0){tile.classList.add("row-start");const spacer=element("div",grid);spacer.className="layout-row-break";spacer.setAttribute("aria-hidden","true");grid.insertBefore(spacer,tile);}
       if(editing){
-        const rowBar=element("div",tile);rowBar.className="row-move-tools";rowBar.hidden=true;
+        const rowBar=element("div",grid);rowBar.className="row-move-tools";rowBar.hidden=true;rowBar.setAttribute("role","group");rowBar.setAttribute("aria-label","Move entire row");
         const rowLabel=element("span",rowBar,"Row");
         const rowButton=(delta,word,iconName)=>{
           const b=element("button",rowBar);b.type="button";b.title="Move entire row "+word;b.setAttribute("aria-label",b.title);

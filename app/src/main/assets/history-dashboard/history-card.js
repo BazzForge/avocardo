@@ -236,7 +236,10 @@ class AvocardoHistoryQueryCard extends HTMLElement {
       .insight-stat,.insight-ranked,.metric-head,.section-head,.event-detail,.event-title,.event-meta{min-width:0}
       .insight-stat strong{font-size:clamp(13px,3cqw,20px);text-align:right}
       .insight-ranked{grid-template-columns:18px minmax(0,1fr) auto}
-      .layout-tile>.activity .feed{max-height:clamp(320px,80cqw,620px);overflow:auto;flex:1 1 auto}
+      /* Give the feed a preferred size, not a ceiling: taller tiles can use all remaining height. */
+      .layout-tile>.activity,.result>.activity{display:flex;flex-direction:column;align-items:stretch;min-height:0}
+      .activity>.section-head,.activity>.activity-filters{flex:0 0 auto}
+      .layout-tile>.activity .feed,.result>.activity .feed{height:auto;min-height:0;max-height:none;overflow:auto;flex:1 1 clamp(320px,80cqw,620px);overscroll-behavior-y:contain}
       .layout-tile>.metric .metric-list{max-height:clamp(220px,65cqw,420px);overflow:auto;flex:1 1 auto}
       .layout-tile>.hero .mini{padding:clamp(8px,2cqw,14px)}
       .layout-tile>.hero .total{font-size:clamp(28px,7cqw,58px)}

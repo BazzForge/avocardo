@@ -61,3 +61,27 @@ for(const path of ["custom_components/avocardo_history/history-card.js","app/src
  `,context);
 }
 console.log("Expanded activity accordion and full-width artwork regression checks passed");
+
+for(const path of ["custom_components/avocardo_history/history-card.js","app/src/main/assets/history-dashboard/history-card.js"]){
+ const css=fs.readFileSync(path,"utf8");
+ assert.match(css,/\.layout-tile>\.activity \.feed,\.result>\.activity \.feed\{height:auto;min-height:0;max-height:none;overflow:auto;flex:1 1 clamp\(320px,80cqw,620px\)/);
+ assert.doesNotMatch(css,/\.layout-tile>\.activity \.feed\{max-height:clamp/);
+}
+console.log("Recent activity flexible height regression checks passed");
+
+const rowEditorSource=fs.readFileSync("custom_components/avocardo_history/history-card.js","utf8");
+assert.match(rowEditorSource,/\.studio-layout\.is-editing>\.row-move-tools\{grid-column:1\/-1/);
+assert.match(rowEditorSource,/\.studio-layout\.is-editing\{margin-top:20px/);
+assert.match(rowEditorSource,/rowBar=element\("div",grid\)/);
+assert.doesNotMatch(rowEditorSource,/rowBar=element\("div",tile\)/);
+assert.match(rowEditorSource,/grid\.insertBefore\(control\.bar,tile\)/);
+assert.match(rowEditorSource,/for\(const \{bar\} of rowControls\.values\(\)\)bar\.hidden=true/);
+assert.match(rowEditorSource,/if\(width===lastRowWidth\)return/);
+console.log("Full-width editing row headers and resize guard regression checks passed");
+
+assert.match(rowEditorSource,/\.studio-layout\.is-editing\{margin-top:20px;row-gap:14px;padding-block:12px 24px/);
+assert.match(rowEditorSource,/\.row-drop-indicator\{[^}]*height:24px/);
+assert.match(rowEditorSource,/const low=prev\?prev\.bottom-3:bounds\.top-8/);
+assert.match(rowEditorSource,/const high=next\?next\.top\+3:bounds\.bottom\+8/);
+assert.match(rowEditorSource,/y:\(gapStart\+gapEnd\)\/2/);
+console.log("Larger row insertion target regression checks passed");
