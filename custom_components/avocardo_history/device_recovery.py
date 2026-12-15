@@ -65,13 +65,16 @@ class Tickets:
         return True
 
 
-def status(captured, state, now_ms, enrolled, reserved, disabled):
+def status(captured, state, now_ms, enrolled, reserved, disabled, reported=None):
     if disabled:
         return "disabled"
     if enrolled:
         return "offline_history_enrolled"
     if reserved:
         return "recently_recovered"
+    # HA receipt time also blocks clients whose own clock is incorrect.
+    if isinstance(reported, (int, float)) and not now_ms - reported >= STALE_MS:
+        return "active"
     if isinstance(captured, (int, float)) and not isinstance(captured, bool):
         # Future timestamps fail closed too.
         if not now_ms - captured >= STALE_MS:
@@ -122,10 +125,13 @@ class Recovery:
                 "id": identity, "name": name or identity,
                 "status": status(attrs.get("captured_at_ms"), state.state if state else None,
                                  now_ms, enrolled, not self.tickets.available(identity),
-                                 entry.disabled_by is not None),
+                                 entry.disabled_by is not None,
+                                 getattr(state, "last_reported", state.last_updated).timestamp() * 1000 if state else None),
             }
             if len(records) > MAX_DEVICES:
                 raise ValueError("Device directory exceeds supported limit")
+        if list(self.hass.data.get(DOMAIN, {}).values()) != runtime or any(r.stopping for r in runtime):
+            raise ValueError("History changed")
         return sorted(records.values(), key=lambda d: (d["name"].casefold(), d["id"]))
 
 
