@@ -22,7 +22,7 @@
     <item name="android:paddingLeft">12dp</item><item name="android:paddingRight">12dp</item>
     <item name="android:paddingTop">8dp</item><item name="android:paddingBottom">8dp</item>
   </style>
-  <style name="BuddyLight" parent="android:style/Theme.Material.Light.NoActionBar">
+  <style name="BuddyLightBase" parent="android:style/Theme.Material.Light.NoActionBar">
     <item name="android:colorAccent">#496D20</item>
     <item name="android:colorControlActivated">#496D20</item>
     <item name="android:textColorPrimary">#20251D</item>
@@ -33,9 +33,8 @@
     <item name="android:buttonBarNeutralButtonStyle">@style/BuddyButtonLightOutline</item>
     <item name="android:windowBackground">#FAF9F4</item>
     <item name="android:statusBarColor">#FAF9F4</item>
-    <item name="android:navigationBarColor">#FAF9F4</item>
+    <item name="android:navigationBarColor">#20251D</item>
     <item name="android:windowLightStatusBar">true</item>
-    <item name="android:windowLightNavigationBar">true</item>
     <item name="android:colorBackground">#FAF9F4</item>
     <item name="android:alertDialogTheme">@style/BuddyDialogLight</item>
   </style>
@@ -72,7 +71,7 @@
     <item name="android:paddingLeft">12dp</item><item name="android:paddingRight">12dp</item>
     <item name="android:paddingTop">8dp</item><item name="android:paddingBottom">8dp</item>
   </style>
-  <style name="BuddyDark" parent="android:style/Theme.Material.NoActionBar">
+  <style name="BuddyDarkBase" parent="android:style/Theme.Material.NoActionBar">
     <item name="android:colorAccent">#B5D97C</item>
     <item name="android:colorControlActivated">#B5D97C</item>
     <item name="android:textColorPrimary">#F3F5ED</item>
@@ -85,7 +84,6 @@
     <item name="android:statusBarColor">#18221B</item>
     <item name="android:navigationBarColor">#18221B</item>
     <item name="android:windowLightStatusBar">false</item>
-    <item name="android:windowLightNavigationBar">false</item>
     <item name="android:colorBackground">#18221B</item>
     <item name="android:alertDialogTheme">@style/BuddyDialogDark</item>
   </style>
@@ -100,4 +98,6 @@
     <item name="android:buttonBarNeutralButtonStyle">@style/BuddyButtonDarkOutline</item>
     <item name="android:colorBackground">#222E25</item>
   </style>
+  <style name="BuddyLight" parent="@style/BuddyLightBase" />
+  <style name="BuddyDark" parent="@style/BuddyDarkBase" />
 </resources>

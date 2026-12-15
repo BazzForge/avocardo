@@ -182,7 +182,7 @@ jobs:
           gradle --version
           test -d "$ANDROID_HOME/platforms/android-35"
       - name: Android tests and unsigned release build
-        run: gradle --no-daemon --stacktrace testReleaseUnitTest assembleRelease
+        run: gradle --no-daemon --stacktrace testReleaseUnitTest lintRelease assembleRelease
       - name: Verify APK exists
         run: |
           test -s app/build/outputs/apk/release/app-release-unsigned.apk

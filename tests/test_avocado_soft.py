@@ -47,3 +47,18 @@ class AvocadoSoftTest(unittest.TestCase):
         self.assertIn("TvDialogPolicy.vertical", dialog)
         self.assertIn("ScreenshotPolicy.apply(owner,window,true)", dialog)
         self.assertIn("root.addView(footer", dialog)
+
+    def test_navigation_bar_appearance_is_api_qualified(self):
+        base = ET.parse(MAIN / "res/values/buddy_themes.xml").getroot()
+        modern = ET.parse(MAIN / "res/values-v27/buddy_themes.xml").getroot()
+        self.assertFalse(any(item.get("name") == "android:windowLightNavigationBar"
+                             for item in base.iter("item")))
+        for name, light in (("BuddyLight", "true"), ("BuddyDark", "false")):
+            for resources in (base, modern):
+                style = resources.find(f"style[@name='{name}']")
+                self.assertIsNotNone(style)
+                self.assertEqual(style.get("parent"), f"@style/{name}Base")
+            self.assertIsNotNone(base.find(f"style[@name='{name}Base']"))
+            self.assertEqual(modern.find(f"style[@name='{name}']/item[@name='android:windowLightNavigationBar']").text, light)
+        self.assertEqual(base.find("style[@name='BuddyLightBase']/item[@name='android:navigationBarColor']").text, "#20251D")
+        self.assertEqual(modern.find("style[@name='BuddyLight']/item[@name='android:navigationBarColor']").text, "#FAF9F4")

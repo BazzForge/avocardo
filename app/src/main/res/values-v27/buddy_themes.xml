@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- API 27 introduced the XML light navigation-bar attribute. -->
+  <style name="BuddyLight" parent="@style/BuddyLightBase">
+    <item name="android:navigationBarColor">#FAF9F4</item>
+    <item name="android:windowLightNavigationBar">true</item>
+  </style>
+  <style name="BuddyDark" parent="@style/BuddyDarkBase">
+    <item name="android:windowLightNavigationBar">false</item>
+  </style>
+</resources>

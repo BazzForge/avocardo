@@ -201,7 +201,7 @@ Experimental functionality is subject to device compatibility and testing. Monit
 - **Security and release checks (v0.7.7–v0.9.1):** stricter MQTT request parsing, privacy regression checks, APK asset integrity and exact dependency inventory review.
 - **Interface and History (v0.9.2–v0.9.6):** persistent scrollbars, balanced Android History margins, calendar-aware comparisons, friendlier missing-history states, covered offline household comparisons and a simplified navigation menu. See the release notes for details.
 
-- **Avocado Soft (v0.9.13 candidate):** warm cream and olive-green light theme, matching dark palette, rounded flat native controls and QR action tiles. Phone and TV visual acceptance pending.
+- **Avocado Soft (v0.9.13 candidate):** warm cream and olive-green light theme, matching dark palette, rounded flat native controls and QR action tiles. API-27+ navigation-bar styling is isolated from the Android 8.0 base theme. Phone and TV visual acceptance pending.
 - **Device identity (v0.9.11–v0.9.12):** encrypted saved-device lists, targeted settings transfers, retained MQTT discovery import and improved recipient selection visibility. Physical-device validation of the discovery workflow remains outstanding.
 
 **Maintainer testing — v0.9.1:** All seven reported checks passed, covering Welcome/Now Playing, History and thumbnails, exports, settings, retained history after updating, Shield remote navigation and Samsung update checking. These results do not certify clean installations, other devices or official Marketplace availability.
