@@ -89,7 +89,7 @@ Experimental functionality is subject to device compatibility and testing. Monit
 
 ### Buddy
 
-- Android phone, tablet and Android TV support.
+- Android phone, tablet and Android TV support. TV remote navigation uses directional focus for native menus and History, with visible focus outlines; mobile touch controls remain unchanged.
 - Background monitoring and additional detection for supported applications.
 - MQTT connectivity, individual device identities and automatic reconnection.
 - Optional external metadata enrichment.

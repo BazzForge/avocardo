@@ -1,4 +1,5 @@
 "use strict";
+/* BUDDY_TV_NAVIGATION */
 (function(){
   const pending=new Map(),reports=new Map(),reportIds=new WeakMap();let next=1,card,visible=[],artworkToken="",visibleIds=new Set();
   const bridge={
@@ -115,6 +116,38 @@
   window.buddyOpenHistoryExport=()=>card.openHistoryExport();
   window.buddyRefreshHistory=()=>{if(card.form&&!card.submitButton?.disabled&&!card.layoutDraft&&!pending.size)card.form.requestSubmit();};
   document.getElementById("dashboard").append(card);
+  // Android TV only. Prefer the nearest aligned action, not the browser's
+  // tab order. Leave text/date/range editing and native selects to Chromium.
+  if(window.buddyTvNavigation===true){
+    const root=card.shadowRoot;
+    root?.addEventListener("keydown",event=>{
+      const direction={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[event.key];
+      if(!direction||event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+      const current=root.activeElement;
+      if(current?.matches("select,input,textarea,[contenteditable=true]"))return;
+      const scope=root.querySelector("dialog[open]")||root;
+      const items=[...scope.querySelectorAll("button,select,input,textarea,a[href],summary,[tabindex]")].filter(el=>
+        el.tabIndex>=0&&!el.disabled&&!el.closest("[hidden],[inert]")&&el.getClientRects().length&&getComputedStyle(el).visibility==="visible");
+      if(!items.length)return;
+      let next=null;
+      if(!current||!items.includes(current)){if(event.key==="ArrowDown")next=items[0];}
+      else{
+        const r=current.getBoundingClientRect(),x=(r.left+r.right)/2,y=(r.top+r.bottom)/2;
+        let best=Infinity;
+        for(const el of items){
+          if(el===current)continue;
+          const b=el.getBoundingClientRect(),dx=(b.left+b.right)/2-x,dy=(b.top+b.bottom)/2-y;
+          const forward=dx*direction[0]+dy*direction[1];
+          if(forward<=1)continue;
+          const cross=Math.abs(dx*direction[1]-dy*direction[0]);
+          const aligned=direction[0]!==0?Math.min(r.bottom,b.bottom)>Math.max(r.top,b.top):Math.min(r.right,b.right)>Math.max(r.left,b.left);
+          const score=forward+cross*3+(aligned?0:120);
+          if(score<best){best=score;next=el;}
+        }
+      }
+      if(next){event.preventDefault();next.focus({preventScroll:true});next.scrollIntoView({block:"nearest",inline:"nearest"});}
+    });
+  }
   // A cached report is safe to show without a tunnel. Check again while it
   // remains visible, but do not close filters, details or unsaved edits.
   setInterval(()=>{

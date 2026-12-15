@@ -37,3 +37,17 @@ class HistoryNavigationTest(unittest.TestCase):
         self.assertIn('OPEN_UPDATES.equals(getIntent().getAction())?"Diagnostics & updates"', source)
         self.assertIn('OPEN_UPDATES.equals(intent.getAction())){closeDrawer();showNativePage("Diagnostics & updates")', source)
         self.assertIn('if("Diagnostics".equals(destination))destination="Diagnostics & updates"', source)
+
+    def test_tv_focus_isolated_from_touch_and_hidden_pages(self):
+        source = (ROOT / "MainActivity.java").read_text()
+        self.assertIn('if(tvLayout&&menuButton!=null&&event.getAction()==KeyEvent.ACTION_DOWN)', source)
+        self.assertIn('welcomeRefresh.setFocusable(false)', source)
+        self.assertIn('welcomeRefresh.setFocusable(true)', source)
+        self.assertIn('if(tvLayout&&!"History".equals(name))focusPageStart()', source)
+        self.assertIn('view.getVisibility()!=View.VISIBLE||!view.isEnabled()', source)
+        history = (ROOT / "HistoryDashboardActivity.java").read_text()
+        self.assertIn('TivimateReader.isTv(this)?"window.buddyTvNavigation=true;', history)
+        adapter = (ROOT.parents[3] / "assets/history-dashboard/adapter.js").read_text()
+        self.assertIn('if(window.buddyTvNavigation===true)', adapter)
+        self.assertIn('root.querySelector("dialog[open]")||root', adapter)
+        self.assertIn('current?.matches("select,input,textarea,[contenteditable=true]")', adapter)
