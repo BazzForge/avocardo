@@ -29,7 +29,9 @@ final class MqttBridge {
     private final AtomicBoolean closed=new AtomicBoolean(false),kickPending=new AtomicBoolean(false),routeChanged=new AtomicBoolean(false),waitingForCapture=new AtomicBoolean(false);
     private final ConnectivityManager connectivity;
     private final Context appContext;
-    private final ExecutorService historyWorker=Executors.newSingleThreadExecutor();
+    // Auto-history already admits at most one job. Let its idle thread retire.
+    private final ExecutorService historyWorker=new ThreadPoolExecutor(0,1,30L,TimeUnit.SECONDS,
+        new ArrayBlockingQueue<Runnable>(1),r->new Thread(r,"avocardo-history-sync"));
     private final AtomicBoolean historyDownload=new AtomicBoolean(false);
     private long lastHistoryDownload=-1;
     private volatile boolean historyRefreshPending;
@@ -67,6 +69,8 @@ final class MqttBridge {
     private volatile boolean enabled=false;
     private volatile MqttClient client;
     private volatile boolean locatorSubscribed;
+    private volatile boolean availabilityOnline;
+    private boolean staleAdvertised;
     private Boolean locatorDiscovered;
     private final android.os.Handler locatorHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private List<String> configuration;
@@ -79,6 +83,14 @@ final class MqttBridge {
     private int failures=0;
     private boolean noNetworkPreviously=false;
     private static volatile int connectionCount=0;
+    private static final java.util.concurrent.atomic.AtomicLong connectAttempts=new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong transportLosses=new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong cycleFailures=new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong preservedRoutes=new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong staleEpisodes=new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong noNetworkDisconnects=new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong statePublishes=new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong discoveryRuns=new java.util.concurrent.atomic.AtomicLong();
     private static volatile long lastSentWall=0;
     private static volatile String lastError="";
     private long lastPublish=0, lastDiscovery=0;
@@ -111,18 +123,42 @@ final class MqttBridge {
         try{o.put("monitoring_mqtt_connections",connectionCount).put("monitoring_mqtt_network_events",networkEvents)
             .put("monitoring_mqtt_network_callback",networkCallbackActive).put("monitoring_mqtt_last_error",lastError);}catch(Exception ignored){}
     }
+    static JSONObject performanceCounters(){
+        JSONObject o=new JSONObject();
+        try{
+            o.put("connect_attempts",connectAttempts.get()).put("transport_losses",transportLosses.get())
+                .put("cycle_failures",cycleFailures.get()).put("preserved_routes",preservedRoutes.get())
+                .put("stale_episodes",staleEpisodes.get()).put("no_network_disconnects",noNetworkDisconnects.get())
+                .put("state_publishes",statePublishes.get()).put("discovery_runs",discoveryRuns.get())
+                .put("last_error",lastError.isEmpty()?"None":lastError);
+            MqttBridge a=active;MqttClient c=a==null?null:a.client;
+            o.put("transport_connected",c!=null&&c.isConnected()).put("availability_online",a!=null&&a.availabilityOnline);
+        }catch(Exception ignored){}
+        return o;
+    }
     static JSONObject diagnostics(){JSONObject o=new JSONObject();try{o.put("status",MediaListener.mqttStatus);o.put("connections_this_process",connectionCount);o.put("last_successful_state_publish_ms",lastSentWall==0?JSONObject.NULL:lastSentWall);o.put("last_error",lastError);}catch(Exception ignored){}return o;}
     void offer(MediaListener.Snapshot value,boolean on){
         if(closed.get())return;
         snapshot=value;enabled=on;
         if(MonitoringPolicy.wakeAfterCapture(waitingForCapture,on,value!=null&&value.state.has("captured_at_ms")))kick();
     }
-    private void awaitFreshCapture(long now){
-        waitingForCapture.set(true);
+    private void awaitFreshCapture(long now)throws Exception{
+        if(!waitingForCapture.getAndSet(true))staleEpisodes.incrementAndGet();
         if(MonitoringPolicy.captureRefreshDue(now,lastCaptureRefresh)){
             lastCaptureRefresh=now;MediaListener.refreshCapture();
         }
-        disconnect(true);MediaListener.mqttStatus="Waiting for fresh media capture";
+        // Stale playback is not a transport failure. Mark the device offline
+        // and clear retained playback once, without tearing down its socket.
+        if(client!=null&&client.isConnected()&&!staleAdvertised){
+            availabilityOnline=false;
+            send(base+"/availability","offline",true);
+            send(base+"/state","{}",true);
+            send(base+"/artwork",MediaListener.placeholder(),true);
+            staleAdvertised=true;
+            artworkSent=false;lastArtwork=null;lastState="";lastSemantic="";
+            encodedSnapshot=null;encodedState="";encodedSemantic="";
+        }
+        MediaListener.mqttStatus="Waiting for fresh media capture";
     }
     void close(){
         if(!closed.compareAndSet(false,true))return;
@@ -286,19 +322,21 @@ final class MqttBridge {
     private void locatorCommand(MqttClient source,String topic,MqttMessage message){
         if(!locatorTopic().equals(topic)||!RemoteLocator.validMessage(message.getPayload(),message.isRetained(),message.isDuplicate())||closed.get())return;
         try{worker.execute(()->{
-            if(client!=source||!locatorSubscribed||!publishingAllowed(configuration)||!locatorAllowed())return;
+            if(client!=source||!locatorSubscribed||!availabilityOnline||!publishingAllowed(configuration)||!locatorAllowed())return;
             locatorHandler.post(()->{
-                if(client==source&&locatorSubscribed&&publishingAllowed(configuration)&&locatorAllowed())RemoteLocator.launch(appContext);
+                if(client==source&&locatorSubscribed&&availabilityOnline&&publishingAllowed(configuration)&&locatorAllowed())RemoteLocator.launch(appContext);
             });
         });}catch(RejectedExecutionException ignored){}
     }
     private void connect(String uri,String username,String password)throws Exception{
+        connectAttempts.incrementAndGet();
+        availabilityOnline=false;staleAdvertised=false;
         client=new MqttClient(uri,id,new MemoryPersistence());client.setTimeToWait(6000);
         // Paho notices dead sockets independently of our heartbeat. Wake the
         // existing serialized worker immediately; do not start a second client.
         final MqttClient source=client;
         client.setCallback(new MqttCallback(){
-            @Override public void connectionLost(Throwable cause){kick();}
+            @Override public void connectionLost(Throwable cause){if(client==source&&!closed.get()){transportLosses.incrementAndGet();kick();}}
             @Override public void messageArrived(String topic,MqttMessage message){locatorCommand(source,topic,message);}
             @Override public void deliveryComplete(IMqttDeliveryToken token){}
         });
@@ -306,7 +344,7 @@ final class MqttBridge {
         if(!username.isEmpty()){options.setUserName(username);options.setPassword(password.toCharArray());}
         if(uri.startsWith("ssl://"))options.setHttpsHostnameVerificationEnabled(true);
         options.setWill(base+"/availability","offline".getBytes(StandardCharsets.UTF_8),1,true);
-        client.connect(options);connectionCount++;artworkSent=false;lastState="";lastSemantic="";lastPublish=0;
+        client.connect(options);connectionCount++;historyRefreshPending=true;artworkSent=false;lastState="";lastSemantic="";lastPublish=0;
     }
     // Do not decrypt connection credentials while publication is disabled.
     // Offline journal observation is independent and remains before this gate.
@@ -350,7 +388,7 @@ final class MqttBridge {
             if(enabled&&prefs.getBoolean("monitor",true)&&prefs.getBoolean("mqtt_enabled",false)){
                 if(definitelyOffline()){
                     noNetworkPreviously=true;
-                    if(client!=null)disconnect(false);
+                    if(client!=null){noNetworkDisconnects.incrementAndGet();disconnect(false);}
                     lastError="No available network";
                     MediaListener.mqttStatus="Offline · waiting for network";
                     return;
@@ -374,16 +412,17 @@ final class MqttBridge {
             if(s==null||!MonitoringPolicy.freshCapture(s.state.has("captured_at_ms"),s.capturedElapsed,now)){awaitFreshCapture(now);return;}
             waitingForCapture.set(false);lastCaptureRefresh=-1;
             if(MonitoringPolicy.consumeRouteRecovery(routeChanged,now,lastRouteRecovery)){
-                // A new usable route merits one immediate connection attempt,
-                // even when an earlier route left us in exponential backoff.
-                lastRouteRecovery=now;nextRetry=0;
-                if(client!=null&&client.isConnected())disconnect(false);
+                // Android can report route/unblock events while the existing
+                // TCP connection remains healthy. Only expedite a lost connection.
+                lastRouteRecovery=now;
+                if(MonitoringPolicy.retryForRoute(client!=null&&client.isConnected()))nextRetry=0;
+                else preservedRoutes.incrementAndGet();
             }
             boolean fresh=client==null||!client.isConnected();
             if(fresh){if(now<nextRetry)return;disconnect(false);connect(uri,user,pass);}
             if(!publishingAllowed(config)){disconnect(true);return;}
             boolean refreshDiscovery=fresh||System.currentTimeMillis()-lastDiscovery>300000;
-            if(refreshDiscovery)discovery();
+            if(refreshDiscovery){discoveryRuns.incrementAndGet();discovery();}
             reconcileLocator(refreshDiscovery);
             // Connection/discovery can block: read a fresh sample again before publishing.
             s=snapshot;now=android.os.SystemClock.elapsedRealtime();
@@ -391,25 +430,29 @@ final class MqttBridge {
             if(s==null||!MonitoringPolicy.freshCapture(s.state.has("captured_at_ms"),s.capturedElapsed,now)){awaitFreshCapture(now);return;}
             waitingForCapture.set(false);lastCaptureRefresh=-1;
             String thumbnail=smartTubeHistoryThumbnail(s);
-            JSONObject outbound=new JSONObject(s.state.toString());if(!thumbnail.isEmpty())outbound.put("history_thumbnail_jpeg",thumbnail);
+            // Cache semantic encoding for unchanged snapshots; construct the
+            // outbound JSON only when a state publication is actually needed.
             if(encodedSnapshot!=s||!thumbnail.equals(lastHistoryThumbnail)){
                 lastHistoryThumbnail=thumbnail;
-                JSONObject state=new JSONObject(outbound.toString());state.remove("captured_at_ms");encodedState=state.toString();
+                JSONObject state=new JSONObject(s.state.toString());if(!thumbnail.isEmpty())state.put("history_thumbnail_jpeg",thumbnail);
+                state.remove("captured_at_ms");encodedState=state.toString();
                 for(String k:new String[]{"position_ms","remaining_ms","buffered_position_ms","progress_pct","tivimate_programme_position_ms","tivimate_programme_remaining_ms","tivimate_programme_progress_pct"})state.remove(k);
                 encodedSemantic=state.toString();encodedSnapshot=s;
             }
             String canonical=encodedState,signature=encodedSemantic;
-            if(fresh||!signature.equals(lastSemantic)||(!canonical.equals(lastState)&&now-lastPublish>=10000)||MonitoringPolicy.heartbeatDue(now,lastPublish)){
-                send(base+"/state",outbound.toString(),true);lastState=canonical;lastSemantic=signature;lastPublish=now;lastSentWall=System.currentTimeMillis();
+            if(MonitoringPolicy.publishState(fresh,availabilityOnline,!signature.equals(lastSemantic),!canonical.equals(lastState),now,lastPublish)){
+                JSONObject outbound=new JSONObject(s.state.toString());if(!thumbnail.isEmpty())outbound.put("history_thumbnail_jpeg",thumbnail);
+                send(base+"/state",outbound.toString(),true);statePublishes.incrementAndGet();lastState=canonical;lastSemantic=signature;lastPublish=now;lastSentWall=System.currentTimeMillis();
             }
             if(!artworkSent||!Arrays.equals(lastArtwork,s.artwork)){send(base+"/artwork",s.artwork==null?MediaListener.placeholder():s.artwork,true);lastArtwork=s.artwork;artworkSent=true;}
-            if(fresh)send(base+"/availability","online",true);
+            if(!availabilityOnline){send(base+"/availability","online",true);availabilityOnline=true;staleAdvertised=false;}
             if(publishingAllowed(config)){journal.sync(client,uri,user);autoHistory(fresh,now);}
             failures=0;nextRetry=0;lastError="";
             MediaListener.mqttStatus="Connected · "+base+" · last state "+(lastSentWall==0?"—":Math.max(0,(System.currentTimeMillis()-lastSentWall)/1000)+"s ago");
-        }catch(Exception e){failures++;long delay=Math.min(60000,3000L*(1L<<Math.min(failures-1,5)));nextRetry=android.os.SystemClock.elapsedRealtime()+delay;lastError=e.getClass().getSimpleName()+(e instanceof MqttException?" ("+((MqttException)e).getReasonCode()+")":"");MediaListener.mqttStatus="Retrying · "+lastError+" · backoff "+delay/1000+"s";disconnect(false);}
+        }catch(Exception e){cycleFailures.incrementAndGet();failures=Math.min(100,failures+1);long delay=MonitoringPolicy.mqttRetryDelay(failures);nextRetry=android.os.SystemClock.elapsedRealtime()+delay;lastError=e.getClass().getSimpleName()+(e instanceof MqttException?" ("+((MqttException)e).getReasonCode()+")":"");MediaListener.mqttStatus="Retrying · "+lastError+" · backoff "+delay/1000+"s";disconnect(false);}
     }
     private void disconnect(boolean clear){
+        availabilityOnline=false;staleAdvertised=false;
         locatorSubscribed=false;locatorDiscovered=null;
         locatorHandler.removeCallbacksAndMessages(null);
         journal.disconnected();

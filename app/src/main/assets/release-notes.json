@@ -1,4 +1,9 @@
 {
+  "0.9.25": [
+    "Keep healthy MQTT connections across network route events. Stale playback is marked unavailable and cleared once; fresh capture restores publication without a reconnect.",
+    "Repeated MQTT failures use bounded exponential retry up to five minutes; usable network changes can expedite recovery. History sync and keepalive settings are retained.",
+    "Reuse encoded state between unchanged captures, retire idle automatic-history threads and expose MQTT reason counters in the on-demand performance report."
+  ],
   "0.9.24": [
     "Reduce idle capture work when TiviMate accessibility is not connected. Disabled readers no longer maintain a polling loop.",
     "Plex scans less often outside its own app, while Plex events can wake detection early and foreground scans retain the existing cadence.",

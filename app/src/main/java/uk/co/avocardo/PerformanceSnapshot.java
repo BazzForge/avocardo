@@ -72,6 +72,18 @@ final class PerformanceSnapshot {
         line(out,"MQTT successful connections (process lifetime)",counters.has("monitoring_mqtt_connections")?counters.optInt("monitoring_mqtt_connections"):"Unavailable");
         line(out,"Network events (process lifetime)",counters.has("monitoring_mqtt_network_events")?counters.optInt("monitoring_mqtt_network_events"):"Unavailable");
         line(out,"Network callback registered",counters.has("monitoring_mqtt_network_callback")?flag(counters.optBoolean("monitoring_mqtt_network_callback")):"Unavailable");
+        JSONObject mqtt=MqttBridge.performanceCounters();
+        line(out,"MQTT transport connected",flag(mqtt.optBoolean("transport_connected")));
+        line(out,"MQTT media availability online",flag(mqtt.optBoolean("availability_online")));
+        line(out,"MQTT connection attempts (process lifetime)",mqtt.optLong("connect_attempts",-1));
+        line(out,"MQTT transport-loss callbacks (process lifetime)",mqtt.optLong("transport_losses",-1));
+        line(out,"MQTT cycle failures (process lifetime)",mqtt.optLong("cycle_failures",-1));
+        line(out,"MQTT healthy route changes preserved (process lifetime)",mqtt.optLong("preserved_routes",-1));
+        line(out,"MQTT stale capture episodes (process lifetime)",mqtt.optLong("stale_episodes",-1));
+        line(out,"MQTT no-network disconnects (process lifetime)",mqtt.optLong("no_network_disconnects",-1));
+        line(out,"MQTT state publishes (process lifetime)",mqtt.optLong("state_publishes",-1));
+        line(out,"MQTT discovery runs (process lifetime)",mqtt.optLong("discovery_runs",-1));
+        line(out,"MQTT last error category",mqtt.optString("last_error","Unavailable"));
         try{
             ConnectivityManager network=context.getSystemService(ConnectivityManager.class);
             line(out,"Default network present",network==null?"Unavailable":flag(network.getActiveNetwork()!=null));

@@ -41,6 +41,17 @@ final class MonitoringPolicy {
     static boolean definitelyOffline(boolean defaultNetwork,int networkCount){
         return !defaultNetwork&&networkCount==0;
     }
+    // Preserve a working transport across route notifications. A disconnected
+    // client may retry early on a usable route, with the existing cooldown.
+    static boolean retryForRoute(boolean connected){return !connected;}
+    static long mqttRetryDelay(int consecutiveFailures){
+        return Math.min(300000L,3000L*(1L<<Math.min(Math.max(0,consecutiveFailures-1),7)));
+    }
+    static boolean publishState(boolean freshConnection,boolean available,boolean semanticChanged,
+                                boolean progressChanged,long now,long lastPublish){
+        return freshConnection||!available||semanticChanged
+            ||progressChanged&&due(now,lastPublish,10000L)||heartbeatDue(now,lastPublish);
+    }
     static final long ROUTE_RECOVERY_MIN_MS=5000L;
     // Bound refresh requests when notification access is missing or the device
     // is asleep. The normal listener/service watchdog remains authoritative.
