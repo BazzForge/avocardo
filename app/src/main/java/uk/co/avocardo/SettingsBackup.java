@@ -22,8 +22,8 @@ final class SettingsBackup {
     private static final String[] STR={"device_id","device_name","broker","username","password","tmdb_token","plex_url","plex_token"};
     private static final String[] BOOL={"monitor","youtube","metadata_enabled","tvmaze_enabled","plex_enabled","mqtt_enabled"};
     private static final boolean[] DEFAULT={true,false,false,true,false,false};
-    static final String[] LABELS={"MQTT connection","Plex settings","TMDB and TVmaze","SmartTube and YouTube","App preferences","Device identity (same device only)","Spotify monitoring","TiviMate settings","TiviMate EPG connection (optional credentials)","Grayjay monitoring","Saved devices"};
-    static final int IDENTITY=1<<5, TIVIMATE=1<<7, EPG=1<<8, LEGACY=127, DIRECTORY=1<<10, ALL=(1<<LABELS.length)-1, TRANSFER=ALL&~IDENTITY, DEFAULT_SELECTION=TRANSFER&~EPG;
+    static final String[] LABELS={"MQTT connection","Plex settings","TMDB and TVmaze","SmartTube and YouTube","App preferences","Device identity (same device only)","Spotify monitoring","TiviMate settings","TiviMate EPG connection","Grayjay monitoring","Saved devices"};
+    static final int IDENTITY=1<<5, TIVIMATE=1<<7, EPG=1<<8, LEGACY=127, DIRECTORY=1<<10, ALL=(1<<LABELS.length)-1, TRANSFER=ALL&~IDENTITY, DEFAULT_SELECTION=TRANSFER;
     private static final String[][] GROUPS={
         {"broker","username","password","mqtt_enabled"},
         {"plex_url","plex_token","plex_enabled"},
@@ -169,8 +169,10 @@ final class SettingsBackup {
             else if(value instanceof Integer||value instanceof Long)edit.putInt(key,((Number)value).intValue());
             else throw new InvalidBackupException("Invalid setting");
         }
-        edit.putBoolean("mqtt_enabled",false);
-        edit.putBoolean("persistent_monitor_authorized",false); // Device-local consent is never restored.
+        if((mask&~DIRECTORY)!=0){
+            edit.putBoolean("mqtt_enabled",false);
+            edit.putBoolean("persistent_monitor_authorized",false); // Device-local consent is never restored.
+        }
         if(!edit.commit())throw new IOException("Cannot save settings");
     }
 }

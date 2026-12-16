@@ -52,7 +52,7 @@ Recommended if your authorised provider supplies a working HTTPS XMLTV URL.
 
 Automatic refresh is not a guarantee of Android background execution. Check the last successful refresh periodically. When changing the interval, leave the URL field blank to retain the saved source. **Forget saved EPG source** stops automatic refresh; previously downloaded guides remain until you remove their slots separately.
 
-**Security:** Public AvoCARDo requires HTTPS; redirects are blocked. The URL is stored encrypted with Android Keystore and excluded from diagnostic reports and default backup/QR selections. It is included only if the optional EPG connection credential category is explicitly selected for encrypted backup or transfer; a restored source requires review and save before refresh. HTTP feeds are not supported in the public build, even if an older installation saved one. You can explicitly convert a saved source to HTTPS without displaying its credentials; automatic refresh pauses until you test and reconfigure it. No automatic downgrade occurs. If HTTPS is unavailable, use local XMLTV import.
+**Security:** Public AvoCARDo requires HTTPS for downloads; redirects are blocked. The URL is encrypted with Android Keystore and excluded from diagnostics. Configured EPG connections are selected by default for encrypted backup and QR transfer; deselect them if not wanted. Restore them with other categories in one confirmation. Supported HTTPS sources retain refresh preferences. HTTP URLs may be transferred as saved settings, but the public build cannot download them; HTTP permission is never copied.
 
 ### Programme time zone
 
@@ -135,4 +135,4 @@ Visible advancing positions can infer playing; stationary progress requires an u
 
 ## 7. Moving settings from phone to TV
 
-Use [QR pairing](phone-to-tv.md) to copy MQTT, Plex, TMDB/TVmaze, shared video and monitoring preferences. Selected TiviMate settings can be transferred, with the optional EPG connection category separately selected for encrypted transfer. Downloaded guide files, caches, Android permissions, and device encryption keys are not transferred; grant permissions separately. A restored EPG source is paused pending review and save, and HTTP consent is not copied. Keep the EPG credentials private and never include them in screenshots, logs or support posts.
+Use [QR pairing](phone-to-tv.md) to copy MQTT, Plex, TMDB/TVmaze, monitoring, TiviMate settings and the saved EPG connection together. Downloaded guide files, caches, Android permissions and device encryption keys are not transferred. Keep EPG credentials private.

@@ -33,7 +33,7 @@ final class TivimateRefresh {
         final String code;
         SourceError(String code){super(code);this.code=code;}
     }
-    static URL validate(String raw,boolean allowHttp)throws Exception{
+    static URL validatePortable(String raw)throws Exception{
         if(raw==null||raw.isEmpty())throw new SourceError("Enter an EPG URL.");
         if(raw.length()>4096)throw new SourceError("EPG URL is too long.");
         if(raw.matches("(?s).*[\\s\\p{Cntrl}].*"))throw new SourceError("URL contains whitespace. Remove accidental spaces or line breaks; do not alter credentials.");
@@ -47,8 +47,12 @@ final class TivimateRefresh {
         int port=u.getPort();
         if(port!=-1&&port!=(https?443:80))throw new SourceError("Only the default HTTPS or HTTP port is supported.");
         if(u.getRawPath()==null||u.getRawPath().length()<2)throw new SourceError("URL is missing the XMLTV path.");
-        if(http&&!EpgPolicy.permitsHttp(host,allowHttp))throw new SourceError(EpgPolicy.privateHttpAvailable()?"HTTP requires explicit consent and the approved private provider hostname.":"This build requires HTTPS for EPG downloads.");
         return u.toURL();
+    }
+    static URL validate(String raw,boolean allowHttp)throws Exception{
+        URL url=validatePortable(raw);
+        if("http".equalsIgnoreCase(url.getProtocol())&&!EpgPolicy.permitsHttp(url.getHost(),allowHttp))throw new SourceError(EpgPolicy.privateHttpAvailable()?"HTTP requires explicit consent and the approved private provider hostname.":"This build requires HTTPS for EPG downloads.");
+        return url;
     }
     // Returns an empty string on success, a fixed safe error message on failure.
     static synchronized String save(Context c,String url,int hours,int slot,String region,boolean auto,boolean allowHttp){
@@ -139,8 +143,12 @@ final class TivimateRefresh {
         SharedPreferences.Editor e=p.edit();
         e.putString("encrypted_url",Base64.encodeToString(encrypted,Base64.NO_WRAP)).putString("iv",Base64.encodeToString(cipher.getIV(),Base64.NO_WRAP));
         e.putInt("hours",data.getInt("epg_refresh_hours")).putInt("slot",data.getInt("epg_guide_slot")).putString("region",data.getString("epg_guide_region"));
-        e.putBoolean("auto",false).putBoolean("allow_http",false).putBoolean("restore_pending",true).putBoolean("restored_auto_requested",data.getBoolean("epg_auto_requested"));
-        e.putLong("revision",p.getLong("revision",0)+1).remove("success_at").remove("attempt_at").remove("attempt_stats").remove("success_stats").putString("result","restored_review_required");
+        // Transporting a saved URL is independent of the destination's request policy.
+        // Approved HTTPS sources can resume normally; never import HTTP permission.
+        boolean allowed=EpgPolicy.permits(validatePortable(url),false);
+        e.putBoolean("auto",allowed&&data.getBoolean("epg_auto_requested")).putBoolean("allow_http",false)
+            .putBoolean("restore_pending",!allowed).putBoolean("restored_auto_requested",data.getBoolean("epg_auto_requested"));
+        e.putLong("revision",p.getLong("revision",0)+1).remove("success_at").remove("attempt_at").remove("attempt_stats").remove("success_stats").putString("result",allowed?"configured":"restored_review_required");
         if(!e.commit())throw new java.io.IOException("EPG restore not committed");
     }
     static int hours(Context c){return config(c).getInt("hours",12);}
@@ -172,7 +180,7 @@ final class TivimateRefresh {
     }
     static synchronized void request(Context c,boolean manual,java.util.function.Consumer<String> callback){
         Context app=c.getApplicationContext();SharedPreferences p=config(app);
-        if(p.getBoolean("restore_pending",false)){if(callback!=null)callback.accept("Review and save the restored EPG source before refreshing.");return;}
+        if(p.getBoolean("restore_pending",false)){if(callback!=null)callback.accept("The saved EPG source needs a supported HTTPS URL or locally approved HTTP permission before downloading.");return;}
         if(!configured(app)){if(callback!=null)callback.accept("Save an EPG source first.");return;}
         if(busy){if(callback!=null)callback.accept("A guide refresh is already in progress.");return;}
         long now=System.currentTimeMillis(),elapsed=android.os.SystemClock.elapsedRealtime();

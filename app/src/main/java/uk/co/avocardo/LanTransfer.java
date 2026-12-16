@@ -20,6 +20,17 @@ final class LanTransfer {
     private static final int MAGIC=0x4d425431;
     private static final SecureRandom RNG=new SecureRandom();
     private LanTransfer(){}
+    /** Fixed messages only: exceptions may contain private URLs or addresses. */
+    static String safeFailure(Exception e){
+        if(e instanceof SettingsBackup.InvalidBackupException)return "Selected settings failed validation. Check the saved EPG or other selected settings.";
+        if(e instanceof javax.crypto.AEADBadTagException||e instanceof javax.crypto.BadPaddingException)return "Pairing authentication failed. Scan a fresh QR code.";
+        if(e instanceof java.net.ConnectException||e instanceof java.net.NoRouteToHostException)return "Could not connect to the receiver. Open Receive settings again and check the local network.";
+        if(e instanceof java.net.SocketTimeoutException)return "The connection or encrypted receipt timed out. Start a fresh pairing session.";
+        if(e instanceof java.io.EOFException)return "The receiver closed the connection before confirming the settings. Check its message.";
+        if(e instanceof org.json.JSONException||e instanceof IllegalArgumentException)return "The selected settings or pairing format are invalid.";
+        if(e instanceof java.io.IOException)return "The transfer was interrupted or not authenticated. Start a fresh pairing session.";
+        return "Could not prepare or unlock the settings. Check the saved settings on the sending device.";
+    }
     static boolean privateAddress(InetAddress a){
         if(!(a instanceof Inet4Address))return false;
         byte[] b=a.getAddress();int x=b[0]&255,y=b[1]&255;
