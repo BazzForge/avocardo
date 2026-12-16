@@ -1,4 +1,8 @@
 {
+  "0.9.32": [
+    "Compact Software updates panel: install action first, concise release notes and check buttons, with optional notification, channel and pause preferences grouped under Update settings.",
+    "Retains all 0.9.31 Beta MQTT discovery, capture recovery and poster changes for overnight testing."
+  ],
   "0.9.31": [
     "Reduce full MQTT discovery refreshes from every 5 minutes to every 30 minutes, with a rate-limited refresh on standard Home Assistant startup messages and immediate initial/configuration discovery.",
     "Rate-limit stale capture requests by actual awake time and keep stale episode accounting intact across discovery. Preserve 45-second media freshness and 120-second MQTT keepalive.",
