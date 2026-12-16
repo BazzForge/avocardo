@@ -93,7 +93,33 @@ final class MqttBridge {
     private static final java.util.concurrent.atomic.AtomicLong discoveryRuns=new java.util.concurrent.atomic.AtomicLong();
     private static volatile long lastSentWall=0;
     private static volatile String lastError="";
-    private long lastPublish=0, lastDiscovery=0;
+    private static volatile String lastTransportLoss="None",lastCycleFailure="None";
+    private static volatile long lastTransportLossWall=0,lastCycleFailureWall=0;
+    private static final java.util.concurrent.atomic.AtomicLong discoverySkipped=new java.util.concurrent.atomic.AtomicLong();
+    private long lastPublish=0, lastDiscovery=-1;
+    // No exception messages, stack traces, endpoints, credentials or device IDs.
+    // Standard exception categories and Paho numeric codes survive recovery.
+    static String safeFailure(Throwable failure){
+        if(failure==null)return "Unknown";
+        StringBuilder category=new StringBuilder();
+        for(int depth=0;failure!=null&&depth<4;depth++){
+            if(depth>0)category.append(" / ");
+            if(failure instanceof MqttException)category.append("MQTT ").append(((MqttException)failure).getReasonCode());
+            else if(failure instanceof java.net.SocketTimeoutException)category.append("SocketTimeoutException");
+            else if(failure instanceof java.net.ConnectException)category.append("ConnectException");
+            else if(failure instanceof java.net.UnknownHostException)category.append("UnknownHostException");
+            else if(failure instanceof java.net.SocketException)category.append("SocketException");
+            else if(failure instanceof java.io.EOFException)category.append("EOFException");
+            else if(failure instanceof javax.net.ssl.SSLException)category.append("SSLException");
+            else if(failure instanceof java.io.IOException)category.append("IOException");
+            else if(failure instanceof SecurityException)category.append("SecurityException");
+            else category.append("OtherException");
+            Throwable next=failure.getCause();
+            if(next==failure)break;
+            failure=next;
+        }
+        return category.toString();
+    }
     MqttBridge(Context context){
         appContext=context.getApplicationContext();
         prefs=SecureSettings.open(context);
@@ -130,7 +156,10 @@ final class MqttBridge {
                 .put("cycle_failures",cycleFailures.get()).put("preserved_routes",preservedRoutes.get())
                 .put("stale_episodes",staleEpisodes.get()).put("no_network_disconnects",noNetworkDisconnects.get())
                 .put("state_publishes",statePublishes.get()).put("discovery_runs",discoveryRuns.get())
-                .put("last_error",lastError.isEmpty()?"None":lastError);
+                .put("last_error",lastError.isEmpty()?"None":lastError)
+                .put("last_transport_loss",lastTransportLoss).put("last_transport_loss_utc_ms",lastTransportLossWall)
+                .put("last_cycle_failure",lastCycleFailure).put("last_cycle_failure_utc_ms",lastCycleFailureWall)
+                .put("discovery_skipped",discoverySkipped.get());
             MqttBridge a=active;MqttClient c=a==null?null:a.client;
             o.put("transport_connected",c!=null&&c.isConnected()).put("availability_online",a!=null&&a.availabilityOnline);
         }catch(Exception ignored){}
@@ -301,7 +330,7 @@ final class MqttBridge {
         }
         JSONObject image=common("artwork","Artwork").put("image_topic",base+"/artwork").put("content_type","image/jpeg");
         send("homeassistant/image/"+id+"/artwork/config",image.toString(),true);
-        lastDiscovery=System.currentTimeMillis();
+        lastDiscovery=android.os.SystemClock.elapsedRealtime();
     }
     private String locatorTopic(){return base+"/command/find_remote";}
     private boolean locatorAllowed(){
@@ -336,7 +365,10 @@ final class MqttBridge {
         // existing serialized worker immediately; do not start a second client.
         final MqttClient source=client;
         client.setCallback(new MqttCallback(){
-            @Override public void connectionLost(Throwable cause){if(client==source&&!closed.get()){transportLosses.incrementAndGet();kick();}}
+            @Override public void connectionLost(Throwable cause){if(client==source&&!closed.get()){
+                lastTransportLoss=safeFailure(cause);lastTransportLossWall=System.currentTimeMillis();
+                transportLosses.incrementAndGet();kick();
+            }}
             @Override public void messageArrived(String topic,MqttMessage message){locatorCommand(source,topic,message);}
             @Override public void deliveryComplete(IMqttDeliveryToken token){}
         });
@@ -400,13 +432,13 @@ final class MqttBridge {
             }else noNetworkPreviously=false;
             List<String> config=connectionSettings(prefs,enabled);
             if(config==null){
-                disconnect(true);configuration=null;failures=0;nextRetry=0;waitingForCapture.set(false);lastCaptureRefresh=-1;
+                disconnect(true);configuration=null;lastDiscovery=-1;failures=0;nextRetry=0;waitingForCapture.set(false);lastCaptureRefresh=-1;
                 MediaListener.mqttStatus=enabled&&prefs.getBoolean("mqtt_enabled",false)&&prefs.getBoolean("monitor",true)?"Set broker address":"Disabled";
                 return;
             }
             String uri=config.get(0),user=config.get(1),pass=config.get(2);
             if(!ConnectionChecks.validBroker(uri)){disconnect(true);MediaListener.mqttStatus="Use a valid ssl:// or tcp:// broker address with port";return;}
-            if(!config.equals(configuration)){disconnect(true);configuration=config;failures=0;nextRetry=0;lastHistoryDownload=-1;historyRefreshPending=true;}
+            if(!config.equals(configuration)){disconnect(true);configuration=config;lastDiscovery=-1;failures=0;nextRetry=0;lastHistoryDownload=-1;historyRefreshPending=true;}
             MediaListener.Snapshot s=snapshot;
             long now=android.os.SystemClock.elapsedRealtime();
             if(s==null||!MonitoringPolicy.freshCapture(s.state.has("captured_at_ms"),s.capturedElapsed,now)){awaitFreshCapture(now);return;}
@@ -421,8 +453,13 @@ final class MqttBridge {
             boolean fresh=client==null||!client.isConnected();
             if(fresh){if(now<nextRetry)return;disconnect(false);connect(uri,user,pass);}
             if(!publishingAllowed(config)){disconnect(true);return;}
-            boolean refreshDiscovery=fresh||System.currentTimeMillis()-lastDiscovery>300000;
+            // HA discovery is retained. A short-lived transport reconnect to the
+            // same configured destination does not require resending every entity.
+            // First connection, changed config, incomplete discovery or the normal
+            // five-minute refresh still sends the complete discovery set.
+            boolean refreshDiscovery=MonitoringPolicy.discoveryDue(android.os.SystemClock.elapsedRealtime(),lastDiscovery);
             if(refreshDiscovery){discoveryRuns.incrementAndGet();discovery();}
+            else if(fresh)discoverySkipped.incrementAndGet();
             reconcileLocator(refreshDiscovery);
             // Connection/discovery can block: read a fresh sample again before publishing.
             s=snapshot;now=android.os.SystemClock.elapsedRealtime();
@@ -449,7 +486,7 @@ final class MqttBridge {
             if(publishingAllowed(config)){journal.sync(client,uri,user);autoHistory(fresh,now);}
             failures=0;nextRetry=0;lastError="";
             MediaListener.mqttStatus="Connected · "+base+" · last state "+(lastSentWall==0?"—":Math.max(0,(System.currentTimeMillis()-lastSentWall)/1000)+"s ago");
-        }catch(Exception e){cycleFailures.incrementAndGet();failures=Math.min(100,failures+1);long delay=MonitoringPolicy.mqttRetryDelay(failures);nextRetry=android.os.SystemClock.elapsedRealtime()+delay;lastError=e.getClass().getSimpleName()+(e instanceof MqttException?" ("+((MqttException)e).getReasonCode()+")":"");MediaListener.mqttStatus="Retrying · "+lastError+" · backoff "+delay/1000+"s";disconnect(false);}
+        }catch(Exception e){cycleFailures.incrementAndGet();failures=Math.min(100,failures+1);long delay=MonitoringPolicy.mqttRetryDelay(failures);nextRetry=android.os.SystemClock.elapsedRealtime()+delay;lastError=safeFailure(e);lastCycleFailure=lastError;lastCycleFailureWall=System.currentTimeMillis();MediaListener.mqttStatus="Retrying · "+lastError+" · backoff "+delay/1000+"s";disconnect(false);}
     }
     private void disconnect(boolean clear){
         availabilityOnline=false;staleAdvertised=false;

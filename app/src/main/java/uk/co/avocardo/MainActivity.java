@@ -133,6 +133,27 @@ public class MainActivity extends Activity {
     }
 
     private HistoryPage historyPage;
+    private LinearLayout tmdbLogoHost;
+    private boolean tmdbLogoLoaded;
+    private void prepareLazyPage(String name,LinearLayout selected){
+        if("History settings".equals(name)&&historyPage==null){
+            historyPage=new HistoryPage(this,visibleSection(selected,null));
+            normalizeActionSpacing(selected);styleTvControls(selected);
+        }
+        if("About and licences".equals(name)&&tmdbLogoHost!=null&&!tmdbLogoLoaded){
+            tmdbLogoLoaded=true;addTmdbLogo(tmdbLogoHost);
+        }
+    }
+    private void releaseTmdbLogo(){
+        if(tmdbLogoHost!=null&&tmdbLogoLoaded){
+            if(tmdbLogo!=null){tmdbLogoHost.removeView(tmdbLogo);tmdbLogo.destroy();tmdbLogo=null;}
+            tmdbLogoHost.removeAllViews();tmdbLogoLoaded=false;
+        }
+    }
+    private void releasePlayerArtwork(){
+        if(image==null)return;
+        if(priorArt!=null||image.getDrawable()!=null){++artworkGeneration;priorArt=null;image.setImageDrawable(null);image.setVisibility(View.GONE);}
+    }
 
     private void showPage(String name){
         if("History".equals(name)){
@@ -148,6 +169,9 @@ public class MainActivity extends Activity {
         LinearLayout selected=pages.get(name);
         if(selected==null)return;
         dismissFieldKeyboard();
+        prepareLazyPage(name,selected);
+        if(!"About and licences".equals(name))releaseTmdbLogo();
+        if(!"Welcome".equals(name))releasePlayerArtwork();
         if(historyPage!=null&&!"History settings".equals(name))historyPage.hide();
         String previous=currentPage;currentPage=name;
         if(!previous.equals(name)){Button old=drawerItems.get(previous),next=drawerItems.get(name);if(old!=null)styleDrawerRow(old,false);if(next!=null)styleDrawerRow(next,true);}
@@ -237,6 +261,7 @@ public class MainActivity extends Activity {
             &&"playing".equals(state.optString("state"))&&!state.optString("app").isEmpty()
             &&MonitoringPolicy.freshCapture(state.has("captured_at_ms"),snapshot.capturedElapsed,android.os.SystemClock.elapsedRealtime());
         nowPlayingCard.setVisibility(playing?View.VISIBLE:View.GONE);
+        if(!playing)releasePlayerArtwork();
     }
     private void updateDashboard(){
         updateNowPlayingVisibility();
@@ -287,23 +312,23 @@ public class MainActivity extends Activity {
     private TextView details;
     private Switch monitorSwitch;
     private static final int SETUP_GUIDE=78, EXPORT_SETTINGS=71, IMPORT_SETTINGS=72, VERIFY_SETTINGS=73, IMPORT_GUIDE=74, TRANSFER_SETTINGS=75, SCAN_PAIRING=76, QR_CAMERA_PERMISSION=77, HISTORY_DASHBOARD=80;
-    private final java.util.concurrent.ExecutorService backupWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.ExecutorService backupWorker=IdleWorker.serial("avocardo-ui-backupWorker");
     private boolean backupBusy=false;
     private PendingBackup pendingBackup;
-    private final java.util.concurrent.ExecutorService lanWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.ExecutorService lanWorker=IdleWorker.serial("avocardo-ui-lanWorker");
     private LanTransfer.Session lanReceiver;
     private LanTransfer.Sender lanSender;
     private android.app.Dialog lanDialog;
     private long lanGeneration=0;
-    private final java.util.concurrent.ExecutorService connectionWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
-    private final java.util.concurrent.ExecutorService apkWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.ExecutorService connectionWorker=IdleWorker.serial("avocardo-ui-connectionWorker");
+    private final java.util.concurrent.ExecutorService apkWorker=IdleWorker.serial("avocardo-ui-apkWorker");
     private TextView permissionHealth,offlineDetail;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private boolean showRaw=false;
     private byte[] priorArt;
     private long artworkGeneration;
-    private final java.util.concurrent.ExecutorService artworkWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
-    private final java.util.concurrent.ExecutorService videoDisplayWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.ExecutorService artworkWorker=IdleWorker.serial("avocardo-ui-artworkWorker");
+    private final java.util.concurrent.ExecutorService videoDisplayWorker=IdleWorker.serial("avocardo-ui-videoDisplayWorker");
     private String videoDisplayId="",videoDisplayRoute="",videoDisplayTitle="";
     private long videoDisplayExpires=0;
     private boolean videoDisplayPending;
@@ -568,7 +593,7 @@ public class MainActivity extends Activity {
         youtubeCredit=label("YouTube content · local Android media session",12,MUTED);youtubeCredit.setVisibility(View.GONE);youtubeCredit.setFocusable(true);youtubeCredit.setOnClickListener(v->openProvider("https://www.youtube.com/"));playingCard.addView(youtubeCredit);
         nowPlayingCard=playingCard;root.removeView(playingCard);root.addView(playingCard,3);
         finishPage("Welcome");
-        historyPage=new HistoryPage(this,visibleSection(root,null));
+        // Defer creation of the history settings view tree until first navigation.
         finishPage("History settings");
         LinearLayout privacyPanel=visibleSection(root,null);
         privacyPanel.addView(label("Allow screenshots and screen recording throughout AvoCARDo, including setup, backups and pairing. Revealed passwords, pairing codes and personal settings may be captured. Only share redacted screenshots. This choice stays on this device until changed.",13,MUTED));
@@ -958,7 +983,7 @@ public class MainActivity extends Activity {
         about.addView(label("AvoCARDo "+InstalledVersion.display()+" • Android and Android TV",14,WHITE));
         about.addView(label("Original software: Apache 2.0. Third-party rights remain separate.",13,MUTED));
         about.addView(label("This product uses the TMDB API but is not endorsed or certified by TMDB.",14,WHITE));
-        addTmdbLogo(about);
+        tmdbLogoHost=new LinearLayout(this);tmdbLogoHost.setOrientation(LinearLayout.VERTICAL);about.addView(tmdbLogoHost,new LinearLayout.LayoutParams(-1,-2));
         button(about,"↗ Visit TMDB (website)",()->openProvider("https://www.themoviedb.org/"));
         about.addView(label("TVmaze data: CC BY-SA 4.0. Artwork rights remain separate.",13,MUTED));
         button(about,"↗ TVmaze API and attribution (website)",()->openProvider("https://www.tvmaze.com/api"));
@@ -1067,7 +1092,7 @@ public class MainActivity extends Activity {
         button(privateDiagnostics,"Review full diagnostic report",()->previewDiagnostics(true,false));
         root.addView(label("Selected media sessions and optional TiviMate observations are captured. No screen recording or notification messages are read. TiviMate estimates are not confirmed playback.",13,MUTED));
         finishPage("Diagnostics & updates");
-        // All pages are built once. Hiding a page does not destroy fields, unsaved edits or listeners.
+        // Keep editable settings and unsaved fields. History settings and the About logo load on demand.
         normalizeActionSpacing(root);
         buildDrawer();
         styleTvControls(shell);
@@ -2016,7 +2041,7 @@ public class MainActivity extends Activity {
             }catch(RuntimeException ignored){}
             final android.graphics.Bitmap bitmap=decoded;
             runOnUiThread(()->{
-                if(isDestroyed()||generation!=artworkGeneration){if(bitmap!=null)bitmap.recycle();return;}
+                if(isDestroyed()||!uiResumed||generation!=artworkGeneration){if(bitmap!=null)bitmap.recycle();return;}
                 image.setImageBitmap(bitmap);image.setVisibility(bitmap==null?View.GONE:View.VISIBLE);
             });
         });
@@ -2042,7 +2067,7 @@ public class MainActivity extends Activity {
         if(!drawerOpen&&isLivePage(currentPage))handler.post(update);
     }
     @Override protected void onResume(){super.onResume();uiResumed=true;ScreenshotPolicy.apply(this,getWindow(),revealedSecretFields>0);if(pageRoot==null)return;refreshUpdateAlerts();if(MediaListener.recoveryAllowed(this)){if(MediaListener.listenerReady)MediaListener.refreshCapture();else MediaListener.requestRecovery(this);}if(monitorSwitch!=null)monitorSwitch.setChecked(prefs.getBoolean("monitor",true));restartUiRefresh();if(historyPage!=null&&"History settings".equals(currentPage))historyPage.show();if("Welcome".equals(currentPage)||"Diagnostics & updates".equals(currentPage))checkGitHubUpdate(false);}
-    @Override protected void onPause(){if(historyPage!=null)historyPage.hide();uiResumed=false;stopLan();handler.removeCallbacks(update);super.onPause();}
+    @Override protected void onPause(){if(historyPage!=null)historyPage.hide();uiResumed=false;releasePlayerArtwork();stopLan();handler.removeCallbacks(update);super.onPause();}
 
 }
 

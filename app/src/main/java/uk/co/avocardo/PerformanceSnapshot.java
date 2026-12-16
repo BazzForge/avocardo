@@ -85,6 +85,11 @@ final class PerformanceSnapshot {
         line(out,"MQTT state publishes (process lifetime)",mqtt.optLong("state_publishes",-1));
         line(out,"MQTT discovery runs (process lifetime)",mqtt.optLong("discovery_runs",-1));
         line(out,"MQTT last error category",mqtt.optString("last_error","Unavailable"));
+        line(out,"MQTT last transport loss (retained)",mqtt.optString("last_transport_loss","Unavailable"));
+        line(out,"MQTT last transport loss UTC epoch ms",mqtt.optLong("last_transport_loss_utc_ms",0));
+        line(out,"MQTT last cycle failure (retained)",mqtt.optString("last_cycle_failure","Unavailable"));
+        line(out,"MQTT last cycle failure UTC epoch ms",mqtt.optLong("last_cycle_failure_utc_ms",0));
+        line(out,"MQTT redundant discoveries skipped (process lifetime)",mqtt.optLong("discovery_skipped",-1));
         try{
             ConnectivityManager network=context.getSystemService(ConnectivityManager.class);
             line(out,"Default network present",network==null?"Unavailable":flag(network.getActiveNetwork()!=null));

@@ -1,4 +1,9 @@
 {
+  "0.9.27": [
+    "Retain safe MQTT transport-loss and cycle-failure categories and timestamps after recovery. Count repeated discovery runs avoided.",
+    "Skip full retained discovery on short reconnects to the same configuration, preserving the five-minute refresh and first-connection discovery.",
+    "Load History settings and the About attribution WebView only when opened, release off-screen player artwork, and retire idle UI worker threads."
+  ],
   "0.9.26": [
     "Display the actual installed beta version on Welcome, Diagnostics & updates, release notes and History, independently of beta update preferences.",
     "Release six idle metadata, artwork and guide worker threads after 30 seconds without changing serial execution.",

@@ -2,6 +2,20 @@ package uk.co.avocardo;
 import org.junit.Test;
 import static org.junit.Assert.*;
 public class MqttTransportPolicyTest {
+ @Test public void discoveryIsBoundedForSameDestination(){
+  assertTrue(MonitoringPolicy.discoveryDue(0,-1));
+  assertFalse(MonitoringPolicy.discoveryDue(299999,0));
+  assertTrue(MonitoringPolicy.discoveryDue(300000,0));
+  assertTrue(MonitoringPolicy.discoveryDue(1,100));
+ }
+ @Test public void failureCategoriesExcludeMessages(){
+  org.eclipse.paho.client.mqttv3.MqttException error=new org.eclipse.paho.client.mqttv3.MqttException(32109,new java.net.SocketException("private broker: secret"));
+  String category=MqttBridge.safeFailure(error);
+  assertTrue(category.contains("32109"));
+  assertTrue(category.contains("SocketException"));
+  assertFalse(category.contains("private"));
+  assertFalse(category.contains("secret"));
+ }
  @Test public void healthyTransportSurvivesRouteEvent(){
   assertFalse(MonitoringPolicy.retryForRoute(true));
   assertTrue(MonitoringPolicy.retryForRoute(false));
