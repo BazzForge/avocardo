@@ -527,7 +527,7 @@ public class MainActivity extends Activity {
         if(Build.VERSION.SDK_INT>=35)shell.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());v.setPadding(bars.left,bars.top,bars.right,bars.bottom);return WindowInsets.CONSUMED;});
         root.addView(label("Welcome",25,WHITE));
         LinearLayout welcomeVersionRow=new LinearLayout(this);welcomeVersionRow.setGravity(Gravity.CENTER_VERTICAL);
-        welcomeVersionRow.addView(label("v"+BuildConfig.VERSION_NAME+"  /  "+Build.MODEL,14,MUTED),new LinearLayout.LayoutParams(0,-2,1));
+        welcomeVersionRow.addView(label(InstalledVersion.display()+"  /  "+Build.MODEL,14,MUTED),new LinearLayout.LayoutParams(0,-2,1));
         welcomeVersionRow.addView(updateButton("What’s new",false,()->showReleaseNotes(null)),new LinearLayout.LayoutParams(-2,dp(44)));
         root.addView(welcomeVersionRow);
         welcomeUpdateStatus=label("",12,MUTED);welcomeUpdateStatus.setVisibility(View.GONE);root.addView(welcomeUpdateStatus);
@@ -955,7 +955,7 @@ public class MainActivity extends Activity {
         backupPanel.addView(label("Transfers are encrypted. Choose the intended recipient to recover an identity; the receiver must approve it. MQTT stays off after ordinary restore until reviewed. EPG connection settings can be restored together with other categories. Use only trusted files and networks.",13,MUTED));
         finishPage("Backup and restore");
         LinearLayout about=root;
-        about.addView(label("AvoCARDo v"+BuildConfig.VERSION_NAME+" • Android and Android TV",14,WHITE));
+        about.addView(label("AvoCARDo "+InstalledVersion.display()+" • Android and Android TV",14,WHITE));
         about.addView(label("Original software: Apache 2.0. Third-party rights remain separate.",13,MUTED));
         about.addView(label("This product uses the TMDB API but is not endorsed or certified by TMDB.",14,WHITE));
         addTmdbLogo(about);
@@ -968,7 +968,7 @@ public class MainActivity extends Activity {
         button(about,"↗ Open project on GitHub (website)",()->openProvider("https://github.com/BazzForge/avocardo"));
         finishPage("About and licences");
         LinearLayout updates=visibleSection(root,"Software updates");
-        updates.addView(label("Installed version: v"+BuildConfig.VERSION_NAME,16,WHITE));
+        updates.addView(label("Installed version: "+InstalledVersion.display(),16,WHITE));
         updates.addView(label("We check for new versions when you open the app. You decide when to download and install them.",13,MUTED));
         Switch betaUpdates=new Switch(this);
         betaUpdates.setText("Receive beta updates");
@@ -1007,7 +1007,7 @@ public class MainActivity extends Activity {
         }));
         updateStatus=label("Check for a newer version whenever you’re ready.",13,MUTED);updates.addView(updateStatus);
         updates.addView(updateButton("Check for updates",true,()->{updateDisabledInProcess=false;checkGitHubUpdate(true);}));
-        updates.addView(updateButton("What’s new in v"+BuildConfig.VERSION_NAME,false,()->showReleaseNotes(null)));
+        updates.addView(updateButton("What’s new in "+InstalledVersion.display(),false,()->showReleaseNotes(null)));
         aboutAvailableNotes=updateButton("What’s new in this update",false,()->showReleaseNotes(availableUpdate));aboutAvailableNotes.setVisibility(View.GONE);updates.addView(aboutAvailableNotes);
         aboutUpdateAction=updateButton("Download & install",true,this::downloadAndInstallUpdate);aboutUpdateAction.setVisibility(View.GONE);updates.addView(aboutUpdateAction);
         aboutDownloadStatus=label("",13,MUTED);aboutDownloadStatus.setVisibility(View.GONE);updates.addView(aboutDownloadStatus);
@@ -1171,7 +1171,7 @@ public class MainActivity extends Activity {
         if(notes==null||notes.trim().isEmpty())notes="Release notes aren’t available for this version yet.";
         TextView text=label(notes,14,WHITE);text.setPadding(dp(22),dp(12),dp(22),dp(18));text.setTextIsSelectable(true);
         ScrollView scroll=VisibleScrollbars.create(this);scroll.addView(text);
-        new android.app.AlertDialog.Builder(this).setTitle("What’s new · v"+version).setView(scroll).setPositiveButton("Close",null).show();
+        new android.app.AlertDialog.Builder(this).setTitle("What’s new · "+(candidate==null?InstalledVersion.display():candidate.displayVersion())).setView(scroll).setPositiveButton("Close",null).show();
     }
     private static final int UPDATE_ALERT_PERMISSION=81;
     private TextView updateAlertStatus;
@@ -1195,7 +1195,7 @@ public class MainActivity extends Activity {
         availableUpdate=candidate;
         if(updateBanner==null)return;
         updateBanner.setVisibility(candidate==null?View.GONE:View.VISIBLE);
-        updateVersions.setText(candidate==null?"":"Current: v"+BuildConfig.VERSION_NAME+"\nAvailable: "+candidate.displayVersion());
+        updateVersions.setText(candidate==null?"":"Current: "+InstalledVersion.display()+"\nAvailable: "+candidate.displayVersion());
         boolean available=candidate!=null;
         welcomeNotesButton.setVisibility(available?View.VISIBLE:View.GONE);
         if(aboutAvailableNotes!=null){aboutAvailableNotes.setVisibility(available?View.VISIBLE:View.GONE);aboutAvailableNotes.setText(available?"What’s new in "+candidate.displayVersion():"What’s new");}

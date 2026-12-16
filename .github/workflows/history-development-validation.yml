@@ -164,6 +164,8 @@ jobs:
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      ORG_GRADLE_PROJECT_avocardoReleaseChannel: ${{ github.ref == 'refs/heads/beta' && 'beta' || 'stable' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -187,6 +189,9 @@ jobs:
       - name: Verify APK exists
         run: |
           test -s app/build/outputs/apk/release/app-release-unsigned.apk
+          channel_flag=false
+          if [ "$ORG_GRADLE_PROJECT_avocardoReleaseChannel" = beta ]; then channel_flag=true; fi
+          grep -F "boolean BETA_BUILD = $channel_flag;" app/build/generated/source/buildConfig/release/uk/co/avocardo/BuildConfig.java
           sha256sum app/build/outputs/apk/release/app-release-unsigned.apk
           python3 tools/check_release_apk.py app/build/outputs/apk/release/app-release-unsigned.apk
       - name: Inventory exact resolved runtime dependencies

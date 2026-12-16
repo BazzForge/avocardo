@@ -1,9 +1,12 @@
 plugins { id 'com.android.application' }
+// Channel is an immutable build property, independent of update preferences.
+def releaseChannel = providers.gradleProperty('avocardoReleaseChannel').orElse('stable').get()
+if (!(releaseChannel in ['stable', 'beta'])) throw new GradleException('Invalid AvoCARDo release channel')
 android {
     namespace 'uk.co.avocardo'
     compileSdk 35
     buildFeatures { buildConfig true }
-    defaultConfig { applicationId 'uk.co.avocardo'; minSdk 26; targetSdk 35; versionCode 164; versionName '0.9.25'; buildConfigField 'String', 'PRIVATE_EPG_HOST', '""'; buildConfigField 'boolean', 'LEGACY_PROVIDER_PROFILE', (providers.gradleProperty('avocardoPrivateEpg').orElse('false').get() == 'true').toString() }
+    defaultConfig { applicationId 'uk.co.avocardo'; minSdk 26; targetSdk 35; versionCode 165; versionName '0.9.26'; buildConfigField 'boolean', 'BETA_BUILD', (releaseChannel == 'beta').toString(); buildConfigField 'String', 'PRIVATE_EPG_HOST', '""'; buildConfigField 'boolean', 'LEGACY_PROVIDER_PROFILE', (providers.gradleProperty('avocardoPrivateEpg').orElse('false').get() == 'true').toString() }
     signingConfigs {
         if (System.getenv('MB_KEYSTORE_FILE')) {
             persistent {

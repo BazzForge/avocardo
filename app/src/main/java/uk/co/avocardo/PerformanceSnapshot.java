@@ -20,6 +20,7 @@ final class PerformanceSnapshot {
         StringBuilder out=new StringBuilder();
         line(out,"Snapshot (UTC epoch ms)",System.currentTimeMillis());
         line(out,"App version",BuildConfig.VERSION_NAME);
+        line(out,"Installed release channel",BuildConfig.BETA_BUILD?"Beta":"Stable");
         line(out,"Process start elapsed (ms)",android.os.Process.getStartElapsedRealtime());
         line(out,"Process CPU time (ms, cumulative)",android.os.Process.getElapsedCpuTime());
         line(out,"Media capture attempts (process lifetime)",MediaListener.captureAttempts());

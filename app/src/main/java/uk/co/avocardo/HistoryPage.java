@@ -155,7 +155,7 @@ final class HistoryPage {
         LinearLayout brandCopy=new LinearLayout(activity);brandCopy.setOrientation(LinearLayout.VERTICAL);brandCopy.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
         header.addView(brandCopy,new LinearLayout.LayoutParams(0,-2,1));
         TextView brand=new TextView(activity);brand.setText("AvoCARDo");brand.setTextSize(23);brand.setGravity(Gravity.START);brand.setTypeface(Typeface.DEFAULT,Typeface.BOLD);brand.setTextColor(Appearance.foreground(activity));brandCopy.addView(brand);
-        versionLine=new TextView(activity);versionLine.setText("v"+BuildConfig.VERSION_NAME);versionLine.setTextSize(11);versionLine.setGravity(Gravity.START);versionLine.setTextColor(Appearance.muted(activity));versionLine.setSingleLine(true);
+        versionLine=new TextView(activity);versionLine.setText(InstalledVersion.display());versionLine.setTextSize(11);versionLine.setGravity(Gravity.START);versionLine.setTextColor(Appearance.muted(activity));versionLine.setSingleLine(true);
         versionLine.setAutoSizeTextTypeUniformWithConfiguration(9,11,1,android.util.TypedValue.COMPLEX_UNIT_SP);brandCopy.addView(versionLine,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout quickRow=new LinearLayout(activity);quickRow.setGravity(Gravity.CENTER_VERTICAL);parent.addView(quickRow,new LinearLayout.LayoutParams(-1,-2));
         for(int i=0;i<QUICK_PERIODS.length;i++){
@@ -406,7 +406,7 @@ final class HistoryPage {
         boolean downloaded=shared&&stamp>0&&!report.optBoolean("cache_unavailable");
         if(!downloaded)stamp=report.optLong("updated_ms",System.currentTimeMillis());
         String date=stamp>0?DateTimeFormatter.ofPattern("dd MMM uuuu HH:mm",Locale.UK).withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(stamp)):"";
-        versionLine.setText("v"+BuildConfig.VERSION_NAME+(date.isEmpty()?"":" - "+(downloaded?"Downloaded ":"Updated ")+date));
+        versionLine.setText(InstalledVersion.display()+(date.isEmpty()?"":" - "+(downloaded?"Downloaded ":"Updated ")+date));
         java.util.List<String> notices=new ArrayList<>();
         double pending=report.optDouble("pending_seconds",0);
         if(shared){
@@ -746,9 +746,9 @@ final class HistoryPage {
     void show(){
         if(visible)return;
         visible=true;scopeSelection=1;periodSelection=3;scope.setSelection(1);period.setSelection(3);paintQuickPeriods();resetFilters();controls.setVisibility(View.GONE);filterToggle.setText("Filters ▾");
-        versionLine.setText("v"+BuildConfig.VERSION_NAME);
+        versionLine.setText(InstalledVersion.display());
         refresh();
     }
-    void hide(){visible=false;clearReport("");versionLine.setText("v"+BuildConfig.VERSION_NAME);}
+    void hide(){visible=false;clearReport("");versionLine.setText(InstalledVersion.display());}
     void close(){visible=false;cancel();worker.shutdownNow();artworkWorker.shutdownNow();deviceNames=null;results.removeAllViews();}
 }

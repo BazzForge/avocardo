@@ -1,4 +1,9 @@
 {
+  "0.9.26": [
+    "Display the actual installed beta version on Welcome, Diagnostics & updates, release notes and History, independently of beta update preferences.",
+    "Release six idle metadata, artwork and guide worker threads after 30 seconds without changing serial execution.",
+    "Schedule thumbnail expiry only when artwork is cached, preserving the existing ten-minute retention limit."
+  ],
   "0.9.25": [
     "Keep healthy MQTT connections across network route events. Stale playback is marked unavailable and cleared once; fresh capture restores publication without a reconnect.",
     "Repeated MQTT failures use bounded exponential retry up to five minutes; usable network changes can expedite recovery. History sync and keepalive settings are retained.",
