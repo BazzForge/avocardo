@@ -44,7 +44,10 @@ class HistoryNavigationTest(unittest.TestCase):
         self.assertIn('if(tvLayout&&menuButton!=null&&event.getAction()==KeyEvent.ACTION_DOWN)', source)
         self.assertIn('welcomeRefresh.setFocusable(false)', source)
         self.assertIn('welcomeRefresh.setFocusable(true)', source)
-        self.assertIn('if(tvLayout&&!"History".equals(name))restoreTvPageFocus(true)', source)
+        self.assertIn('closeDrawer(false,false);showPage(name);if(tvLayout&&!"History".equals(name))restoreTvPageFocus(true)', source)
+        self.assertIn('tvDrawerRightHeld=true;closeDrawer(true,true);', source)
+        self.assertIn('if(tvLayout&&restoreFocus)restoreTvPageFocus(fallback);', source)
+        self.assertIn('showPage("Welcome");if(tvLayout)restoreTvPageFocus(false);', source)
         restore = source.split('private boolean restoreTvPageFocus(boolean fallback){', 1)[1].split('private View firstTvAction', 1)[0]
         self.assertIn('if(drawerOpen)return false;', restore)
         self.assertIn('inside(remembered,pages.get(currentPage))&&remembered.isShown()', restore)

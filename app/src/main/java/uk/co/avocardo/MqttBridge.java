@@ -68,7 +68,7 @@ final class MqttBridge {
     private volatile MediaListener.Snapshot snapshot;
     private volatile boolean enabled=false;
     private volatile MqttClient client;
-    private final AtomicBoolean haBirthPending=new AtomicBoolean(false);
+    private final DiscoveryRecovery discoveryRecovery=new DiscoveryRecovery();
     private volatile boolean locatorSubscribed;
     private volatile boolean availabilityOnline;
     private boolean staleAdvertised,staleEpisodeActive;
@@ -97,7 +97,7 @@ final class MqttBridge {
     private static volatile String lastTransportLoss="None",lastCycleFailure="None";
     private static volatile long lastTransportLossWall=0,lastCycleFailureWall=0;
     private static final java.util.concurrent.atomic.AtomicLong discoverySkipped=new java.util.concurrent.atomic.AtomicLong();
-    private long lastPublish=0, lastDiscovery=-1;
+    private long lastPublish=0;
     // No exception messages, stack traces, endpoints, credentials or device IDs.
     // Standard exception categories and Paho numeric codes survive recovery.
     static String safeFailure(Throwable failure){
@@ -340,7 +340,7 @@ final class MqttBridge {
             JSONObject poster=common(kind,kind.replace('_',' ')).put("image_topic",base+"/"+kind).put("content_type","image/jpeg");
             send("homeassistant/image/"+id+"/"+kind+"/config",poster.toString(),true);
         }
-        lastDiscovery=android.os.SystemClock.elapsedRealtime();
+        discoveryRecovery.completed(android.os.SystemClock.elapsedRealtime());
     }
     private String locatorTopic(){return base+"/command/find_remote";}
     private boolean locatorAllowed(){
@@ -382,7 +382,7 @@ final class MqttBridge {
             @Override public void messageArrived(String topic,MqttMessage message){
                 if(client!=source||closed.get())return;
                 if(MonitoringPolicy.haBirth(topic,message.getPayload(),message.isRetained())){
-                    haBirthPending.set(true);kick();
+                    discoveryRecovery.signalBirth();kick();
                 }else locatorCommand(source,topic,message);
             }
             @Override public void deliveryComplete(IMqttDeliveryToken token){}
@@ -450,13 +450,13 @@ final class MqttBridge {
             }else noNetworkPreviously=false;
             List<String> config=connectionSettings(prefs,enabled);
             if(config==null){
-                disconnect(true);configuration=null;lastDiscovery=-1;haBirthPending.set(false);failures=0;nextRetry=0;waitingForCapture.set(false);lastCaptureRefresh=-1;staleEpisodeActive=false;
+                disconnect(true);configuration=null;discoveryRecovery.reset();failures=0;nextRetry=0;waitingForCapture.set(false);lastCaptureRefresh=-1;staleEpisodeActive=false;
                 MediaListener.mqttStatus=enabled&&prefs.getBoolean("mqtt_enabled",false)&&prefs.getBoolean("monitor",true)?"Set broker address":"Disabled";
                 return;
             }
             String uri=config.get(0),user=config.get(1),pass=config.get(2);
             if(!ConnectionChecks.validBroker(uri)){disconnect(true);MediaListener.mqttStatus="Use a valid ssl:// or tcp:// broker address with port";return;}
-            if(!config.equals(configuration)){disconnect(true);configuration=config;lastDiscovery=-1;haBirthPending.set(false);failures=0;nextRetry=0;lastHistoryDownload=-1;historyRefreshPending=true;}
+            if(!config.equals(configuration)){disconnect(true);configuration=config;discoveryRecovery.reset();failures=0;nextRetry=0;lastHistoryDownload=-1;historyRefreshPending=true;}
             MediaListener.Snapshot s=snapshot;
             long now=android.os.SystemClock.elapsedRealtime();
             if(s==null||!MonitoringPolicy.freshCapture(s.state.has("captured_at_ms"),s.capturedElapsed,now)){awaitFreshCapture(now);return;}
@@ -476,10 +476,9 @@ final class MqttBridge {
             // First connection, changed configuration, incomplete discovery,
             // a fresh HA birth or a 30-minute fallback refresh the retained set.
             long discoveryNow=android.os.SystemClock.elapsedRealtime();
-            boolean refreshDiscovery=MonitoringPolicy.discoveryDue(discoveryNow,lastDiscovery)
-                ||MonitoringPolicy.discoveryBirthDue(haBirthPending.get(),discoveryNow,lastDiscovery);
+            boolean refreshDiscovery=discoveryRecovery.due(discoveryNow);
             if(refreshDiscovery){
-                boolean birth=haBirthPending.getAndSet(false);
+                boolean birth=discoveryRecovery.begin();
                 if(birth){artworkSent=false;availabilityOnline=false;lastState="";lastSemantic="";}
                 discoveryRuns.incrementAndGet();discovery();
             }

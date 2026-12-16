@@ -109,19 +109,31 @@ assert.match(fs.readFileSync(path+"history-card.js","utf8"),/this\.connection\?\
 
 // TV D-pad selection should favor the aligned action and leave native fields alone.
 {
-  let onKey,focused,scrolled,prevented=0;
+  let onKey,focused,scrolled,prevented=0,stopped=0,modal=null;
   const make=(x,y)=>({tabIndex:0,disabled:false,closest(){return null;},getClientRects(){return [1];},
     getBoundingClientRect(){return {left:x,top:y,right:x+40,bottom:y+30};},
     matches(){return false;},focus(){focused=this;},scrollIntoView(){scrolled=this;}});
   const first=make(0,0),below=make(0,80),right=make(50,0),diagonal=make(55,40);
   const root={activeElement:first,addEventListener(name,fn){assert.equal(name,"keydown");onKey=fn;},
-    querySelector(){return null;},querySelectorAll(){return [first,diagonal,below,right];}};
+    querySelector(){return modal;},querySelectorAll(){return [first,diagonal,below,right];}};
   const card={shadowRoot:root,setConfig(){},set hass(v){},style:{getPropertyValue(){return "";}}};
   const ctx=vm.createContext({window:{buddyTvNavigation:true},document:{createElement(){return card;},getElementById(){return {append(){}};},body:{style:{}}},
     MutationObserver:class{observe(){}},setInterval(){},getComputedStyle(){return {visibility:"visible"};}});
   vm.runInContext(fs.readFileSync(path+"adapter.js","utf8"),ctx);
-  const key=k=>onKey({key:k,preventDefault(){prevented++;}});
+  const key=k=>onKey({key:k,preventDefault(){prevented++;},stopPropagation(){stopped++;}});
   key("ArrowDown");assert.equal(focused,below);assert.equal(scrolled,below);
   key("ArrowRight");assert.equal(focused,right);
-  first.matches=()=>true;key("ArrowDown");assert.equal(prevented,2,"do not hijack native form controls");
+  first.matches=q=>q.includes("select");key("ArrowDown");assert.equal(prevented,2,"do not hijack native form controls");
+  // An open dialog is authoritative even when focus is left on a native field
+  // behind it. Any arrow enters the dialog instead of scrolling the old page.
+  const modalAction=make(10,10),modalRight=make(80,10),disabled=make(0,0);
+  disabled.matches=q=>q===":disabled";
+  modal={contains:el=>[modalAction,modalRight,disabled].includes(el),querySelectorAll:()=>[disabled,modalAction,modalRight]};
+  key("ArrowUp");assert.equal(focused,modalAction);assert.equal(prevented,3);
+  root.activeElement=modalAction;
+  key("ArrowRight");assert.equal(focused,modalRight);
+  root.activeElement=modalRight;
+  key("ArrowRight");assert.equal(stopped,1,"do not escape modal at right edge");
+  modal.querySelectorAll=()=>[];
+  key("ArrowLeft");assert.equal(stopped,2,"empty modal also traps arrows");
 }

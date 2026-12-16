@@ -124,13 +124,16 @@
       const direction={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[event.key];
       if(!direction||event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
       const current=root.activeElement;
-      if(current?.matches("select,input,textarea,[contenteditable=true]"))return;
       const scope=root.querySelector("dialog[open]")||root;
+      // A dialog can open after a redraw while focus still points to an
+      // underlying control. Re-enter the modal before respecting native fields.
+      const inScope=scope===root||!!current&&scope.contains(current);
+      if(inScope&&current?.matches("select,input,textarea,[contenteditable=true]"))return;
       const items=[...scope.querySelectorAll("button,select,input,textarea,a[href],summary,[tabindex]")].filter(el=>
-        el.tabIndex>=0&&!el.disabled&&!el.closest("[hidden],[inert]")&&el.getClientRects().length&&getComputedStyle(el).visibility==="visible");
-      if(!items.length)return;
+        el.tabIndex>=0&&!el.disabled&&!el.matches(":disabled")&&!el.closest("[hidden],[inert]")&&el.getClientRects().length&&getComputedStyle(el).visibility==="visible");
+      if(!items.length){if(scope!==root){event.preventDefault();event.stopPropagation();}return;}
       let next=null;
-      if(!current||!items.includes(current)){if(event.key==="ArrowDown")next=items[0];}
+      if(!inScope||!current||!items.includes(current)){if(scope!==root||event.key==="ArrowDown")next=items[0];}
       else{
         const r=current.getBoundingClientRect(),x=(r.left+r.right)/2,y=(r.top+r.bottom)/2;
         let best=Infinity;

@@ -88,7 +88,7 @@ public class MainActivity extends Activity {
             item.setContentDescription(name);item.setMinimumHeight(dp(48));item.setFocusable(true);
             LinearLayout.LayoutParams row=new LinearLayout.LayoutParams(-1,-2);row.bottomMargin=dp(4);
             drawerRows.addView(item,row);drawerItems.put(name,item);
-            item.setOnClickListener(v->{closeDrawer();showPage(name);if(tvLayout&&!"History".equals(name))restoreTvPageFocus(true);});
+            item.setOnClickListener(v->{closeDrawer(false,false);showPage(name);if(tvLayout&&!"History".equals(name))restoreTvPageFocus(true);});
             styleDrawerRow(item,name.equals(currentPage));
         }
         View supportDivider=new View(this);supportDivider.setBackgroundColor(Appearance.border(this));
@@ -106,14 +106,15 @@ public class MainActivity extends Activity {
         previous.setNextFocusDownId(support.getId());support.setNextFocusUpId(previous.getId());support.setNextFocusDownId(support.getId());
         navigationBody.addView(drawerOverlay,new FrameLayout.LayoutParams(-1,-1));
     }
-    private void closeDrawer(){
+    private void closeDrawer(){closeDrawer(true,false);}
+    private void closeDrawer(boolean restoreFocus,boolean fallback){
         if(!drawerOpen)return;
         drawerOpen=false;drawerOverlay.setVisibility(View.GONE);
         pageScroll.setVisibility(View.VISIBLE);pageScroll.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         if(tvLayout){welcomeRefresh.setFocusable(true);welcomeRefresh.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);}
         menuButton.setText("☰");menuButton.setContentDescription("Open navigation menu");menuButton.setNextFocusDownId(View.NO_ID);
         menuButton.requestFocus();
-        if(tvLayout)restoreTvPageFocus(false);
+        if(tvLayout&&restoreFocus)restoreTvPageFocus(fallback);
         if(uiResumed)restartUiRefresh();
     }
     private View nowPlayingCard;
@@ -264,7 +265,7 @@ public class MainActivity extends Activity {
             int key=event.getKeyCode();View focused=getCurrentFocus();
             if(drawerOpen){
                 // Keep horizontal movement inside the single-column drawer. Right returns to the page.
-                if(key==KeyEvent.KEYCODE_DPAD_RIGHT){if(event.getRepeatCount()==0){tvDrawerRightHeld=true;closeDrawer();restoreTvPageFocus(true);}return true;}
+                if(key==KeyEvent.KEYCODE_DPAD_RIGHT){if(event.getRepeatCount()==0){tvDrawerRightHeld=true;closeDrawer(true,true);}return true;}
                 if(key==KeyEvent.KEYCODE_DPAD_LEFT)return true;
             }else if(key==KeyEvent.KEYCODE_DPAD_DOWN&&(focused==menuButton||focused==welcomeRefresh)){
                 if(restoreTvPageFocus(true))return true;
@@ -276,7 +277,7 @@ public class MainActivity extends Activity {
     }
     @Override public void onBackPressed(){
         if(drawerOpen){closeDrawer();return;}
-        if(!"Welcome".equals(currentPage)){showPage("Welcome");return;}
+        if(!"Welcome".equals(currentPage)){showPage("Welcome");if(tvLayout)restoreTvPageFocus(false);return;}
         super.onBackPressed();
     }
     private void updateNowPlayingVisibility(){
