@@ -23,7 +23,8 @@ final class UpdateAlerts {
     private static final int NOTICE=0x415650;
     private static SharedPreferences prefs(Context c){return c.getSharedPreferences("avocardo_update_alerts",Context.MODE_PRIVATE);}
     static boolean enabled(Context c){return prefs(c).getBoolean("enabled",false);}
-    static boolean betaEnabled(Context c){return prefs(c).getBoolean("beta_updates",false);}
+    // Preserve explicit opt-out; a manually installed beta defaults to its own channel.
+    static boolean betaEnabled(Context c){return prefs(c).getBoolean("beta_updates",BuildConfig.BETA_BUILD);}
     static synchronized void setBetaEnabled(Context c,boolean on){
         if(betaEnabled(c)==on)return;
         prefs(c).edit().putBoolean("beta_updates",on).remove("notified_code").apply();
@@ -65,7 +66,7 @@ final class UpdateAlerts {
         }catch(RuntimeException unavailable){return false;}
     }
     static synchronized void offer(Context c,GitHubUpdates.Candidate candidate){
-        if(candidate==null||(candidate.beta&&!betaEnabled(c))||!eligible(enabled(c),canPost(c),BuildConfig.VERSION_CODE,prefs(c).getLong("notified_code",0),candidate.code))return;
+        if(candidate==null||!GitHubUpdates.channelMatches(betaEnabled(c),candidate.beta)||!eligible(enabled(c),canPost(c),BuildConfig.VERSION_CODE,prefs(c).getLong("notified_code",0),candidate.code))return;
         NotificationManager manager=c.getSystemService(NotificationManager.class);
         if(manager==null)return;
         try{

@@ -91,6 +91,18 @@ public class LocalRecoveryUpdateTest {
         assertTrue(beta.beta);assertEquals("0.3.4",beta.version);assertEquals("v0.3.4 Beta",beta.displayVersion());
         assertNull(GitHubUpdates.discover("0.3.4",98,releases,true));
     }
+    @Test public void selectedChannelNeverFallsBackToOtherChannel()throws Exception{
+        assertNull(GitHubUpdates.discover("0.3.2",96,new JSONArray().put(fixture()),true));
+        assertNull(GitHubUpdates.discover("0.3.2",96,new JSONArray().put(betaFixture()),false));
+        JSONObject higherStable=new JSONObject(fixture().toString().replace("0.3.3","0.3.5"));
+        JSONObject manifest=new JSONObject(higherStable.getString("body").substring(GitHubUpdates.MARKER.length()));
+        manifest.put("version_code",99);
+        higherStable.put("body",GitHubUpdates.MARKER+manifest);
+        JSONArray both=new JSONArray().put(higherStable).put(betaFixture());
+        assertEquals("0.3.4",GitHubUpdates.discover("0.3.2",96,both,true).version);
+        assertEquals("0.3.5",GitHubUpdates.discover("0.3.2",96,both,false).version);
+        assertNull(GitHubUpdates.discover("0.3.4",98,both,true));
+    }
     @Test public void betaRejectsDraftWrongDigestWrongSourceAndDuplicate()throws Exception{
         JSONObject b=betaFixture();b.put("draft",true);
         assertNull(GitHubUpdates.discover("0.3.2",96,new JSONArray().put(b),true));

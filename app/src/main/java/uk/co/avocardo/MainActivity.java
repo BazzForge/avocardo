@@ -1011,12 +1011,12 @@ public class MainActivity extends Activity {
         updateSettings.addView(updateButton("Installed version release notes",false,()->showReleaseNotes(null)));
         updateSettings.addView(label("Checks on app open. Downloads and installation always require your approval.",13,MUTED));
         Switch betaUpdates=new Switch(this);
-        betaUpdates.setText("Receive beta updates");
+        betaUpdates.setText("Use beta update channel");
         betaUpdates.setTextColor(WHITE);
         betaUpdates.setPadding(0,dp(8),0,dp(8));
         betaUpdates.setChecked(UpdateAlerts.betaEnabled(this));
         updateSettings.addView(betaUpdates);
-        updateSettings.addView(label("Opt in on this device to test experimental versions. Turning this off returns to stable updates without uninstalling or downgrading the app.",13,MUTED));
+        updateSettings.addView(label("On: only beta releases are offered. Off: only stable releases are offered. Switching channels never uninstalls or downgrades the app; a newer version must be available.",13,MUTED));
         betaUpdates.setOnCheckedChangeListener((v,on)->{
             UpdateAlerts.setBetaEnabled(this,on);
             invalidateUpdateCheck();
@@ -1260,7 +1260,7 @@ public class MainActivity extends Activity {
         java.lang.ref.WeakReference<MainActivity> owner=new java.lang.ref.WeakReference<>(this);
         updateRequest=connectionWorker.submit(()->{
             GitHubUpdates.Candidate result=null;String status;boolean successful=false,rateLimited=false;
-            try{result=GitHubUpdates.check(BuildConfig.VERSION_NAME,BuildConfig.VERSION_CODE,true,includeBeta);successful=true;status=result==null?(includeBeta?"You’re up to date (beta enabled)":"No newer stable update"):"Update available: "+result.displayVersion();}
+            try{result=GitHubUpdates.check(BuildConfig.VERSION_NAME,BuildConfig.VERSION_CODE,true,includeBeta);successful=true;status=result==null?(includeBeta?"No newer beta update":"No newer stable update"):"Update available: "+result.displayVersion();}
             catch(Exception failure){rateLimited=GitHubUpdates.rateLimited(failure);status=rateLimited?"GitHub is limiting update checks. Please try again later.":"Couldn’t check for updates. Try again when connected; automatic checks will retry sooner.";}
             final long nextInterval=GitHubUpdates.retryInterval(successful,rateLimited);
             final GitHubUpdates.Candidate candidate=result;final String message=status;
@@ -1277,7 +1277,7 @@ public class MainActivity extends Activity {
     }
     private void downloadAndInstallUpdate(){
         GitHubUpdates.Candidate candidate=availableUpdate;
-        if(candidate==null||updateDownloading||updateChecking||isDestroyed()||(candidate.beta&&!UpdateAlerts.betaEnabled(this)))return;
+        if(candidate==null||updateDownloading||updateChecking||isDestroyed()||!GitHubUpdates.channelMatches(UpdateAlerts.betaEnabled(this),candidate.beta))return;
         if(!getPackageManager().canRequestPackageInstalls()){
             setDownloadMessage("Allow installs from AvoCARDo in Android settings, then tap Download & install again.");
             try{startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,android.net.Uri.parse("package:"+getPackageName())));}
@@ -1295,7 +1295,7 @@ public class MainActivity extends Activity {
             final java.io.File verified=apk;
             new Handler(Looper.getMainLooper()).post(()->{
                 MainActivity a=owner.get();
-                if(a==null||a.isDestroyed()||a.updateGeneration!=generation){
+                if(a==null||a.isDestroyed()||a.updateGeneration!=generation||!GitHubUpdates.channelMatches(UpdateAlerts.betaEnabled(a),candidate.beta)){
                     if(verified!=null)verified.delete();return;
                 }
                 a.updateDownloading=false;a.updateDownloadRequest=null;a.setInstallEnabled(true);

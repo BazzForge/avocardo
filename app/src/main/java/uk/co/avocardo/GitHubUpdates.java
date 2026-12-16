@@ -89,6 +89,7 @@ final class GitHubUpdates {
         }catch(Exception unavailable){/* Notes never change APK eligibility. */}
         return candidate;
     }
+    static boolean channelMatches(boolean betaSelected,boolean candidateBeta){return betaSelected==candidateBeta;}
     static Candidate discover(String installed,long installedCode,JSONArray releases){
         return discover(installed,installedCode,releases,false);
     }
@@ -99,7 +100,10 @@ final class GitHubUpdates {
             JSONObject release=releases.optJSONObject(i);
             if(release==null)continue;
             try{
-                Candidate candidate=release.optBoolean("prerelease",false)?(includeBeta?decodeBeta(installed,installedCode,release):null):decodeRelease(installed,installedCode,release);
+                // A channel is a selection, not permission to mix two release streams.
+                // Never offer a stable APK while beta updates are selected.
+                if(!channelMatches(includeBeta,release.optBoolean("prerelease",false)))continue;
+                Candidate candidate=includeBeta?decodeBeta(installed,installedCode,release):decodeRelease(installed,installedCode,release);
                 if(candidate==null)continue;
                 String key=candidate.version+(candidate.beta?"-beta":"-stable");
                 if(candidates.put(key,candidate)!=null)ambiguous.add(key);
@@ -107,7 +111,7 @@ final class GitHubUpdates {
         }
         for(Candidate c:candidates.values()){
             if(ambiguous.contains(c.version+(c.beta?"-beta":"-stable")))continue;
-            if(best==null||compare(c.version,best.version)>0||(compare(c.version,best.version)==0&&best.beta&&!c.beta))best=c;
+            if(best==null||compare(c.version,best.version)>0)best=c;
         }
         return best;
     }
