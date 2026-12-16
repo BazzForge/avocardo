@@ -146,6 +146,7 @@
         }
       }
       if(next){event.preventDefault();next.focus({preventScroll:true});next.scrollIntoView({block:"nearest",inline:"nearest"});}
+      else if(scope!==root){event.preventDefault();event.stopPropagation();} // Modal edges must not move focus behind the dialog.
     });
   }
   // A cached report is safe to show without a tunnel. Check again while it

@@ -38,6 +38,8 @@ public final class HistoryDashboardActivity extends Activity {
     private boolean exportBusy;
     private WebView web;
     private LinearLayout root;
+    private final int historyBodyId=View.generateViewId();
+    private final java.util.ArrayList<View> toolbarActions=new java.util.ArrayList<>();
     private TextView scopeLabel;
     private boolean household;
     private volatile int generation;
@@ -84,6 +86,17 @@ public final class HistoryDashboardActivity extends Activity {
         LinearLayout.LayoutParams extra=new LinearLayout.LayoutParams(dp(44),dp(44));extra.leftMargin=dp(5);bar.addView(refresh,extra);
         refresh.setOnClickListener(v->{if(web==null)openPage();else web.evaluateJavascript("window.buddyRefreshHistory()",null);});
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));
+        if(TivimateReader.isTv(this)){
+            java.util.Collections.addAll(toolbarActions,back,switchScope,export,refresh);
+            for(View action:toolbarActions){action.setId(View.generateViewId());action.setFocusable(true);}
+            for(int i=0;i<toolbarActions.size();i++){
+                View action=toolbarActions.get(i);
+                action.setNextFocusLeftId(toolbarActions.get(Math.max(0,i-1)).getId());
+                action.setNextFocusRightId(toolbarActions.get(Math.min(toolbarActions.size()-1,i+1)).getId());
+                action.setNextFocusDownId(historyBodyId);
+            }
+            back.requestFocus();
+        }
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private Button toolbarButton(String text,String description){
@@ -161,6 +174,8 @@ public final class HistoryDashboardActivity extends Activity {
         artworkExecutor.allowCoreThreadTimeOut(true);
         final ThreadPoolExecutor artworkJobs=artworkExecutor;
         web=new WebView(this);
+        web.setId(historyBodyId);
+        if(!toolbarActions.isEmpty())web.setNextFocusUpId(toolbarActions.get(0).getId());
         VisibleScrollbars.apply(web,Appearance.accent(this),Appearance.border(this));
         // WebView's native inset does not reliably reserve CSS layout space.
         // Use one explicit document gutter instead, with the native thumb in that lane.

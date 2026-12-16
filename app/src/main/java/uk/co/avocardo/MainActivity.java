@@ -28,7 +28,8 @@ public class MainActivity extends Activity {
     private Button menuButton,welcomeRefresh;
     private FrameLayout navigationBody;
     private LinearLayout drawerOverlay,drawerPanel,drawerRows;
-    private boolean drawerOpen;
+    private boolean drawerOpen,tvDrawerRightHeld;
+    private final java.util.Map<String,View> tvPageFocus=new java.util.HashMap<>();
     private final java.util.LinkedHashMap<String,Button> drawerItems=new java.util.LinkedHashMap<>();
     private static final String[] DRAWER_ORDER={"Welcome","History","Monitoring","Media sources","Offline recording","MQTT connection","Backup and restore","Diagnostics & updates","About and licences","Appearance & accessibility","Privacy"};
     private static final String[] DRAWER_ICONS={"⌂","▥","◉","▤","⇄","↔","▣","≡","ⓘ","Aa","◇"};
@@ -87,7 +88,7 @@ public class MainActivity extends Activity {
             item.setContentDescription(name);item.setMinimumHeight(dp(48));item.setFocusable(true);
             LinearLayout.LayoutParams row=new LinearLayout.LayoutParams(-1,-2);row.bottomMargin=dp(4);
             drawerRows.addView(item,row);drawerItems.put(name,item);
-            item.setOnClickListener(v->{closeDrawer();showPage(name);if(tvLayout&&!"History".equals(name))focusPageStart();});
+            item.setOnClickListener(v->{closeDrawer();showPage(name);if(tvLayout&&!"History".equals(name))restoreTvPageFocus(true);});
             styleDrawerRow(item,name.equals(currentPage));
         }
         View supportDivider=new View(this);supportDivider.setBackgroundColor(Appearance.border(this));
@@ -112,6 +113,7 @@ public class MainActivity extends Activity {
         if(tvLayout){welcomeRefresh.setFocusable(true);welcomeRefresh.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);}
         menuButton.setText("☰");menuButton.setContentDescription("Open navigation menu");menuButton.setNextFocusDownId(View.NO_ID);
         menuButton.requestFocus();
+        if(tvLayout)restoreTvPageFocus(false);
         if(uiResumed)restartUiRefresh();
     }
     private View nowPlayingCard;
@@ -214,6 +216,25 @@ public class MainActivity extends Activity {
         target.requestFocus();
         if(tvLayout)revealTvFocus(target);
     }
+    private static boolean inside(View child,View parent){
+        if(child==null||parent==null)return false;
+        for(View v=child;v!=null;){
+            if(v==parent)return true;
+            android.view.ViewParent next=v.getParent();
+            v=next instanceof View?(View)next:null;
+        }
+        return false;
+    }
+    private boolean restoreTvPageFocus(boolean fallback){
+        if(drawerOpen)return false;
+        View remembered=tvPageFocus.get(currentPage);
+        if(remembered!=null&&inside(remembered,pages.get(currentPage))&&remembered.isShown()
+            &&remembered.isEnabled()&&remembered.isFocusable()&&remembered.requestFocus()){
+            revealTvFocus(remembered);return true;
+        }
+        tvPageFocus.remove(currentPage);
+        return fallback&&focusPageStart();
+    }
     /** TV only: enter the visible page instead of letting geometry select a distant action. */
     private View firstTvAction(View view){
         if(view==null||view.getVisibility()!=View.VISIBLE||!view.isEnabled())return null;
@@ -234,14 +255,19 @@ public class MainActivity extends Activity {
         revealTvFocus(first);return true;
     }
     @Override public boolean dispatchKeyEvent(KeyEvent event){
+        if(tvLayout&&event.getKeyCode()==KeyEvent.KEYCODE_DPAD_RIGHT&&tvDrawerRightHeld){
+            if(event.getAction()==KeyEvent.ACTION_UP){tvDrawerRightHeld=false;return true;}
+            if(event.getRepeatCount()>0)return true;
+            tvDrawerRightHeld=false;
+        }
         if(tvLayout&&menuButton!=null&&event.getAction()==KeyEvent.ACTION_DOWN){
             int key=event.getKeyCode();View focused=getCurrentFocus();
             if(drawerOpen){
                 // Keep horizontal movement inside the single-column drawer. Right returns to the page.
-                if(key==KeyEvent.KEYCODE_DPAD_RIGHT){if(event.getRepeatCount()==0){closeDrawer();focusPageStart();}return true;}
+                if(key==KeyEvent.KEYCODE_DPAD_RIGHT){if(event.getRepeatCount()==0){tvDrawerRightHeld=true;closeDrawer();restoreTvPageFocus(true);}return true;}
                 if(key==KeyEvent.KEYCODE_DPAD_LEFT)return true;
             }else if(key==KeyEvent.KEYCODE_DPAD_DOWN&&(focused==menuButton||focused==welcomeRefresh)){
-                if(focusPageStart())return true;
+                if(restoreTvPageFocus(true))return true;
             }else if(key==KeyEvent.KEYCODE_DPAD_UP&&focused!=null&&focused==firstTvAction(pages.get(currentPage))&&!(focused instanceof EditText)){
                 if(menuButton.requestFocus())return true;
             }
@@ -1105,6 +1131,11 @@ public class MainActivity extends Activity {
         normalizeActionSpacing(root);
         buildDrawer();
         styleTvControls(shell);
+        if(tvLayout)shell.getViewTreeObserver().addOnGlobalFocusChangeListener((old,next)->{
+            if(!drawerOpen&&next!=null&&inside(next,pages.get(currentPage))&&next.isFocusable()&&next.isEnabled()){
+                tvPageFocus.put(currentPage,next);revealTvFocus(next);
+            }
+        });
         String destination=UpdateAlerts.OPEN_UPDATES.equals(getIntent().getAction())?"Diagnostics & updates":saved==null?"Welcome":saved.getString(STATE_PAGE,"Welcome");
         if("Diagnostics".equals(destination))destination="Diagnostics & updates"; // Restore pre-upgrade saved navigation.
         showNativePage(pages.containsKey(destination)?destination:"Welcome");
@@ -1683,7 +1714,8 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(request==HISTORY_DASHBOARD){
-            if(result==HistoryDashboardActivity.RESULT_HISTORY_SETTINGS)showNativePage("History settings");
+            if(result==HistoryDashboardActivity.RESULT_HISTORY_SETTINGS){showNativePage("History settings");if(tvLayout)restoreTvPageFocus(true);}
+            else if(tvLayout)restoreTvPageFocus(false);
             return;
         }
         if(request==SETUP_GUIDE){if(result==RESULT_OK)recreate();return;}
