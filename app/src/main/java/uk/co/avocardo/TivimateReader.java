@@ -94,6 +94,7 @@ public final class TivimateReader extends AccessibilityService {
     private TivimateEpgSelection.Selection guideCandidate;
     private long guideCandidateAt=0,activationAt=0;
     private Rect activationBounds;
+    private int guideViewportLeft,guideViewportTop;
     private boolean activationMatches;
     private void clearGuideCandidate(){guideCandidate=null;guideCandidateAt=0;activationAt=0;activationBounds=null;activationMatches=false;}
     private static void invalidateLiveContext(){hiddenLiveLayout=false;liveVisibleAt=0;liveVisiblePackage="";}
@@ -145,6 +146,7 @@ public final class TivimateReader extends AccessibilityService {
             if(src!=null)try{
                 if(allowedPackage(src.getPackageName())&&!src.isPassword()&&!src.isEditable()){
                     Rect bounds=new Rect();src.getBoundsInScreen(bounds);
+                    bounds.offset(-guideViewportLeft,-guideViewportTop);
                     activationBounds=bounds;activationAt=SystemClock.elapsedRealtime();
                     activationMatches=guideCandidate!=null&&guideCandidate.cell.matches(bounds.left,bounds.top,bounds.right,bounds.bottom);
                 }
@@ -185,10 +187,10 @@ public final class TivimateReader extends AccessibilityService {
             guideScanNodes=epgVisited[0];guideScanLabels=epg.size();
             TivimateEpgSelection.Result guide=TivimateEpgSelection.match(epg,viewport.width(),viewport.height());
             if(guide.guide){
-                guideVisible=true;invalidateLiveContext();last=null;vod=null;vodInferenceBreak="guide_open";vodStatus="guide_open";
+                guideVisible=true;guideViewportLeft=viewport.left;guideViewportTop=viewport.top;invalidateLiveContext();last=null;vod=null;vodInferenceBreak="guide_open";vodStatus="guide_open";
                 TivimateEpgSelection.Selection chosen=guide.selection;
                 if(chosen!=null){
-                    if(guideCandidate!=null&&(!guideCandidate.channel.equals(chosen.channel)||!guideCandidate.title.equals(chosen.title)))activationMatches=false;
+                    if(guideCandidate!=null&&(!guideCandidate.channel.equals(chosen.channel)||!guideCandidate.title.equals(chosen.title)||!guideCandidate.start.equals(chosen.start)||!guideCandidate.end.equals(chosen.end))){activationMatches=false;activationBounds=null;activationAt=0;}
                     guideCandidate=chosen;guideCandidateAt=foregroundChecked;
                     if(activationBounds!=null&&foregroundChecked-activationAt<=TivimateEpgSelection.HANDOFF_MS)
                         activationMatches=chosen.cell.matches(activationBounds.left,activationBounds.top,activationBounds.right,activationBounds.bottom);
@@ -240,7 +242,7 @@ public final class TivimateReader extends AccessibilityService {
                 boolean benign=true;for(Label label:labels)if(!badge(label.text)&&!label.text.matches("(?i)(live|now|\\d{1,2}:\\d{2})")){benign=false;break;}
                 hiddenLiveLayout=complete&&!blockers[0]&&controls.isEmpty()&&(labels.isEmpty()||(surface[0]&&benign));
                 if(guideJustClosed){
-                    if(guideCandidate!=null&&TivimateEpgSelection.handoff(false,hiddenLiveLayout,activationMatches,guideCandidateAt,activationAt,foregroundChecked)){
+                    if(guideCandidate!=null&&TivimateEpgSelection.handoff(false,hiddenLiveLayout&&epgVisited[0]<500&&epg.size()<160,activationMatches,guideCandidateAt,activationAt,foregroundChecked)){
                         Observation selected=fromGuide(guideCandidate);
                         if(selected!=null){last=selected;liveVisibleAt=foregroundChecked;liveVisiblePackage=foregroundPackage;guideSelectionStatus="guide_to_player_candidate";scanStatus="guide_to_player_candidate";}
                         else guideSelectionStatus="guide_slot_not_current";
