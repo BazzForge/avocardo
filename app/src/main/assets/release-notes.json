@@ -1,4 +1,9 @@
 {
+  "0.9.22": [
+    "Beta performance baseline for Samsung testing: added an on-demand performance snapshot in Diagnostics & updates.",
+    "Reports app memory, thread count, monitoring and network state without adding periodic diagnostic sampling.",
+    "This is an instrumentation build, not a proven battery or memory optimisation. Stable devices do not receive beta releases."
+  ],
   "0.9.21": [
     "Experimental TiviMate guide selection: match focused programme and detail panel, require a matching selection event and transition into full-screen player before retaining details.",
     "Preserve matching banner descriptions and support a full-screen video surface with benign labels; discard ended or unverified hidden programme candidates. Guide selection is not playback proof.",
