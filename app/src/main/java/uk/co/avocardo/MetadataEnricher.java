@@ -14,7 +14,7 @@ import java.util.regex.*;
 
 final class MetadataEnricher {
     private final SharedPreferences prefs;
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=IdleWorker.serial("avocardo-metadata");
     private final WeightedCache<String,Result> cache=new WeightedCache<>(32,4L*1024*1024,r->r.weight);
     private String config="";
     private int generation=0;

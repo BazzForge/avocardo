@@ -23,7 +23,7 @@ final class TivimateGuide {
     private static final int MAX_XML_ENTRIES=1000000;
     private static final int MAX_CHANNELS=10000, MAX_PROGRAMMES=100000;
     private static final long HOUR=3600000L, MAX_AGE=48*HOUR;
-    private static final ExecutorService IO=Executors.newSingleThreadExecutor();
+    private static final ExecutorService IO=IdleWorker.serial("avocardo-epg-guide");
     private static final int MAX_GUIDES=4;
     private static volatile Map<Integer,Index> indexes=Collections.emptyMap();
     private static volatile boolean loadRequested=false;

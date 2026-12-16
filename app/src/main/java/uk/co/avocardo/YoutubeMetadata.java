@@ -15,7 +15,7 @@ import java.util.concurrent.Executors;
 
 /** Local session normalization; optional, fixed-host thumbnail fetch, never a title search. */
 final class YoutubeMetadata {
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=IdleWorker.serial("avocardo-youtube-art");
     private final YoutubeLookup lookup=new YoutubeLookup();
     private final WeightedCache<String,Entry> cache=new WeightedCache<>(24,2L*1024*1024,e->512L+(e.art==null?0:e.art.length));
     private String pending="";

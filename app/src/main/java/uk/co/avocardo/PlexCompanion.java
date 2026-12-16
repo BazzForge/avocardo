@@ -13,7 +13,7 @@ import java.util.concurrent.*;
 /** Experimental, consented, read-only loopback video timeline. No token or remote host. */
 final class PlexCompanion implements AutoCloseable {
     static final String KEY="plex_companion_enabled";
-    private final ExecutorService executor=Executors.newSingleThreadExecutor();
+    private final ExecutorService executor=IdleWorker.serial("avocardo-plex-companion");
     private final String client=UUID.randomUUID().toString();
     private volatile String status="awaiting_probe";
     private volatile Frame verified;
