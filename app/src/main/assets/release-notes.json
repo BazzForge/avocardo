@@ -1,4 +1,9 @@
 {
+  "0.9.29": [
+    "Add Plex main show and season posters as selectable Now Playing artwork, with episode artwork fallback and unchanged movie artwork. Requires compatible Home Assistant card and a matched Plex server lookup.",
+    "Retain bounded credential-scoped poster caching, deduplicated MQTT artwork publication, and clear stale poster topics when monitoring becomes unavailable.",
+    "Includes all 0.9.28 performance and monitoring changes."
+  ],
   "0.9.28": [
     "Allow more MQTT keepalive scheduling tolerance (120 seconds), preserving the 60-second application heartbeat and 45-second media freshness limit.",
     "Give a stale listener actual awake recovery time before rebinding; check automatic EPG refresh once per minute and report watchdog activity in performance diagnostics.",
