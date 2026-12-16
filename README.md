@@ -262,7 +262,7 @@ Configure AvoCARDo Buddy on your Android phone first, then securely copy your ch
 2. **Scan:** On your TV, open **Backup and restore → Transfer over home network → Receive settings**. On your phone, choose **Scan pairing QR** in the same menu and scan the code displayed on the TV.
 3. **Transfer:** In **Send to**, keep the receiving device's ID for a new installation or choose its previous saved identity for a reinstall. Choose your settings, tap **Send selected**, then review and select **Restore selected** on the TV.
 
-Your chosen settings are transferred directly over your trusted home network using encryption. No cloud account is required. By default your TV keeps its own unique device identity; restoring a previous identity requires explicit confirmation on the destination. Grant its Android permissions separately, review the settings and enable MQTT when ready.
+Your chosen settings (including a configured EPG connection by default) are transferred directly over your trusted home network using encryption and restored together in one confirmation. No cloud account is required. By default your TV keeps its own unique device identity; restoring a previous identity requires explicit confirmation on the destination. Grant its Android permissions separately, review the settings and enable MQTT when ready.
 
 **[Follow the full phone-to-TV QR setup guide](docs/phone-to-tv.md)**
 

@@ -65,7 +65,7 @@ That's it — no retyping long credentials with your remote!
 
 ### A few useful things to know
 
-- Android permissions, local viewing history, Home Assistant dashboard designs and downloaded TiviMate guide/cache files are not transferred. Saved TiviMate preferences can be selected separately; the optional encrypted EPG connection category must be explicitly selected and restored on its own. A restored EPG source remains paused until reviewed and saved; HTTP consent is not transferred.
+Configured EPG connection settings are selected by default and can be restored with other categories. The encrypted transfer does not grant HTTP download permission.
 - This is a one-time copy, not automatic synchronisation. Approving Saved devices merges the encrypted device directory into the recipient's local list. To update settings later, repeat the transfer.
 - Keep the QR and pairing key private. Anyone who obtains the live key could attempt to pair. Use a trusted network only.
 - The transfer uses AES-256-GCM encrypted settings with an authenticated receipt. Current QR codes carry a temporary pairing address and random key plus the receiving device's name and MQTT ID; MQTT passwords and API keys remain inside the encrypted transfer. No settings are sent to a cloud service.

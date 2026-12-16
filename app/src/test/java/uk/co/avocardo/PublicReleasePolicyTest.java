@@ -46,4 +46,11 @@ public class PublicReleasePolicyTest {
         assertTrue(MonitoringPolicy.consumeRouteRecovery(pending,5000,0));
         assertFalse(pending.get());
     }
+    @Test public void portableEpgDoesNotGrantHttpPermission() throws Exception {
+        URL saved=TivimateRefresh.validatePortable("http://example.org/xmltv.php?username=example&password=example");
+        assertEquals("http",saved.getProtocol());
+        assertFalse(EpgPolicy.permits(saved,false));
+        assertFalse(EpgPolicy.permits(saved,true));
+        assertTrue((SettingsBackup.DEFAULT_SELECTION&SettingsBackup.EPG)!=0);
+    }
 }

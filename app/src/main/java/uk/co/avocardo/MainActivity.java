@@ -738,7 +738,7 @@ public class MainActivity extends Activity {
                 new android.app.AlertDialog.Builder(this).setTitle("Remove guide "+selected+"?").setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,x)->TivimateGuide.clear(this,selected,msg->runOnUiThread(()->{if(!isDestroyed())Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}))).show();
             });
         LinearLayout tiviEpg=settingsSection(tivi,"Automatic EPG refresh");
-            tiviEpg.addView(label("Enter your authorised XMLTV URL directly here. Saved URL is encrypted using Android Keystore. It is excluded from diagnostics and included in encrypted backups or pairing only when the optional EPG category is selected. Restored sources require review and save before downloading. Redirects are blocked. "+(EpgPolicy.privateHttpAvailable()?"This private build offers an explicitly approved HTTP exception; HTTP exposes credentials to the network.":"This build requires HTTPS for EPG downloads.")+" Automatic refresh runs while the user-started persistent monitoring service is active.",13,MUTED));
+            tiviEpg.addView(label("Enter your authorised XMLTV URL directly here. Saved URL is encrypted using Android Keystore. It is excluded from diagnostics and included in encrypted backups or pairing when the EPG category is selected (by default when configured). Supported HTTPS sources retain their refresh settings; HTTP permission is not transferred. Redirects are blocked. "+(EpgPolicy.privateHttpAvailable()?"This private build offers an explicitly approved HTTP exception; HTTP exposes credentials to the network.":"This build requires HTTPS for EPG downloads.")+" Automatic refresh runs while the user-started persistent monitoring service is active.",13,MUTED));
             EditText sourceUrl=new EditText(this);sourceUrl.setSingleLine(true);protectPrivateField(sourceUrl);sourceUrl.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);sourceUrl.setHint(TivimateRefresh.configured(this)?"Saved URL (leave blank to keep)":"Full XMLTV URL");tiviEpg.addView(sourceUrl);
             EditText hours=new EditText(this);hours.setSingleLine(true);hours.setInputType(InputType.TYPE_CLASS_NUMBER);hours.setText(String.valueOf(TivimateRefresh.hours(this)));tiviEpg.addView(label("Refresh interval (hours, 1–24)",14,MUTED));tiviEpg.addView(hours);
             EditText remoteSlot=new EditText(this);remoteSlot.setSingleLine(true);remoteSlot.setInputType(InputType.TYPE_CLASS_NUMBER);remoteSlot.setText(String.valueOf(TivimateRefresh.slot(this)));tiviEpg.addView(label("Automatic refresh guide slot (1–4)",14,MUTED));tiviEpg.addView(remoteSlot);
@@ -952,7 +952,7 @@ public class MainActivity extends Activity {
         LinearLayout devices=visibleSection(backupPanel,"Saved devices");
         devices.addView(label("Remember existing names and MQTT IDs for new installations and device recovery.",14,MUTED));
         actionButton(devices,"Saved devices",SoftUi.Kind.SOFT,this::showSavedDevices);
-        backupPanel.addView(label("Transfers are encrypted. Choose the intended recipient to recover an identity; the receiver must approve it. MQTT stays off after ordinary restore until reviewed. EPG credentials are optional and restored separately. Use only trusted files and networks.",13,MUTED));
+        backupPanel.addView(label("Transfers are encrypted. Choose the intended recipient to recover an identity; the receiver must approve it. MQTT stays off after ordinary restore until reviewed. EPG connection settings can be restored together with other categories. Use only trusted files and networks.",13,MUTED));
         finishPage("Backup and restore");
         LinearLayout about=root;
         about.addView(label("AvoCARDo v"+BuildConfig.VERSION_NAME+" • Android and Android TV",14,WHITE));
@@ -1334,13 +1334,13 @@ public class MainActivity extends Activity {
         lanDialog.setOnCancelListener(d->stopLan());lanDialog.show();
         pairingExpiry=()->{if(lanGeneration==generation&&lanReceiver==session){stopLan();lanMessage("Pairing expired","Start Receive again to generate a new key.");}};handler.postDelayed(pairingExpiry,LanTransfer.LIFETIME_MS);
         lanWorker.execute(()->{
-            JSONObject received=null;
-            try{received=session.receive();}catch(Exception ignored){}
-            final JSONObject data=received;
+            JSONObject received=null;String failure="";
+            try{received=session.receive();}catch(Exception e){failure=LanTransfer.safeFailure(e);}
+            final JSONObject data=received;final String error=failure;
             runOnUiThread(()->{
                 if(isDestroyed()||isFinishing()||lanGeneration!=generation||lanReceiver!=session)return;
                 stopLan();
-                if(data==null){lanMessage("Transfer not received","Pairing failed, expired or was interrupted. Start again with a new key.");return;}
+                if(data==null){lanMessage("Transfer not received",error);return;}
                 showSelectiveRestore(data);
             });
         });
@@ -1529,16 +1529,16 @@ public class MainActivity extends Activity {
         lanDialog.setOnCancelListener(d->stopLan());lanDialog.show();
         pairingExpiry=()->{if(lanGeneration==generation&&lanSender==sender){stopLan();lanMessage("Transfer timed out","Start a new pairing session.");}};handler.postDelayed(pairingExpiry,30000);
         lanWorker.execute(()->{
-            boolean success=false;
+            boolean success=false;String failure="";
             try{sender.send(target,code,DeviceDirectory.target(SettingsBackup.snapshot(this,prefs,mask),recipient,prefs));success=true;
                 if(recipient!=null)DeviceDirectory.remember(prefs,recipient);
                 else if(scannedDevice!=null)DeviceDirectory.remember(prefs,scannedDevice);
-            }catch(Exception ignored){}
-            final boolean ok=success;
+            }catch(Exception e){failure=LanTransfer.safeFailure(e);}
+            final boolean ok=success;final String error=failure;
             runOnUiThread(()->{
                 if(isDestroyed()||isFinishing()||lanGeneration!=generation||lanSender!=sender)return;
                 stopLan();
-                lanMessage(ok?"Settings received":"Transfer failed",ok?"The destination authenticated and validated the settings. Approve the categories on that device to apply them.":"Check the address, pairing key and local network. Start Receive again to create a new key.");
+                lanMessage(ok?"Settings received":"Transfer failed",ok?"The destination authenticated and validated the settings. Approve the categories on that device to apply them.":error);
             });
         });
     }
@@ -1707,7 +1707,7 @@ public class MainActivity extends Activity {
         java.util.ArrayList<Integer> bits=new java.util.ArrayList<>();
         for(int k=0;k<SettingsBackup.LABELS.length;k++)if((available&(1<<k))!=0){labels.add((1<<k)==SettingsBackup.IDENTITY?"Device identity: "+data.optString("device_name")+" ("+data.optString("device_id")+")":SettingsBackup.LABELS[k]);bits.add(1<<k);}
         boolean[] selected=new boolean[bits.size()];
-        for(int k=0;k<selected.length;k++)selected[k]=(bits.get(k)&(SettingsBackup.IDENTITY|SettingsBackup.EPG))==0;
+        for(int k=0;k<selected.length;k++)selected[k]=(bits.get(k)&SettingsBackup.IDENTITY)==0;
         backupBusy=true;
         final android.app.Dialog choose;
         if(tvLayout){
@@ -1727,16 +1727,7 @@ public class MainActivity extends Activity {
             dialogButton(choose,android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             int mask=0;for(int k=0;k<selected.length;k++)if(selected[k])mask|=bits.get(k);
             if(mask==0){Toast.makeText(this,"Select at least one category",Toast.LENGTH_SHORT).show();return;}
-            if((mask&SettingsBackup.EPG)!=0&&mask!=SettingsBackup.EPG){Toast.makeText(this,"Restore TV guide connection settings separately. Select only that category.",Toast.LENGTH_LONG).show();return;}
             final int chosen=mask;choose.dismiss();
-            if(chosen==SettingsBackup.EPG){
-                new android.app.AlertDialog.Builder(this).setTitle("Replace saved EPG source?")
-                    .setMessage("Restore the encrypted EPG connection only. Existing source will be replaced. Automatic refresh and HTTP permission remain off until you review and save. MQTT and device identity are unchanged. Other categories can be restored separately from a backup or new pairing.")
-                    .setNegativeButton("Cancel",(d,w)->backupBusy=false)
-                    .setPositiveButton("Restore EPG source",(d,w)->applyEpgBackup(data))
-                    .setOnCancelListener(d->backupBusy=false).show();
-                return;
-            }
             if((chosen&SettingsBackup.IDENTITY)!=0){
                 new android.app.AlertDialog.Builder(this).setTitle("Restore device identity?")
                     .setMessage("Restore this saved MQTT identity only on its intended device or replacement. The previous installation must no longer use it. Turn MQTT and offline recording off first.")
@@ -1749,37 +1740,34 @@ public class MainActivity extends Activity {
         });
         choose.show();
     }
-    private void applyEpgBackup(JSONObject data){
-        backupBusy=true;
-        backupWorker.execute(()->{
-            boolean ok=false;
-            try{TivimateRefresh.restoreSource(this,data);ok=true;}catch(Exception ignored){}
-            final boolean success=ok;
-            runOnUiThread(()->{
-                backupBusy=false;if(isDestroyed()||isFinishing())return;
-                new android.app.AlertDialog.Builder(this).setTitle(success?"EPG source restored":"EPG restore failed")
-                    .setMessage(success?"Review the saved EPG source and settings. Automatic refresh is off and HTTP permission must be granted again if required. Save before requesting a refresh. MQTT and device identity were not changed.":"No successful restore was recorded. Review the saved EPG source before any refresh.")
-                    .setPositiveButton("OK",(d,w)->{if(success)recreate();}).show();
-            });
-        });
-    }
     private void applySelectedBackup(JSONObject data,int mask){
         backupBusy=true;
         backupWorker.execute(()->{
-            boolean ok=false;
-            try{synchronized(prefs){
-                if((mask&SettingsBackup.IDENTITY)!=0&&!data.optString("device_id").equals(MqttBridge.deviceId(prefs))&&!DeviceDirectory.canChangeIdentity(this,prefs))throw new IllegalStateException("Identity change blocked");
-                SettingsBackup.restore(prefs,data,mask);ok=true;
-            }}catch(Exception ignored){}
-            final boolean success=ok;
+            boolean ordinaryDone=false,epgDone=false;
+            String failure="";
+            final int ordinary=mask&~SettingsBackup.EPG;
+            final boolean restart=(ordinary&~SettingsBackup.DIRECTORY)!=0;
+            try{
+                synchronized(prefs){
+                    SettingsBackup.validate(data);
+                    if((mask&SettingsBackup.IDENTITY)!=0&&!data.optString("device_id").equals(MqttBridge.deviceId(prefs))&&!DeviceDirectory.canChangeIdentity(this,prefs))throw new IllegalStateException("Identity change blocked");
+                    if(ordinary!=0){SettingsBackup.restore(prefs,data,ordinary);ordinaryDone=true;}
+                }
+                if((mask&SettingsBackup.EPG)!=0){TivimateRefresh.restoreSource(this,data);epgDone=true;}
+            }catch(Exception e){failure=LanTransfer.safeFailure(e);}
+            final boolean success=failure.isEmpty(),ordinaryApplied=ordinaryDone,epgApplied=epgDone;
+            final String error=failure;
+            final boolean needsSourceReview=epgApplied&&!data.optString("epg_source_url").toLowerCase(java.util.Locale.ROOT).startsWith("https://");
             runOnUiThread(()->{
                 backupBusy=false;if(isFinishing()||isDestroyed())return;
-                if(success){
-                    MonitoringService.stop(this);
-                    new android.app.AlertDialog.Builder(this).setTitle("Settings restored")
-                        .setMessage("Only selected categories were restored. MQTT broadcasting is off. Review the device name and identity before enabling it. Start persistent monitoring manually.")
-                        .setPositiveButton("OK",(d,w)->recreate()).setOnCancelListener(d->recreate()).show();
-                }else new android.app.AlertDialog.Builder(this).setTitle("Restore failed").setMessage("Unable to restore the selected settings. Review the current settings before enabling MQTT.").setPositiveButton("OK",null).show();
+                if(ordinaryApplied&&restart)MonitoringService.stop(this);
+                String message=success?"Selected settings restored.":error+(ordinaryApplied?" Other selected settings were saved.":"")+(epgApplied?" EPG settings were saved.":"");
+                if(ordinaryApplied&&restart)message+=" MQTT broadcasting is off; review the settings and start monitoring manually.";
+                else if(success)message+=" Existing MQTT and monitoring settings are unchanged.";
+                if(epgApplied)message+=needsSourceReview?" EPG connection saved; this source needs a supported protocol or local HTTP approval before downloading.":" EPG connection and refresh preferences are ready.";
+                boolean changed=ordinaryApplied||epgApplied;
+                new android.app.AlertDialog.Builder(this).setTitle(success?"Settings restored":changed?"Settings partially restored":"Restore failed")
+                    .setMessage(message).setPositiveButton("OK",(d,w)->{if(changed)recreate();}).setOnCancelListener(d->{if(changed)recreate();}).show();
             });
         });
     }

@@ -50,9 +50,8 @@ final class TivimateBackup {
     }
     static void validateEpg(JSONObject j)throws Exception{
         String url=string(j,EPG[0],4096);
-        // true here permits offline validation of the approved private hostname ONLY.
-        // It is not user consent and must never be copied to allow_http or used for a request.
-        try{TivimateRefresh.validate(url,true);}catch(Exception e){throw new SettingsBackup.InvalidBackupException("EPG source not permitted by this build");}
+        // Offline portability only: never send a request or import HTTP permission.
+        try{TivimateRefresh.validatePortable(url);}catch(Exception e){throw new SettingsBackup.InvalidBackupException("Invalid saved EPG URL format");}
         integer(j,EPG[1],1,24);integer(j,EPG[2],1,4);country(string(j,EPG[3],8));bool(j,EPG[4]);
     }
     static JSONObject epg(String url,int hours,int slot,String region,boolean auto)throws Exception{
