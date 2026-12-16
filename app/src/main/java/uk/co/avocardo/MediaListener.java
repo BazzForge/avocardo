@@ -129,9 +129,10 @@ public class MediaListener extends NotificationListenerService {
         handler.postDelayed(this,nextCaptureDelay);
     }};
     static class Snapshot {
-        final JSONObject state; final JSONArray raw; final byte[] artwork;
+        final JSONObject state; final JSONArray raw; final byte[] artwork,plexShowArtwork,plexSeasonArtwork;
         final long capturedElapsed;
-        Snapshot(JSONObject state, JSONArray raw, byte[] artwork) { this.state=state; this.raw=raw; this.artwork=artwork;capturedElapsed=SystemClock.elapsedRealtime(); }
+        Snapshot(JSONObject state, JSONArray raw, byte[] artwork) { this(state,raw,artwork,null,null); }
+        Snapshot(JSONObject state,JSONArray raw,byte[] artwork,byte[] show,byte[] season){this.state=state;this.raw=raw;this.artwork=artwork;this.plexShowArtwork=show;this.plexSeasonArtwork=season;capturedElapsed=SystemClock.elapsedRealtime();}
     }
     @Override public void onListenerConnected() {
         super.onListenerConnected(); handler.removeCallbacks(rebind); connected=true; activeListener=this;listenerReady=true;lastCaptureElapsed=-1;status="Monitoring ready";
@@ -375,7 +376,8 @@ public class MediaListener extends NotificationListenerService {
             if(art!=null)put(current,"artwork_source",notificationArt?"Android media notification":"Android media session");
         }
         if(sessions.isEmpty()){clearArtworkCache();put(current,"artwork_available",false);}
-        if(enricher!=null&&"Plex".equals(current.optString("app"))) art=enricher.enrich(current,art,plexId);
+        byte[][] plexPosters=new byte[2][];
+        if(enricher!=null&&"Plex".equals(current.optString("app"))) art=enricher.enrich(current,art,plexId,plexPosters);
         if(youtube!=null){if(YoutubeMetadata.supported(current.optString("app")))art=youtube.artwork(current,art,prefs,smartTubeArtUri);else youtube.resetSessionArtwork();}
         put(current,"artwork_available",art!=null);
         TivimateReader.appendObservation(current,this,prefs);
@@ -444,7 +446,9 @@ public class MediaListener extends NotificationListenerService {
         MonitoringService.appendHealth(this,current);MqttBridge.appendHealth(current);put(current,"monitoring_capture_failures",captureFailures);
         put(current,"captured_at_ms",System.currentTimeMillis());
         put(current,"history_recording_allowed",ProviderConsent.historyAllowed(prefs,current));
-        Snapshot next=new Snapshot(current,raw,art);lastCaptureElapsed=next.capturedElapsed;latest=next;status="Monitoring active · "+sessions.size()+" matching sessions";
+        if(!"Plex".equals(current.optString("app"))||!"episode".equals(current.optString("content_type"))||!"Plex server".equals(current.optString("metadata_source"))){plexPosters[0]=null;plexPosters[1]=null;}
+        put(current,"plex_show_artwork_available",plexPosters[0]!=null);put(current,"plex_season_artwork_available",plexPosters[1]!=null);
+        Snapshot next=new Snapshot(current,raw,art,plexPosters[0],plexPosters[1]);lastCaptureElapsed=next.capturedElapsed;latest=next;status="Monitoring active · "+sessions.size()+" matching sessions";
         String fp=current.optString("app")+"|"+current.optString("title")+"|"+current.optString("state")+"|"+current.optString("artwork_available")+"|"+current.optString("metadata_status")+"|"+current.optString("episode_number")+"|"+raw.length()+"|"+current.optString("plex_troubleshooting")+"|"+current.optString("plex_detection_source")+"|"+current.optString("local_history_status");
         if(!fp.equals(fingerprint)){fingerprint=fp;history.add(current.toString());}
         if(mqtt!=null)mqtt.offer(next,true);
