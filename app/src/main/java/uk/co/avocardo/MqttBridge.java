@@ -131,7 +131,7 @@ final class MqttBridge {
         historyWorker.shutdownNow();
         if(active==this)active=null;
         if(callbackRegistered){try{connectivity.unregisterNetworkCallback(networkCallback);}catch(Exception ignored){}callbackRegistered=false;networkCallbackActive=false;}
-        worker.execute(()->{try{disconnect(true);}finally{lastArtwork=null;lastState="";lastSemantic="";encodedSnapshot=null;encodedState="";encodedSemantic="";configuration=null;journal.close();}});worker.shutdown();
+        worker.execute(()->{try{disconnect(true);}finally{lastArtwork=null;lastPlexShow=null;lastPlexSeason=null;lastState="";lastSemantic="";encodedSnapshot=null;encodedState="";encodedSemantic="";configuration=null;journal.close();}});worker.shutdown();
     }
     // Household reads reuse the active authenticated MQTT connection.
     static JSONObject readHousehold(java.util.Map<String,String> query)throws Exception{
