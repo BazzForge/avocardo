@@ -1014,7 +1014,7 @@ public class MainActivity extends Activity {
         LinearLayout diagPanel=visibleSection(root,"Diagnostics");
         button(diagPanel,"Performance snapshot",()->{
             try{
-                new AlertDialog.Builder(this).setTitle("Performance snapshot")
+                new android.app.AlertDialog.Builder(this).setTitle("Performance snapshot")
                     .setMessage(PerformanceSnapshot.capture(this)).setPositiveButton("Close",null).show();
             }catch(RuntimeException unavailable){
                 Toast.makeText(this,"Performance snapshot unavailable",Toast.LENGTH_SHORT).show();
