@@ -1,4 +1,12 @@
 {
+  "0.9.33": [
+    "Stable and Beta update channels are now strictly separate. Changing preferences does not downgrade the installed APK.",
+    "Improve Android TV drawer focus, remember valid page selections and keep directional navigation within History dialogs.",
+    "Reduce mismatched Now Playing artwork during media transitions. Updated Now Playing cards suppress transition artwork; existing cards receive temporary artwork-unavailable flags.",
+    "Prune expired artwork cache entries and skip superseded or unconsented queued SmartTube thumbnail lookups.",
+    "Retry incomplete Home Assistant MQTT discovery using existing reconnect backoff. No extra recurring timers or battery exemptions.",
+    "Automated regression validation; Samsung endurance, Shield remote and on-device artwork/connection recovery acceptance remain pending."
+  ],
   "0.9.32": [
     "Compact Software updates panel: install action first, concise release notes and check buttons, with optional notification, channel and pause preferences grouped under Update settings.",
     "Retains all 0.9.31 Beta MQTT discovery, capture recovery and poster changes for overnight testing."

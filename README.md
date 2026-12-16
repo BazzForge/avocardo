@@ -146,6 +146,7 @@ The Home Assistant editor lets you adjust the layout, colours and visible media 
 ## <img src="docs/assets/avocado/features.png" width="38" alt=""> Recent improvements and testing
 
 - **Stable channel v0.9.30:** selectable Plex show and season posters with episode-artwork fallback. Use a compatible Now Playing card and configured Plex server; device acceptance is still required.
+- **Beta v0.9.33:** strict update-channel separation, bounded artwork cleanup and queued-request guards, improved TV focus and recovery of incomplete MQTT discovery. Physical-device acceptance remains pending.
 - **Beta v0.9.32:** experimental background-efficiency changes, a 120-second MQTT keepalive, reduced scheduled discovery refreshes and a compact Software updates panel. Physical-device endurance testing remains in progress; no battery-life improvement is guaranteed.
 
 - **History (v0.6.9–v0.7.2):** CSV, PDF and JPG exports, selected cards, date ranges and matching chart colours.
@@ -250,7 +251,7 @@ Both channels are experimental. Start on an isolated test device and keep backup
 
 To try a beta, install the verified APK in place without uninstalling. The installed version label identifies a Beta build independently of your update preference. In compatible Buddy versions, enable **Receive beta updates** under **Diagnostics & updates → Software updates**; in v0.9.32 Beta, expand **Update settings** first.
 
-**Current release behaviour:** v0.9.32 and earlier beta-enabled updaters can offer a newer stable-channel build. Check the displayed release channel before accepting. Turning beta updates off checks stable releases only; it does not downgrade the installed app. Strict channel-only selection is a development change, not part of v0.9.32.
+**Release channel behaviour:** starting with v0.9.33, stable and Beta selections offer only their respective release channels. v0.9.32 and earlier beta-enabled updaters can still offer a newer stable-channel build; check the displayed release channel before accepting. Turning beta updates off checks stable releases only; it does not downgrade the installed app.
 
 When an update is available, Welcome and Software updates offer release notes and **Download & install**. The updater verifies package identity, version, signing identity and downloaded APK integrity before opening Android's installer. Installation is always manual on Buddy.
 

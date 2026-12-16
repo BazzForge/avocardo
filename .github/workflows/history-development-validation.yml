@@ -5,7 +5,6 @@ on:
       - dev/v0.5.0-history-parity
       - main
       - beta
-      - validation/v0.9.33
   pull_request:
     branches:
       - main
@@ -166,7 +165,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      ORG_GRADLE_PROJECT_avocardoReleaseChannel: ${{ (github.ref == 'refs/heads/beta' || github.ref == 'refs/heads/validation/v0.9.33') && 'beta' || 'stable' }}
+      ORG_GRADLE_PROJECT_avocardoReleaseChannel: ${{ github.ref == 'refs/heads/beta' && 'beta' || 'stable' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:

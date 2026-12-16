@@ -6,7 +6,7 @@ A passed build is not a substitute for testing on your own hardware.
 
 ## Choose the test channel
 
-Stable-channel releases and beta prereleases are both experimental. For beta testing, download the signed `-beta.apk` from [all releases](https://github.com/BazzForge/avocardo/releases) and update in place. In v0.9.32 Beta, the update preferences are grouped under **Diagnostics & updates → Software updates → Update settings**. Earlier compatible versions may display those preferences directly. Check that the offered version is on the intended channel: v0.9.32 can still offer a newer stable release when beta updates are enabled. Strict channel isolation is planned for a subsequent release.
+Stable-channel releases and beta prereleases are both experimental. For beta testing, download the signed `-beta.apk` from [all releases](https://github.com/BazzForge/avocardo/releases) and update in place. In v0.9.32 Beta, the update preferences are grouped under **Diagnostics & updates → Software updates → Update settings**. Earlier compatible versions may display those preferences directly. From v0.9.33, the selected channel offers only matching releases. v0.9.32 can still offer a newer stable release when beta updates are enabled; check the offered release label. Switching channels does not downgrade an installed APK.
 
 ## Compatibility evidence
 
