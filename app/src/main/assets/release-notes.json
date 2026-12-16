@@ -1,4 +1,7 @@
 {
+  "0.9.23": [
+    "Performance snapshot now supports selecting text and copying the complete captured report to the clipboard. No new background monitoring."
+  ],
   "0.9.22": [
     "Beta performance baseline for Samsung testing: added an on-demand performance snapshot in Diagnostics & updates.",
     "Reports app memory, thread count, monitoring and network state without adding periodic diagnostic sampling.",
