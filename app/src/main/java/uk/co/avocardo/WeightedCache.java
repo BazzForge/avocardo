@@ -21,6 +21,13 @@ final class WeightedCache<K,V> {
     int size(){return values.size();}
     long weight(){return weight;}
     void clear(){values.clear();weight=0;}
+    void removeIf(java.util.function.Predicate<V> expired){
+        java.util.Iterator<Map.Entry<K,V>> it=values.entrySet().iterator();
+        while(it.hasNext()){
+            V value=it.next().getValue();
+            if(expired.test(value)){weight-=cost(value);it.remove();}
+        }
+    }
     private long cost(V value){return Math.max(1,weigh.applyAsLong(value));}
     void put(K key,V value){
         V old=values.remove(key);

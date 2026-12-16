@@ -19,7 +19,12 @@ final class YoutubeMetadata {
     private final YoutubeLookup lookup=new YoutubeLookup();
     private final WeightedCache<String,Entry> cache=new WeightedCache<>(24,2L*1024*1024,e->512L+(e.art==null?0:e.art.length));
     private String pending="";
-    private boolean closed=false;
+    private boolean closed=false,directAllowed=false;
+    private long directEpoch,lastPrune=-1;
+    private void directConsent(boolean allowed){
+        if(directAllowed!=allowed){directAllowed=allowed;directEpoch++;}
+        if(!allowed)cache.clear();
+    }
     private static final String ID="[A-Za-z0-9_-]{11}";
     private static final class Entry {
         final byte[] art; final long expires;
@@ -120,6 +125,9 @@ final class YoutubeMetadata {
         String id=str(s,"video_id");
         String uri=eligible&&ProviderConsent.enabled(prefs,"smarttube_session_thumbnail",false)?SmartTubeArtworkUri.canonical(sessionUrl,id):"";
         String direct=eligible&&ProviderConsent.enabled(prefs,"smarttube_id_thumbnail",false)?SmartTubeArtworkUri.exactIdThumbnail(id):"";
+        directConsent(!direct.isEmpty());
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(MonitoringPolicy.due(now,lastPrune,60000L)){lastPrune=now;long wall=System.currentTimeMillis();cache.removeIf(e->e.expires<=wall);}
         if(local!=null){clearSessionUri();put(s,"thumbnail_status","session_artwork");return local;}
         // Prefer the restored exact-ID method when selected. The independently
         // consented session URI remains available if the direct image fails.
@@ -132,10 +140,11 @@ final class YoutubeMetadata {
             }
             clearSessionUri();put(s,"thumbnail_status","video_id_pending");
             if(!closed&&pending.isEmpty()){
-                pending=direct;
+                pending=direct;long epoch=directEpoch;
                 worker.execute(()->{
-                    byte[] image=MetadataEnricher.art(direct,null,null);
-                    synchronized(YoutubeMetadata.this){if(!closed)cache.put(direct,new Entry(image));pending="";}
+                    byte[] image=null;
+                    if(ProviderConsent.enabled(prefs,"smarttube_id_thumbnail",false)&&prefs.getBoolean("monitor",true)&&prefs.getBoolean("monitor_smarttube",true))image=MetadataEnricher.art(direct,null,null);
+                    synchronized(YoutubeMetadata.this){if(!closed&&directAllowed&&epoch==directEpoch&&ProviderConsent.enabled(prefs,"smarttube_id_thumbnail",false)&&prefs.getBoolean("monitor",true)&&prefs.getBoolean("monitor_smarttube",true))cache.put(direct,new Entry(image));pending="";}
                 });
             }
             return null;
@@ -146,6 +155,6 @@ final class YoutubeMetadata {
         put(s,"thumbnail_status","external_lookup_paused");
         return null;
     }
-    synchronized void resetSessionArtwork(){clearSessionUri();}
+    synchronized void resetSessionArtwork(){clearSessionUri();directConsent(false);lastPrune=-1;}
     synchronized void close(){closed=true;clearSessionUri();lookup.close();cache.clear();worker.shutdownNow();}
 }
