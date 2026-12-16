@@ -993,15 +993,30 @@ public class MainActivity extends Activity {
         button(about,"↗ Open project on GitHub (website)",()->openProvider("https://github.com/BazzForge/avocardo"));
         finishPage("About and licences");
         LinearLayout updates=visibleSection(root,"Software updates");
-        updates.addView(label("Installed version: "+InstalledVersion.display(),16,WHITE));
-        updates.addView(label("We check for new versions when you open the app. You decide when to download and install them.",13,MUTED));
+        updates.addView(label("Installed: "+InstalledVersion.display(),14,MUTED));
+        updateStatus=label("Check for a newer version whenever you’re ready.",16,WHITE);updates.addView(updateStatus);
+        aboutUpdateAction=updateButton("Download & install",true,this::downloadAndInstallUpdate);aboutUpdateAction.setVisibility(View.GONE);updates.addView(aboutUpdateAction);
+        aboutDownloadStatus=label("",13,MUTED);aboutDownloadStatus.setVisibility(View.GONE);updates.addView(aboutDownloadStatus);
+        // Keep the available release's actions together. Installed release
+        // notes and optional update preferences stay in the disclosure below.
+        LinearLayout updateLinks=new LinearLayout(this);updateLinks.setOrientation(LinearLayout.HORIZONTAL);
+        aboutAvailableNotes=updateButton("What’s new",false,()->{if(availableUpdate!=null)showReleaseNotes(availableUpdate);});
+        aboutAvailableNotes.setVisibility(View.GONE);
+        LinearLayout.LayoutParams notesParams=new LinearLayout.LayoutParams(0,-2,1);notesParams.rightMargin=dp(4);
+        updateLinks.addView(aboutAvailableNotes,notesParams);
+        aboutCheckButton=updateButton("Check for updates",false,()->{updateDisabledInProcess=false;checkGitHubUpdate(true);});
+        updateLinks.addView(aboutCheckButton,new LinearLayout.LayoutParams(0,-2,1));
+        updates.addView(updateLinks);
+        LinearLayout updateSettings=settingsSection(updates,"Update settings");
+        updateSettings.addView(updateButton("Installed version release notes",false,()->showReleaseNotes(null)));
+        updateSettings.addView(label("Checks on app open. Downloads and installation always require your approval.",13,MUTED));
         Switch betaUpdates=new Switch(this);
         betaUpdates.setText("Receive beta updates");
         betaUpdates.setTextColor(WHITE);
         betaUpdates.setPadding(0,dp(8),0,dp(8));
         betaUpdates.setChecked(UpdateAlerts.betaEnabled(this));
-        updates.addView(betaUpdates);
-        updates.addView(label("Opt in on this device to test experimental versions. Turning this off returns to stable updates without uninstalling or downgrading the app.",13,MUTED));
+        updateSettings.addView(betaUpdates);
+        updateSettings.addView(label("Opt in on this device to test experimental versions. Turning this off returns to stable updates without uninstalling or downgrading the app.",13,MUTED));
         betaUpdates.setOnCheckedChangeListener((v,on)->{
             UpdateAlerts.setBetaEnabled(this,on);
             invalidateUpdateCheck();
@@ -1014,9 +1029,9 @@ public class MainActivity extends Activity {
         updateAlerts.setTextColor(WHITE);
         updateAlerts.setPadding(0,dp(8),0,dp(8));
         updateAlerts.setChecked(UpdateAlerts.enabled(this));
-        updates.addView(updateAlerts);
-        updateAlertStatus=label("",13,MUTED);updates.addView(updateAlertStatus);
-        updates.addView(label("Optional background checks about every 6 hours when Android allows. No Home Assistant or MQTT connection needed. Nothing is downloaded or installed automatically.",13,MUTED));
+        updateSettings.addView(updateAlerts);
+        updateAlertStatus=label("",13,MUTED);updateSettings.addView(updateAlertStatus);
+        updateSettings.addView(label("Optional background checks about every 6 hours when Android allows. No Home Assistant or MQTT connection needed. Nothing is downloaded or installed automatically.",13,MUTED));
         updateAlerts.setOnCheckedChangeListener((v,on)->{
             UpdateAlerts.setEnabled(this,on);
             if(on&&Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
@@ -1026,23 +1041,17 @@ public class MainActivity extends Activity {
             }
             refreshUpdateAlerts();
         });
-        updates.addView(updateButton("Android notification settings",false,()->{
+        updateSettings.addView(updateButton("Android notification settings",false,()->{
             try{startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));}
             catch(Exception e){startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName())));}
         }));
-        updateStatus=label("Check for a newer version whenever you’re ready.",13,MUTED);updates.addView(updateStatus);
-        updates.addView(updateButton("Check for updates",true,()->{updateDisabledInProcess=false;checkGitHubUpdate(true);}));
-        updates.addView(updateButton("What’s new in "+InstalledVersion.display(),false,()->showReleaseNotes(null)));
-        aboutAvailableNotes=updateButton("What’s new in this update",false,()->showReleaseNotes(availableUpdate));aboutAvailableNotes.setVisibility(View.GONE);updates.addView(aboutAvailableNotes);
-        aboutUpdateAction=updateButton("Download & install",true,this::downloadAndInstallUpdate);aboutUpdateAction.setVisibility(View.GONE);updates.addView(aboutUpdateAction);
-        aboutDownloadStatus=label("",13,MUTED);aboutDownloadStatus.setVisibility(View.GONE);updates.addView(aboutDownloadStatus);
         pauseUpdatesButton=updateButton("Pause in-app checks",false,()->{
             if(updateDownloading){Toast.makeText(this,"An update is downloading",Toast.LENGTH_SHORT).show();return;}
             updateDisabledInProcess=!updateDisabledInProcess;
             if(updateDisabledInProcess){invalidateUpdateCheck();setUpdateMessage("In-app update checks are paused until you reopen the app. Background notifications have their own setting.");}
             else{setUpdateMessage("Automatic update checks are back on.");checkGitHubUpdate(true);}
             updatePauseLabel();
-        });updates.addView(pauseUpdatesButton);
+        });updateSettings.addView(pauseUpdatesButton);
         if(RemoteLocator.supported(this)){
             LinearLayout locator=visibleSection(root,"Shield remote locator · experimental");
             locator.addView(label("Use the NVIDIA remote locator. Enable Home Assistant control only on your trusted MQTT broker. Background launching may be restricted by Android.",13,MUTED));
@@ -1175,7 +1184,7 @@ public class MainActivity extends Activity {
     }
     private LinearLayout updateBanner;
     private TextView updateVersions,updateStatus,updateDownloadStatus,welcomeUpdateStatus,aboutDownloadStatus;
-    private Button updateAction,aboutUpdateAction,welcomeNotesButton,aboutAvailableNotes,pauseUpdatesButton;
+    private Button updateAction,aboutUpdateAction,welcomeNotesButton,aboutAvailableNotes,aboutCheckButton,pauseUpdatesButton;
     private Button updateButton(String text,boolean primary,Runnable action){
         Button b=new Button(this);b.setText(text);b.setTextSize(14);SoftUi.button(b,primary?SoftUi.Kind.PRIMARY:SoftUi.Kind.OUTLINE);b.setOnClickListener(v->action.run());
         b.setLayoutParams(actionSpacing());return b;
@@ -1223,7 +1232,8 @@ public class MainActivity extends Activity {
         updateVersions.setText(candidate==null?"":"Current: "+InstalledVersion.display()+"\nAvailable: "+candidate.displayVersion());
         boolean available=candidate!=null;
         welcomeNotesButton.setVisibility(available?View.VISIBLE:View.GONE);
-        if(aboutAvailableNotes!=null){aboutAvailableNotes.setVisibility(available?View.VISIBLE:View.GONE);aboutAvailableNotes.setText(available?"What’s new in "+candidate.displayVersion():"What’s new");}
+        if(aboutAvailableNotes!=null){aboutAvailableNotes.setVisibility(available?View.VISIBLE:View.GONE);aboutAvailableNotes.setContentDescription(available?"What’s new in "+candidate.displayVersion():"What’s new");}
+        if(aboutCheckButton!=null)aboutCheckButton.setText(available?"Check again":"Check for updates");
         if(aboutUpdateAction!=null)aboutUpdateAction.setVisibility(available?View.VISIBLE:View.GONE);
         setInstallEnabled(available&&!updateDownloading&&!updateChecking);
         if(!updateDownloading)setDownloadMessage("");
