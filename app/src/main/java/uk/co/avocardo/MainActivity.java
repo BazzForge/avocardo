@@ -970,6 +970,20 @@ public class MainActivity extends Activity {
         LinearLayout updates=visibleSection(root,"Software updates");
         updates.addView(label("Installed version: v"+BuildConfig.VERSION_NAME,16,WHITE));
         updates.addView(label("We check for new versions when you open the app. You decide when to download and install them.",13,MUTED));
+        Switch betaUpdates=new Switch(this);
+        betaUpdates.setText("Receive beta updates");
+        betaUpdates.setTextColor(WHITE);
+        betaUpdates.setPadding(0,dp(8),0,dp(8));
+        betaUpdates.setChecked(UpdateAlerts.betaEnabled(this));
+        updates.addView(betaUpdates);
+        updates.addView(label("Opt in on this device to test experimental versions. Turning this off returns to stable updates without uninstalling or downgrading the app.",13,MUTED));
+        betaUpdates.setOnCheckedChangeListener((v,on)->{
+            UpdateAlerts.setBetaEnabled(this,on);
+            invalidateUpdateCheck();
+            gitHubCheckInterval=GitHubUpdates.CHECK_INTERVAL_MS;
+            if(updateDisabledInProcess)setUpdateMessage("Update channel changed. In-app checks are paused.");
+            else checkGitHubUpdate(true);
+        });
         Switch updateAlerts=new Switch(this);
         updateAlerts.setText("Notify me when an update is available");
         updateAlerts.setTextColor(WHITE);
@@ -1017,12 +1031,12 @@ public class MainActivity extends Activity {
                 final String report=PerformanceSnapshot.capture(this);
                 TextView preview=label(report,13,WHITE);
                 preview.setTextIsSelectable(true);
-                ScrollView scroll=VisibleScrollbars.create(this);
-                scroll.setPadding(dp(20),dp(8),dp(20),dp(8));
-                scroll.addView(preview);
+                ScrollView performanceScroll=VisibleScrollbars.create(this);
+                performanceScroll.setPadding(dp(20),dp(8),dp(20),dp(8));
+                performanceScroll.addView(preview);
                 LinearLayout panel=new LinearLayout(this);
                 panel.setOrientation(LinearLayout.VERTICAL);
-                panel.addView(scroll,new LinearLayout.LayoutParams(-1,dp(tvLayout?200:320)));
+                panel.addView(performanceScroll,new LinearLayout.LayoutParams(-1,dp(tvLayout?200:320)));
                 new android.app.AlertDialog.Builder(this).setTitle("Performance snapshot")
                     .setView(panel).setNegativeButton("Close",null)
                     .setPositiveButton("Copy report",(d,w)->{
@@ -1181,10 +1195,10 @@ public class MainActivity extends Activity {
         availableUpdate=candidate;
         if(updateBanner==null)return;
         updateBanner.setVisibility(candidate==null?View.GONE:View.VISIBLE);
-        updateVersions.setText(candidate==null?"":"Current: v"+BuildConfig.VERSION_NAME+"\nAvailable: v"+candidate.version);
+        updateVersions.setText(candidate==null?"":"Current: v"+BuildConfig.VERSION_NAME+"\nAvailable: "+candidate.displayVersion());
         boolean available=candidate!=null;
         welcomeNotesButton.setVisibility(available?View.VISIBLE:View.GONE);
-        if(aboutAvailableNotes!=null){aboutAvailableNotes.setVisibility(available?View.VISIBLE:View.GONE);aboutAvailableNotes.setText(available?"What’s new in v"+candidate.version:"What’s new");}
+        if(aboutAvailableNotes!=null){aboutAvailableNotes.setVisibility(available?View.VISIBLE:View.GONE);aboutAvailableNotes.setText(available?"What’s new in "+candidate.displayVersion():"What’s new");}
         if(aboutUpdateAction!=null)aboutUpdateAction.setVisibility(available?View.VISIBLE:View.GONE);
         setInstallEnabled(available&&!updateDownloading&&!updateChecking);
         if(!updateDownloading)setDownloadMessage("");
@@ -1207,10 +1221,11 @@ public class MainActivity extends Activity {
         updateChecking=true;lastGitHubCheck=now;
         setUpdateMessage("Checking for updates…");setInstallEnabled(false);
         final int generation=updateGeneration;
+        final boolean includeBeta=UpdateAlerts.betaEnabled(this);
         java.lang.ref.WeakReference<MainActivity> owner=new java.lang.ref.WeakReference<>(this);
         updateRequest=connectionWorker.submit(()->{
             GitHubUpdates.Candidate result=null;String status;boolean successful=false,rateLimited=false;
-            try{result=GitHubUpdates.check(BuildConfig.VERSION_NAME,BuildConfig.VERSION_CODE);successful=true;status=result==null?"You’re up to date":"Update available: v"+result.version;}
+            try{result=GitHubUpdates.check(BuildConfig.VERSION_NAME,BuildConfig.VERSION_CODE,true,includeBeta);successful=true;status=result==null?(includeBeta?"You’re up to date (beta enabled)":"No newer stable update"):"Update available: "+result.displayVersion();}
             catch(Exception failure){rateLimited=GitHubUpdates.rateLimited(failure);status=rateLimited?"GitHub is limiting update checks. Please try again later.":"Couldn’t check for updates. Try again when connected; automatic checks will retry sooner.";}
             final long nextInterval=GitHubUpdates.retryInterval(successful,rateLimited);
             final GitHubUpdates.Candidate candidate=result;final String message=status;
@@ -1227,7 +1242,7 @@ public class MainActivity extends Activity {
     }
     private void downloadAndInstallUpdate(){
         GitHubUpdates.Candidate candidate=availableUpdate;
-        if(candidate==null||updateDownloading||updateChecking||isDestroyed())return;
+        if(candidate==null||updateDownloading||updateChecking||isDestroyed()||(candidate.beta&&!UpdateAlerts.betaEnabled(this)))return;
         if(!getPackageManager().canRequestPackageInstalls()){
             setDownloadMessage("Allow installs from AvoCARDo in Android settings, then tap Download & install again.");
             try{startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,android.net.Uri.parse("package:"+getPackageName())));}

@@ -1,6 +1,8 @@
 {
   "0.9.23": [
-    "Performance snapshot now supports selecting text and copying the complete captured report to the clipboard. No new background monitoring."
+    "Receive beta updates is an optional device-local switch in Diagnostics & updates. Stable remains the default; beta releases use the same APK signature and checksum checks.",
+    "Performance snapshot now supports selectable text and copying the captured report to the clipboard. No new background monitoring.",
+    "Turning off beta updates stops offering experimental releases; it does not downgrade the installed app."
   ],
   "0.9.22": [
     "Beta performance baseline for Samsung testing: added an on-demand performance snapshot in Diagnostics & updates.",

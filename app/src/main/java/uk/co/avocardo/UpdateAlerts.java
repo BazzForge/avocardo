@@ -23,6 +23,13 @@ final class UpdateAlerts {
     private static final int NOTICE=0x415650;
     private static SharedPreferences prefs(Context c){return c.getSharedPreferences("avocardo_update_alerts",Context.MODE_PRIVATE);}
     static boolean enabled(Context c){return prefs(c).getBoolean("enabled",false);}
+    static boolean betaEnabled(Context c){return prefs(c).getBoolean("beta_updates",false);}
+    static synchronized void setBetaEnabled(Context c,boolean on){
+        if(betaEnabled(c)==on)return;
+        prefs(c).edit().putBoolean("beta_updates",on).remove("notified_code").apply();
+        NotificationManager manager=c.getSystemService(NotificationManager.class);
+        if(manager!=null)manager.cancel(NOTICE);
+    }
     static boolean eligible(boolean enabled,boolean allowed,long installed,long notified,long candidate){
         return enabled&&allowed&&candidate>installed&&candidate>notified;
     }
@@ -58,7 +65,7 @@ final class UpdateAlerts {
         }catch(RuntimeException unavailable){return false;}
     }
     static synchronized void offer(Context c,GitHubUpdates.Candidate candidate){
-        if(candidate==null||!eligible(enabled(c),canPost(c),BuildConfig.VERSION_CODE,prefs(c).getLong("notified_code",0),candidate.code))return;
+        if(candidate==null||(candidate.beta&&!betaEnabled(c))||!eligible(enabled(c),canPost(c),BuildConfig.VERSION_CODE,prefs(c).getLong("notified_code",0),candidate.code))return;
         NotificationManager manager=c.getSystemService(NotificationManager.class);
         if(manager==null)return;
         try{
@@ -68,8 +75,8 @@ final class UpdateAlerts {
             PendingIntent tap=PendingIntent.getActivity(c,NOTICE,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
             Notification notification=new Notification.Builder(c,CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
-                .setContentTitle("AvoCARDo update available")
-                .setContentText("Version "+candidate.version+" is ready. Tap to see what’s new.")
+                .setContentTitle(candidate.beta?"AvoCARDo beta update available":"AvoCARDo update available")
+                .setContentText(candidate.displayVersion()+" is ready. Tap to see what’s new.")
                 .setContentIntent(tap).setAutoCancel(true).setOnlyAlertOnce(true)
                 .setCategory(Notification.CATEGORY_STATUS).build();
             manager.notify(NOTICE,notification);

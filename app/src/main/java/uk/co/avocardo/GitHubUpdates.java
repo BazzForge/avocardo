@@ -33,14 +33,21 @@ final class GitHubUpdates {
     private static final String API="https://api.github.com/repos/BazzForge/avocardo";
     static final String RELEASES="/releases?per_page=30";
     static final String MARKER="AVOCARDO-PUBLIC-VERIFIED-V1\n";
+    static final String BETA_MARKER="AVOCARDO-BETA-VERIFIED-V1\n";
     private static final Pattern VERSION=Pattern.compile("(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})");
     private static final Pattern TAG=Pattern.compile("v([0-9.]+)");
+    private static final Pattern BETA_TAG=Pattern.compile("v([0-9.]+)-beta");
     static final class Candidate {
         final String version,sha256,notes,source;
         final long code,asset,size;
+        final boolean beta;
         Candidate(String version,long code,long asset,long size,String sha256,String source,String notes){
-            this.version=version;this.code=code;this.asset=asset;this.size=size;this.sha256=sha256;this.source=source;this.notes=notes;
+            this(version,code,asset,size,sha256,source,notes,false);
         }
+        Candidate(String version,long code,long asset,long size,String sha256,String source,String notes,boolean beta){
+            this.version=version;this.code=code;this.asset=asset;this.size=size;this.sha256=sha256;this.source=source;this.notes=notes;this.beta=beta;
+        }
+        String displayVersion(){return "v"+version+(beta?" Beta":"");}
     }
     
     static int compare(String a,String b){
@@ -62,9 +69,12 @@ final class GitHubUpdates {
     static boolean hash(String value){return value!=null&&value.matches("[a-f0-9]{64}");}
     static Candidate check(String installed,long installedCode)throws Exception{return check(installed,installedCode,true);}
     static Candidate check(String installed,long installedCode,boolean includeNotes)throws Exception{
+        return check(installed,installedCode,includeNotes,false);
+    }
+    static Candidate check(String installed,long installedCode,boolean includeNotes,boolean includeBeta)throws Exception{
         // Only the fixed public distribution repository is eligible.
         if(!Boolean.FALSE.equals(new JSONObject(json("")).opt("private")))throw new IllegalArgumentException("Public repository required");
-        Candidate candidate=discover(installed,installedCode,new JSONArray(json(RELEASES)));
+        Candidate candidate=discover(installed,installedCode,new JSONArray(json(RELEASES)),includeBeta);
         if(candidate==null||!includeNotes)return candidate;
         // Notes are optional plain text from the exact verified release revision.
         try{
@@ -75,25 +85,29 @@ final class GitHubUpdates {
             byte[] decoded=java.util.Base64.getDecoder().decode(encoded);
             if(decoded.length>32768||decoded.length!=content.optLong("size"))return candidate;
             String notes=releaseNotes(new String(decoded,StandardCharsets.UTF_8),candidate.version);
-            if(!notes.isEmpty())return new Candidate(candidate.version,candidate.code,candidate.asset,candidate.size,candidate.sha256,candidate.source,notes);
+            if(!notes.isEmpty())return new Candidate(candidate.version,candidate.code,candidate.asset,candidate.size,candidate.sha256,candidate.source,notes,candidate.beta);
         }catch(Exception unavailable){/* Notes never change APK eligibility. */}
         return candidate;
     }
     static Candidate discover(String installed,long installedCode,JSONArray releases){
+        return discover(installed,installedCode,releases,false);
+    }
+    static Candidate discover(String installed,long installedCode,JSONArray releases,boolean includeBeta){
         Candidate best=null;Set<String> ambiguous=new HashSet<>();
         Map<String,Candidate> candidates=new HashMap<>();
         for(int i=0;i<Math.min(30,releases.length());i++){
             JSONObject release=releases.optJSONObject(i);
             if(release==null)continue;
             try{
-                Candidate candidate=decodeRelease(installed,installedCode,release);
+                Candidate candidate=release.optBoolean("prerelease",false)?(includeBeta?decodeBeta(installed,installedCode,release):null):decodeRelease(installed,installedCode,release);
                 if(candidate==null)continue;
-                if(candidates.put(candidate.version,candidate)!=null)ambiguous.add(candidate.version);
+                String key=candidate.version+(candidate.beta?"-beta":"-stable");
+                if(candidates.put(key,candidate)!=null)ambiguous.add(key);
             }catch(Exception ignored){/* Incomplete or malformed release is not eligible. */}
         }
         for(Candidate c:candidates.values()){
-            if(ambiguous.contains(c.version))continue;
-            if(best==null||compare(c.version,best.version)>0)best=c;
+            if(ambiguous.contains(c.version+(c.beta?"-beta":"-stable")))continue;
+            if(best==null||compare(c.version,best.version)>0||(compare(c.version,best.version)==0&&best.beta&&!c.beta))best=c;
         }
         return best;
     }
@@ -135,6 +149,40 @@ final class GitHubUpdates {
         String notes=manifest.optString("notes","").trim();
         if(notes.length()>1500)notes=notes.substring(0,1500);
         return new Candidate(version,code,apk.optLong("id"),size,sha,source,notes);
+    }
+    private static Candidate decodeBeta(String installed,long installedCode,JSONObject release)throws Exception{
+        Matcher match=BETA_TAG.matcher(release.optString("tag_name"));
+        if(!match.matches()||!VERSION.matcher(match.group(1)).matches())return null;
+        String version=match.group(1);
+        if(compare(version,installed)<=0||!Boolean.FALSE.equals(release.opt("draft"))
+            ||!Boolean.TRUE.equals(release.opt("prerelease"))||release.optLong("id",-1)<=0)return null;
+        String body=release.optString("body");
+        if(!body.startsWith(BETA_MARKER)||body.length()>8192)return null;
+        // The beta controller writes one JSON manifest line, then human-readable notes.
+        String manifestLine=body.substring(BETA_MARKER.length()).split("\\n",2)[0];
+        JSONObject manifest=new JSONObject(manifestLine);
+        String source=manifest.optString("source_commit"),sha=manifest.optString("apk_sha256");
+        long code=manifest.optLong("version_code",-1);
+        if(!"beta".equals(manifest.optString("channel"))||!version.equals(manifest.optString("version"))
+            ||code<=installedCode||code>2100000000L||manifest.optLong("ci_run",0)<=0
+            ||!source.matches("[a-f0-9]{40}")||!source.equals(release.optString("target_commitish"))
+            ||!CERT.equals(manifest.optString("signer_sha256"))||!hash(sha)
+            ||!Boolean.FALSE.equals(manifest.opt("device_deployment")))return null;
+        JSONArray assets=release.getJSONArray("assets");
+        if(assets.length()!=2)return null;
+        Map<String,JSONObject> names=new HashMap<>();
+        Set<Long> ids=new HashSet<>();
+        for(int i=0;i<assets.length();i++){
+            JSONObject asset=assets.getJSONObject(i);
+            if(names.put(asset.optString("name"),asset)!=null||!"uploaded".equals(asset.optString("state"))
+                ||asset.optLong("size",0)<=0||asset.optLong("id",0)<=0||!ids.add(asset.optLong("id")))return null;
+        }
+        JSONObject apk=names.get("AvoCARDo-v"+version+"-beta.apk"),sums=names.get("SHA256SUMS");
+        if(apk==null||sums==null||apk.optLong("size")>ApkReview.MAX_BYTES||sums.optLong("size")>4096
+            ||!("sha256:"+sha).equals(apk.optString("digest"))
+            ||!sums.optString("digest").matches("sha256:[a-f0-9]{64}"))return null;
+        return new Candidate(version,code,apk.optLong("id"),apk.optLong("size"),sha,source,
+            "Experimental beta build. Device testing may uncover problems.",true);
     }
     private static HttpsURLConnection connect(URL url,String accept)throws Exception{
         if(Thread.currentThread().isInterrupted())throw new InterruptedException("Update cancelled");

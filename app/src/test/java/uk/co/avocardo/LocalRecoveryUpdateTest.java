@@ -73,6 +73,34 @@ public class LocalRecoveryUpdateTest {
         try{GitHubUpdates.notesPath("main");fail("Mutable ref accepted");}catch(IllegalArgumentException expected){}
         try{GitHubUpdates.notesPath(SOURCE+"&ref=main");fail("Query injection accepted");}catch(IllegalArgumentException expected){}
     }
+    private static JSONObject betaFixture()throws Exception{
+        JSONObject m=new JSONObject().put("channel","beta").put("version","0.3.4").put("version_code",98)
+            .put("source_commit",SOURCE).put("apk_sha256",SHA).put("signer_sha256",GitHubUpdates.CERT)
+            .put("ci_run",123).put("device_deployment",false);
+        JSONArray a=new JSONArray();
+        a.put(new JSONObject().put("id",201).put("name","AvoCARDo-v0.3.4-beta.apk").put("state","uploaded").put("digest","sha256:"+SHA).put("size",200));
+        a.put(new JSONObject().put("id",202).put("name","SHA256SUMS").put("state","uploaded").put("digest","sha256:"+SHA).put("size",92));
+        return new JSONObject().put("id",300).put("tag_name","v0.3.4-beta").put("target_commitish",SOURCE)
+            .put("draft",false).put("prerelease",true).put("assets",a)
+            .put("body",GitHubUpdates.BETA_MARKER+m+"\n\nExperimental Samsung test build.");
+    }
+    @Test public void betaRequiresExplicitOptIn()throws Exception{
+        JSONArray releases=new JSONArray().put(fixture()).put(betaFixture());
+        assertFalse(GitHubUpdates.discover("0.3.2",96,releases).beta);
+        GitHubUpdates.Candidate beta=GitHubUpdates.discover("0.3.2",96,releases,true);
+        assertTrue(beta.beta);assertEquals("0.3.4",beta.version);assertEquals("v0.3.4 Beta",beta.displayVersion());
+        assertNull(GitHubUpdates.discover("0.3.4",98,releases,true));
+    }
+    @Test public void betaRejectsDraftWrongDigestWrongSourceAndDuplicate()throws Exception{
+        JSONObject b=betaFixture();b.put("draft",true);
+        assertNull(GitHubUpdates.discover("0.3.2",96,new JSONArray().put(b),true));
+        b=betaFixture();b.getJSONArray("assets").getJSONObject(0).put("digest","sha256:bad");
+        assertNull(GitHubUpdates.discover("0.3.2",96,new JSONArray().put(b),true));
+        b=betaFixture();b.put("target_commitish","main");
+        assertNull(GitHubUpdates.discover("0.3.2",96,new JSONArray().put(b),true));
+        b=betaFixture();
+        assertNull(GitHubUpdates.discover("0.3.2",96,new JSONArray().put(b).put(b),true));
+    }
     @Test public void redirectsRestricted(){
         assertTrue(GitHubUpdates.allowedRedirect("https://release-assets.githubusercontent.com/path?sig=fixture"));
         assertTrue(GitHubUpdates.allowedRedirect("https://objects.githubusercontent.com/path"));
