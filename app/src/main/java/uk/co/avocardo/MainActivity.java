@@ -1014,8 +1014,29 @@ public class MainActivity extends Activity {
         LinearLayout diagPanel=visibleSection(root,"Diagnostics");
         button(diagPanel,"Performance snapshot",()->{
             try{
+                final String report=PerformanceSnapshot.capture(this);
+                TextView preview=label(report,13,WHITE);
+                preview.setTextIsSelectable(true);
+                ScrollView scroll=VisibleScrollbars.create(this);
+                scroll.setPadding(dp(20),dp(8),dp(20),dp(8));
+                scroll.addView(preview);
+                LinearLayout panel=new LinearLayout(this);
+                panel.setOrientation(LinearLayout.VERTICAL);
+                panel.addView(scroll,new LinearLayout.LayoutParams(-1,dp(tvLayout?200:320)));
                 new android.app.AlertDialog.Builder(this).setTitle("Performance snapshot")
-                    .setMessage(PerformanceSnapshot.capture(this)).setPositiveButton("Close",null).show();
+                    .setView(panel).setNegativeButton("Close",null)
+                    .setPositiveButton("Copy report",(d,w)->{
+                        android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                        if(clipboard==null){Toast.makeText(this,"Clipboard unavailable",Toast.LENGTH_SHORT).show();return;}
+                        ClipData clip=ClipData.newPlainText("AvoCARDo performance snapshot",report);
+                        if(Build.VERSION.SDK_INT>=33){
+                            PersistableBundle extras=new PersistableBundle();
+                            extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE,true);
+                            clip.getDescription().setExtras(extras);
+                        }
+                        clipboard.setPrimaryClip(clip);
+                        Toast.makeText(this,"Performance report copied",Toast.LENGTH_SHORT).show();
+                    }).show();
             }catch(RuntimeException unavailable){
                 Toast.makeText(this,"Performance snapshot unavailable",Toast.LENGTH_SHORT).show();
             }
