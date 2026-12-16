@@ -78,6 +78,10 @@ function plexPosterImage(h,c,a,kind){
  }
  return "";
 }
+// Last-played mode is a history display, not evidence of a new session.
+function sameOrIdleSource(d,last){
+ return !!last&&(!d.source||d.source===last.source)&&(!d.source||!d.title||d.title===last.title);
+}
 function mediaData(h,c,now=Date.now()){
  const e=h?.states?.[c.entity],a=e?.attributes||{},p=h?.states?.[c.player],pa=p?.attributes||{};
  const online=!!e&&e.state!=="unavailable"&&num(a.captured_at_ms)!==null&&now-num(a.captured_at_ms)<180000&&now-num(a.captured_at_ms)>-60000;
@@ -102,7 +106,7 @@ function mediaData(h,c,now=Date.now()){
  const date=str(a.release_date),year=str(a.release_year)||(/^\d{4}/.test(date)?date.slice(0,4):"");
  const artwork=h?.states?.[c.artwork_entity];const pic=artwork?.attributes?.entity_picture;
  // Only HA's own entity proxy; never fetch arbitrary media metadata URLs.
- let image=!live&&a.artwork_available===true&&artwork?.state!=="unavailable"&&typeof pic==="string"&&pic.startsWith("/api/image_proxy/")?pic:"";
+ let image=(session||vod)&&!live&&a.artwork_available===true&&artwork?.state!=="unavailable"&&typeof pic==="string"&&pic.startsWith("/api/image_proxy/")?pic:"";
  let plexArtworkKind="";
  if(session&&!live&&source==="Plex"&&category==="episode"){
   const order=c.plex_artwork==="episode"?[]:c.plex_artwork==="season"?["season","show"]:["show","season"];
@@ -441,7 +445,7 @@ class MediaBridgeCard extends HTMLElement {
   finally{this._editOpening=false}
  }
  render(){
-  if(!this.shadowRoot||!this._c||this._hold)return;if(this._ytPreview&&!previewIsCurrent(this._ytPreview,mediaData(this._h,this._c)))this._clearYoutubePreview();let c=this._c;let d=this._preview?demoData(this._demoSource||"Plex"):mediaData(this._h,c);if(!this._preview){if(this._lastEntity!==c.entity){this._lastEntity=c.entity;this._lastMedia=null}if(d.active)this._lastMedia={...d};if(!d.active&&this._lastMedia?.artworkSource==="YouTube display thumbnail"){this._lastMedia={...this._lastMedia,image:"",artworkSource:""}}if(!d.active&&!d.plexHint&&d.online&&c.idle==="last"&&this._lastMedia){d={...this._lastMedia,active:true,playing:false,online:true,timing_status:"Last played · not live",state:"Idle",position:null,remaining:null,pct:null}}if(!d.online)this._lastMedia=null}if(this._preview){d.source=this._demoSource||d.source;d.playing=this._demoPlaying??true;if(this._demoPosition!=null){d.position=clamp(this._demoPosition,0,d.duration);d.remaining=d.duration-d.position;d.pct=d.position/d.duration*100}}if(!this._preview)d=this._displayRecoveredTitle(d);c={...c,visible:appVisibility(c,d.active||this._preview?d.source:"")};const display=d.active||this._preview,appColours=sourceColors(c,d);if(c.card_border_mode==="app"&&d.online&&d.active)appColours.border=appColor(d.source,c.app_colors);const borderColour=appColours.border||(hex(c.border_color)||"#52606d"),accentColour=appColours.progress||(hex(c.accent)||"#38bdf8");
+  if(!this.shadowRoot||!this._c||this._hold)return;if(this._ytPreview&&!previewIsCurrent(this._ytPreview,mediaData(this._h,this._c)))this._clearYoutubePreview();let c=this._c;let d=this._preview?demoData(this._demoSource||"Plex"):mediaData(this._h,c);if(!this._preview){if(this._lastEntity!==c.entity){this._lastEntity=c.entity;this._lastMedia=null}if(d.active)this._lastMedia={...d};else if(this._lastMedia&&!sameOrIdleSource(d,this._lastMedia))this._lastMedia=null;if(!d.active&&this._lastMedia?.artworkSource==="YouTube display thumbnail"){this._lastMedia={...this._lastMedia,image:"",artworkSource:""}}if(!d.active&&!d.plexHint&&d.online&&c.idle==="last"&&this._lastMedia){d={...this._lastMedia,active:true,playing:false,online:true,timing_status:"Last played · not live",state:"Idle",position:null,remaining:null,pct:null}}if(!d.online)this._lastMedia=null}if(this._preview){d.source=this._demoSource||d.source;d.playing=this._demoPlaying??true;if(this._demoPosition!=null){d.position=clamp(this._demoPosition,0,d.duration);d.remaining=d.duration-d.position;d.pct=d.position/d.duration*100}}if(!this._preview)d=this._displayRecoveredTitle(d);c={...c,visible:appVisibility(c,d.active||this._preview?d.source:"")};const display=d.active||this._preview,appColours=sourceColors(c,d);if(c.card_border_mode==="app"&&d.online&&d.active)appColours.border=appColor(d.source,c.app_colors);const borderColour=appColours.border||(hex(c.border_color)||"#52606d"),accentColour=appColours.progress||(hex(c.accent)||"#38bdf8");
   const root=el("ha-card",{style:{width:c.width>0?"min(100%,"+clamp(c.width,100,1800)+"px)":"100%",minHeight:clamp(c.min_height,0,1000)+"px",borderRadius:clamp(c.radius,0,60)+"px",background:rgba(c.background,c.background_opacity)||"var(--ha-card-background,var(--card-background-color))",border:cardFrame(c,appColours),color:hex(c.text_color)||"var(--primary-text-color)","--mb-accent":hex(c.accent)||"#38bdf8","--mb-secondary":hex(c.secondary_color)||"var(--secondary-text-color)","--mb-button":clamp(c.button_size,24,80)+"px"}});
   // CSS custom properties need setProperty, not a style object assignment.
   root.style.setProperty("--mb-accent",accentColour);root.style.setProperty("--mb-secondary",hex(c.secondary_color)||"var(--secondary-text-color)");root.style.setProperty("--mb-button",clamp(c.button_size,24,80)+"px");

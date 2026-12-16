@@ -504,11 +504,11 @@ final class MqttBridge {
             // Publish poster bytes before advertising availability; deduplicate unchanged images.
             if(!artworkSent||!Arrays.equals(lastPlexShow,s.plexShowArtwork)){send(base+"/plex_show_artwork",s.plexShowArtwork==null?MediaListener.placeholder():s.plexShowArtwork,true);lastPlexShow=s.plexShowArtwork;}
             if(!artworkSent||!Arrays.equals(lastPlexSeason,s.plexSeasonArtwork)){send(base+"/plex_season_artwork",s.plexSeasonArtwork==null?MediaListener.placeholder():s.plexSeasonArtwork,true);lastPlexSeason=s.plexSeasonArtwork;}
+            if(!artworkSent||!Arrays.equals(lastArtwork,s.artwork)){send(base+"/artwork",s.artwork==null?MediaListener.placeholder():s.artwork,true);lastArtwork=s.artwork;artworkSent=true;}
             if(MonitoringPolicy.publishState(fresh,availabilityOnline,!signature.equals(lastSemantic),!canonical.equals(lastState),now,lastPublish)){
                 JSONObject outbound=new JSONObject(s.state.toString());if(!thumbnail.isEmpty())outbound.put("history_thumbnail_jpeg",thumbnail);
                 send(base+"/state",outbound.toString(),true);statePublishes.incrementAndGet();lastState=canonical;lastSemantic=signature;lastPublish=now;lastSentWall=System.currentTimeMillis();
             }
-            if(!artworkSent||!Arrays.equals(lastArtwork,s.artwork)){send(base+"/artwork",s.artwork==null?MediaListener.placeholder():s.artwork,true);lastArtwork=s.artwork;artworkSent=true;}
             if(!availabilityOnline){send(base+"/availability","online",true);availabilityOnline=true;staleAdvertised=false;}
             if(publishingAllowed(config)){journal.sync(client,uri,user);autoHistory(fresh,now);}
             failures=0;nextRetry=0;lastError="";

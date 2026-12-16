@@ -383,7 +383,14 @@ public class MediaListener extends NotificationListenerService {
         if(enricher!=null&&"Plex".equals(current.optString("app"))) art=enricher.enrich(current,art,plexId,plexPosters);
         if(youtube!=null){if(YoutubeMetadata.supported(current.optString("app")))art=youtube.artwork(current,art,prefs,smartTubeArtUri);else youtube.resetSessionArtwork();}
         put(current,"artwork_available",art!=null);
+        String artApp=current.optString("app"),artTitle=current.optString("title");
         TivimateReader.appendObservation(current,this,prefs);
+        // A reader can promote or replace the observed media identity. Never
+        // attribute artwork from the original Android session to another item.
+        if(!artApp.equals(current.optString("app"))||!artTitle.equals(current.optString("title"))){
+            art=null;current.remove("artwork_source");clearArtworkCache();put(current,"artwork_available",false);
+            plexPosters[0]=null;plexPosters[1]=null;
+        }
         if("TiviMate".equals(current.optString("app"))&&"vod".equals(current.optString("tivimate_mode"))&&current.has("tivimate_vod_progress_status")){
             // The observed VOD title can differ from a stale session artwork.
             // Only use artwork matched to the current VOD candidate.
