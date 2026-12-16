@@ -20,6 +20,11 @@ final class PerformanceSnapshot {
         StringBuilder out=new StringBuilder();
         line(out,"Snapshot (UTC epoch ms)",System.currentTimeMillis());
         line(out,"App version",BuildConfig.VERSION_NAME);
+        line(out,"Process start elapsed (ms)",android.os.Process.getStartElapsedRealtime());
+        line(out,"Process CPU time (ms, cumulative)",android.os.Process.getElapsedCpuTime());
+        line(out,"Media capture attempts (process lifetime)",MediaListener.captureAttempts());
+        line(out,"Plex reader scans (process lifetime)",PlexReader.scanAttempts());
+        line(out,"TiviMate reader scans (process lifetime)",TivimateReader.scanAttempts());
         out.append("\nMemory (current process)\n");
         try{
             Debug.MemoryInfo memory=new Debug.MemoryInfo();
@@ -55,6 +60,7 @@ final class PerformanceSnapshot {
         line(out,"Persistent service active",flag(MonitoringService.running()));
         line(out,"Media listener ready",flag(MediaListener.listenerReady));
         line(out,"TiviMate accessibility service bound",flag(TivimateReader.readerConnected()));
+        line(out,"Plex accessibility service bound",flag(PlexReader.readerConnected()));
         line(out,"Plex reader opted in",flag(monitor&&prefs.getBoolean("monitor_plex",true)&&ProviderConsent.enabled(prefs,PlexReader.KEY,false)));
         line(out,"TiviMate reader opted in",flag(monitor&&prefs.getBoolean("monitor_tivimate",true)&&prefs.getBoolean("tivimate_reader_enabled",false)));
         line(out,"Matching media sessions",fresh?Integer.toString(sample.state.optInt("session_count",0)):"Unavailable");
@@ -73,7 +79,7 @@ final class PerformanceSnapshot {
             line(out,"UID RX since boot",bytes(TrafficStats.getUidRxBytes(uid)));
             line(out,"UID TX since boot",bytes(TrafficStats.getUidTxBytes(uid)));
         }catch(RuntimeException unavailable){line(out,"UID network counters","Unavailable");}
-        out.append("\nNot measured by this snapshot: CPU load, wakeups, battery drain, per-worker activity, aggregate cache sizes or recent HTTP requests. Use matched ADB/Perfetto trials. No background sampling or diagnostic upload is enabled.");
+        out.append("\nNot measured by this snapshot: instantaneous CPU load, wakeups, battery drain, per-worker activity, aggregate cache sizes or recent HTTP requests. Compare cumulative counters only within the same process and boot. Use matched ADB/Perfetto trials. No background sampling or diagnostic upload is enabled.");
         return out.toString();
     }
 }

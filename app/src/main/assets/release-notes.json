@@ -1,4 +1,9 @@
 {
+  "0.9.24": [
+    "Reduce idle capture work when TiviMate accessibility is not connected. Disabled readers no longer maintain a polling loop.",
+    "Plex scans less often outside its own app, while Plex events can wake detection early and foreground scans retain the existing cadence.",
+    "Performance snapshot adds process CPU time, capture attempts, reader scans and process start time for repeatable measurements. No extra sampling or upload."
+  ],
   "0.9.23": [
     "Receive beta updates is an optional device-local switch in Diagnostics & updates. Stable remains the default; beta releases use the same APK signature and checksum checks.",
     "Performance snapshot now supports selectable text and copying the captured report to the clipboard. No new background monitoring.",

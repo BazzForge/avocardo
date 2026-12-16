@@ -116,6 +116,8 @@ public class MediaListener extends NotificationListenerService {
     static volatile long lastCaptureElapsed=-1;
     private static volatile MediaListener activeListener;
     private static volatile int captureFailures=0;
+    private static volatile long captureAttempts=0;
+    static long captureAttempts(){return captureAttempts;}
     static void refreshCapture(){MediaListener a=activeListener;if(a!=null)a.requestCapture();}
     static boolean recoverStaleListener(){
         MediaListener a=activeListener;
@@ -125,6 +127,7 @@ public class MediaListener extends NotificationListenerService {
     private final Runnable tick = new Runnable() { public void run() {
         if (!connected) return;
         nextCaptureDelay=MonitoringPolicy.ACTIVE_CAPTURE_MS;
+        captureAttempts++;
         try { sample(); captureFailures=0; } catch (Exception e) { if(deviceHistory!=null)deviceHistory.breakCapture();captureFailures++;status = "Capture error: " + e.getClass().getSimpleName(); }
         handler.postDelayed(this,nextCaptureDelay);
     }};
@@ -449,7 +452,7 @@ public class MediaListener extends NotificationListenerService {
         if(!fp.equals(fingerprint)){fingerprint=fp;history.add(current.toString());}
         if(mqtt!=null)mqtt.offer(next,true);
         if(deviceHistory!=null)deviceHistory.offer(next);
-        nextCaptureDelay=MonitoringPolicy.captureDelay(true,true,sessions.size(),(prefs.getBoolean("monitor_tivimate",true)&&prefs.getBoolean("tivimate_reader_enabled",false))||PlexReader.requiresActiveCapture(prefs)||eligible,sessionEventsRegistered);
+        nextCaptureDelay=MonitoringPolicy.captureDelay(true,true,sessions.size(),TivimateReader.captureRequired(prefs)||PlexReader.requiresActiveCapture(prefs)||foreground||eligible,sessionEventsRegistered);
         if(now<plexTransitionUntil&&current.optInt("session_count")==0)nextCaptureDelay=Math.min(nextCaptureDelay,1000L);
     }
     static void clearDiagnosticHistory(){history.clear();}

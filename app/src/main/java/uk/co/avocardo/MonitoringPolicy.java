@@ -13,6 +13,15 @@ final class MonitoringPolicy {
         // TiviMate accessibility observations, and devices without callbacks.
         return successful&&eventsRegistered&&(!enabled||matchingSessions==0&&!readerEnabled)?EMPTY_CAPTURE_MS:ACTIVE_CAPTURE_MS;
     }
+    // A saved preference is not evidence that Android has bound the reader.
+    static boolean readerActive(boolean connected,boolean optedIn,boolean monitor,boolean sourceEnabled){
+        return connected&&optedIn&&monitor&&sourceEnabled;
+    }
+    static long plexPollDelay(boolean foreground){return foreground?2000L:10000L;}
+    // Only expedite a scheduled idle fallback when a Plex event actually arrives.
+    static boolean expediteReader(boolean enabled,boolean idleFallback,boolean alreadyQueued){
+        return enabled&&idleFallback&&!alreadyQueued;
+    }
     static final String AUTHORIZED="persistent_monitor_authorized";
     static boolean serviceAllowed(boolean authorized,boolean monitor,boolean secureReady){return authorized&&monitor&&secureReady;}
     static boolean freshCapture(boolean populated,long captured,long now){return populated&&captured>=0&&now>=captured&&now-captured<=CAPTURE_MAX_AGE_MS;}
