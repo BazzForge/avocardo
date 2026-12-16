@@ -4,6 +4,7 @@ on:
     branches:
       - dev/v0.5.0-history-parity
       - main
+      - beta
   pull_request:
     branches:
       - main
