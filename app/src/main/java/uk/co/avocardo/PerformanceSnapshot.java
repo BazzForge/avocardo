@@ -1,0 +1,79 @@
+package uk.co.avocardo;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.TrafficStats;
+import android.os.Debug;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import org.json.JSONObject;
+
+/** Explicit UI snapshot only. Never schedules, sends, records or requests playback. */
+final class PerformanceSnapshot {
+    private PerformanceSnapshot(){}
+    static String kib(long value){return value<0?"Unavailable":value+" KiB";}
+    static String bytes(long value){return value<0?"Unavailable":value+" bytes";}
+    private static String flag(boolean value){return value?"Yes":"No";}
+    private static void line(StringBuilder out,String label,Object value){out.append(label).append(": ").append(value).append('\n');}
+    static String capture(Context context){
+        StringBuilder out=new StringBuilder();
+        line(out,"Snapshot (UTC epoch ms)",System.currentTimeMillis());
+        line(out,"App version",BuildConfig.VERSION_NAME);
+        out.append("\nMemory (current process)\n");
+        try{
+            Debug.MemoryInfo memory=new Debug.MemoryInfo();
+            Debug.getMemoryInfo(memory);
+            line(out,"OS-reported PSS",kib(memory.getTotalPss()>0?memory.getTotalPss():-1));
+            line(out,"Private dirty",kib(memory.getTotalPrivateDirty()));
+            String graphics=memory.getMemoryStat("summary.graphics");
+            line(out,"Graphics (OS-reported KiB)",graphics==null?"Unavailable":graphics);
+        }catch(RuntimeException unavailable){line(out,"OS memory snapshot","Unavailable");}
+        Runtime runtime=Runtime.getRuntime();
+        line(out,"Java heap used (runtime estimate)",bytes(runtime.totalMemory()-runtime.freeMemory()));
+        line(out,"Native heap allocated",bytes(Debug.getNativeHeapAllocatedSize()));
+        try{line(out,"Live Java threads (not CPU activity)",Thread.getAllStackTraces().size());}
+        catch(RuntimeException unavailable){line(out,"Live Java threads","Unavailable");}
+        out.append("\nOperating state\n");
+        SharedPreferences prefs=SecureSettings.open(context);
+        boolean monitor=prefs.getBoolean("monitor",true);
+        MediaListener.Snapshot sample=MediaListener.latest;
+        long age=sample==null?-1:SystemClock.elapsedRealtime()-sample.capturedElapsed;
+        boolean fresh=sample!=null&&MonitoringPolicy.freshCapture(sample.state.has("captured_at_ms"),sample.capturedElapsed,SystemClock.elapsedRealtime());
+        String playback=fresh?sample.state.optString("state","unknown"):"unknown";
+        if(!java.util.Arrays.asList("playing","paused","idle","buffering","stopped","connecting","error","fast_forwarding","rewinding").contains(playback))playback="unknown";
+        line(out,"Monitoring enabled",flag(monitor));
+        line(out,"Last known playback",monitor?playback:"Monitoring disabled");
+        line(out,"Capture age (ms)",fresh&&age>=0?Long.toString(age):"Unavailable or stale");
+        PowerManager power=context.getSystemService(PowerManager.class);
+        if(power!=null){
+            line(out,"Screen interactive",flag(power.isInteractive()));
+            line(out,"Device idle (Doze)",flag(power.isDeviceIdleMode()));
+            line(out,"Power saver",flag(power.isPowerSaveMode()));
+        }else line(out,"Device power state","Unavailable");
+        out.append("\nApp-reported services and detection\n");
+        line(out,"Persistent service active",flag(MonitoringService.running()));
+        line(out,"Media listener ready",flag(MediaListener.listenerReady));
+        line(out,"TiviMate accessibility service bound",flag(TivimateReader.readerConnected()));
+        line(out,"Plex reader opted in",flag(monitor&&prefs.getBoolean("monitor_plex",true)&&ProviderConsent.enabled(prefs,PlexReader.KEY,false)));
+        line(out,"TiviMate reader opted in",flag(monitor&&prefs.getBoolean("monitor_tivimate",true)&&prefs.getBoolean("tivimate_reader_enabled",false)));
+        line(out,"Matching media sessions",fresh?Integer.toString(sample.state.optInt("session_count",0)):"Unavailable");
+        line(out,"Latest encoded artwork",fresh?bytes(sample.artwork==null?0:sample.artwork.length):"Unavailable");
+        out.append("\nNetwork\n");
+        line(out,"MQTT enabled",flag(prefs.getBoolean("mqtt_enabled",false)));
+        JSONObject counters=new JSONObject();
+        MqttBridge.appendHealth(counters);
+        line(out,"MQTT successful connections (process lifetime)",counters.has("monitoring_mqtt_connections")?counters.optInt("monitoring_mqtt_connections"):"Unavailable");
+        line(out,"Network events (process lifetime)",counters.has("monitoring_mqtt_network_events")?counters.optInt("monitoring_mqtt_network_events"):"Unavailable");
+        line(out,"Network callback registered",counters.has("monitoring_mqtt_network_callback")?flag(counters.optBoolean("monitoring_mqtt_network_callback")):"Unavailable");
+        try{
+            ConnectivityManager network=context.getSystemService(ConnectivityManager.class);
+            line(out,"Default network present",network==null?"Unavailable":flag(network.getActiveNetwork()!=null));
+            int uid=android.os.Process.myUid();
+            line(out,"UID RX since boot",bytes(TrafficStats.getUidRxBytes(uid)));
+            line(out,"UID TX since boot",bytes(TrafficStats.getUidTxBytes(uid)));
+        }catch(RuntimeException unavailable){line(out,"UID network counters","Unavailable");}
+        out.append("\nNot measured by this snapshot: CPU load, wakeups, battery drain, per-worker activity, aggregate cache sizes or recent HTTP requests. Use matched ADB/Perfetto trials. No background sampling or diagnostic upload is enabled.");
+        return out.toString();
+    }
+}

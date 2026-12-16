@@ -1012,6 +1012,14 @@ public class MainActivity extends Activity {
             button(locator,"Test Find remote on this Shield",()->Toast.makeText(this,RemoteLocator.launch(this),Toast.LENGTH_LONG).show());
         }
         LinearLayout diagPanel=visibleSection(root,"Diagnostics");
+        button(diagPanel,"Performance snapshot",()->{
+            try{
+                new AlertDialog.Builder(this).setTitle("Performance snapshot")
+                    .setMessage(PerformanceSnapshot.capture(this)).setPositiveButton("Close",null).show();
+            }catch(RuntimeException unavailable){
+                Toast.makeText(this,"Performance snapshot unavailable",Toast.LENGTH_SHORT).show();
+            }
+        });
         LinearLayout technicalPanel=settingsSection(diagPanel,"Technical readings");
         details=label("",14,MUTED);details.setTextIsSelectable(true);technicalPanel.addView(details);
         button(diagPanel,"Clear recent troubleshooting logs",()->{MediaListener.clearDiagnosticHistory();Toast.makeText(this,"Troubleshooting logs cleared. Live information is unchanged.",Toast.LENGTH_SHORT).show();});
