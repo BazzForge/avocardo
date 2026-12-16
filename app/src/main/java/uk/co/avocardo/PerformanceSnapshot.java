@@ -59,6 +59,11 @@ final class PerformanceSnapshot {
         }else line(out,"Device power state","Unavailable");
         out.append("\nApp-reported services and detection\n");
         line(out,"Persistent service active",flag(MonitoringService.running()));
+        line(out,"Battery optimisation exempt",flag(MonitoringService.batteryExempt(context)));
+        line(out,"Background restricted",flag(MonitoringService.backgroundRestricted(context)));
+        line(out,"Watchdog checks (process lifetime)",MonitoringService.watchdogChecks());
+        line(out,"Watchdog capture refreshes (process lifetime)",MonitoringService.watchdogRefreshes());
+        line(out,"Watchdog listener rebinds (process lifetime)",MonitoringService.rebindRequests());
         line(out,"Media listener ready",flag(MediaListener.listenerReady));
         line(out,"TiviMate accessibility service bound",flag(TivimateReader.readerConnected()));
         line(out,"Plex accessibility service bound",flag(PlexReader.readerConnected()));
@@ -68,6 +73,7 @@ final class PerformanceSnapshot {
         line(out,"Latest encoded artwork",fresh?bytes(sample.artwork==null?0:sample.artwork.length):"Unavailable");
         out.append("\nNetwork\n");
         line(out,"MQTT enabled",flag(prefs.getBoolean("mqtt_enabled",false)));
+        line(out,"MQTT keepalive (seconds)",MonitoringPolicy.MQTT_KEEPALIVE_SECONDS);
         JSONObject counters=new JSONObject();
         MqttBridge.appendHealth(counters);
         line(out,"MQTT successful connections (process lifetime)",counters.has("monitoring_mqtt_connections")?counters.optInt("monitoring_mqtt_connections"):"Unavailable");

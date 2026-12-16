@@ -70,7 +70,7 @@ final class MqttBridge {
     private volatile MqttClient client;
     private volatile boolean locatorSubscribed;
     private volatile boolean availabilityOnline;
-    private boolean staleAdvertised;
+    private boolean staleAdvertised,staleEpisodeActive;
     private Boolean locatorDiscovered;
     private final android.os.Handler locatorHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private List<String> configuration;
@@ -172,7 +172,8 @@ final class MqttBridge {
         if(MonitoringPolicy.wakeAfterCapture(waitingForCapture,on,value!=null&&value.state.has("captured_at_ms")))kick();
     }
     private void awaitFreshCapture(long now)throws Exception{
-        if(!waitingForCapture.getAndSet(true))staleEpisodes.incrementAndGet();
+        waitingForCapture.set(true);
+        if(!staleEpisodeActive){staleEpisodeActive=true;staleEpisodes.incrementAndGet();}
         if(MonitoringPolicy.captureRefreshDue(now,lastCaptureRefresh)){
             lastCaptureRefresh=now;MediaListener.refreshCapture();
         }
@@ -432,7 +433,7 @@ final class MqttBridge {
             }else noNetworkPreviously=false;
             List<String> config=connectionSettings(prefs,enabled);
             if(config==null){
-                disconnect(true);configuration=null;lastDiscovery=-1;failures=0;nextRetry=0;waitingForCapture.set(false);lastCaptureRefresh=-1;
+                disconnect(true);configuration=null;lastDiscovery=-1;failures=0;nextRetry=0;waitingForCapture.set(false);lastCaptureRefresh=-1;staleEpisodeActive=false;
                 MediaListener.mqttStatus=enabled&&prefs.getBoolean("mqtt_enabled",false)&&prefs.getBoolean("monitor",true)?"Set broker address":"Disabled";
                 return;
             }
@@ -442,7 +443,7 @@ final class MqttBridge {
             MediaListener.Snapshot s=snapshot;
             long now=android.os.SystemClock.elapsedRealtime();
             if(s==null||!MonitoringPolicy.freshCapture(s.state.has("captured_at_ms"),s.capturedElapsed,now)){awaitFreshCapture(now);return;}
-            waitingForCapture.set(false);lastCaptureRefresh=-1;
+            waitingForCapture.set(false);lastCaptureRefresh=-1;staleEpisodeActive=false;
             if(MonitoringPolicy.consumeRouteRecovery(routeChanged,now,lastRouteRecovery)){
                 // Android can report route/unblock events while the existing
                 // TCP connection remains healthy. Only expedite a lost connection.
@@ -465,7 +466,7 @@ final class MqttBridge {
             s=snapshot;now=android.os.SystemClock.elapsedRealtime();
             if(!publishingAllowed(config)){disconnect(true);return;}
             if(s==null||!MonitoringPolicy.freshCapture(s.state.has("captured_at_ms"),s.capturedElapsed,now)){awaitFreshCapture(now);return;}
-            waitingForCapture.set(false);lastCaptureRefresh=-1;
+            waitingForCapture.set(false);lastCaptureRefresh=-1;staleEpisodeActive=false;
             String thumbnail=smartTubeHistoryThumbnail(s);
             // Cache semantic encoding for unchanged snapshots; construct the
             // outbound JSON only when a state publication is actually needed.

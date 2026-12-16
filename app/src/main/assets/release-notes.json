@@ -1,4 +1,9 @@
 {
+  "0.9.28": [
+    "Allow more MQTT keepalive scheduling tolerance (120 seconds), preserving the 60-second application heartbeat and 45-second media freshness limit.",
+    "Give a stale listener actual awake recovery time before rebinding; check automatic EPG refresh once per minute and report watchdog activity in performance diagnostics.",
+    "Clarify persistent monitoring controls and avoid requesting a rebind when media access is already connected. No automatic battery exemption or wake lock."
+  ],
   "0.9.27": [
     "Retain safe MQTT transport-loss and cycle-failure categories and timestamps after recovery. Count repeated discovery runs avoided.",
     "Skip full retained discovery on short reconnects to the same configuration, preserving the five-minute refresh and first-connection discovery.",

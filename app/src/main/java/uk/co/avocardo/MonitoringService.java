@@ -14,8 +14,11 @@ public class MonitoringService extends Service {
     private static final String STOP="uk.co.avocardo.STOP_MONITOR_SERVICE";
     private static volatile boolean running=false;
     private static volatile boolean revokedInProcess;
-    private static volatile int starts=0,rebindRequests=0;
-    private long lastRebind=-1, lastAttemptCapture=-2;
+    private static volatile int starts=0,rebindRequests=0,watchdogChecks=0,watchdogRefreshes=0;
+    private long lastRebind=-1, lastAttemptCapture=-2,attemptUptime=-1,lastGuideCheck=-1;
+    static int watchdogChecks(){return watchdogChecks;}
+    static int watchdogRefreshes(){return watchdogRefreshes;}
+    static int rebindRequests(){return rebindRequests;}
     private boolean receiverRegistered=false;
     private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
     static boolean authorized(Context c){return !revokedInProcess&&SecureSettings.open(c).getBoolean(MonitoringPolicy.AUTHORIZED,false);}
@@ -56,20 +59,24 @@ public class MonitoringService extends Service {
     private void check(){
         if(!allowed()){stopSelf();return;}
         if(!MediaListener.recoveryAllowed(this))return;
-        long now=SystemClock.elapsedRealtime(),captured=MediaListener.lastCaptureElapsed;
+        watchdogChecks++;
+        long now=SystemClock.elapsedRealtime(),uptime=SystemClock.uptimeMillis(),captured=MediaListener.lastCaptureElapsed;
         boolean stale=!MonitoringPolicy.freshCapture(captured>=0,captured,now);
         boolean attempted=lastAttemptCapture!=-2&&lastAttemptCapture==captured;
-        if(MediaListener.listenerReady&&stale){
-            MediaListener.refreshCapture();
-            lastAttemptCapture=captured;
-        }else if(!stale)lastAttemptCapture=-2;
-        if(MonitoringPolicy.watchdogRebind(MediaListener.listenerReady,stale,attempted,now,lastRebind)){
+        if(MediaListener.listenerReady&&stale&&!attempted){
+            MediaListener.refreshCapture();watchdogRefreshes++;
+            lastAttemptCapture=captured;attemptUptime=uptime;
+        }else if(!stale||!MediaListener.listenerReady){lastAttemptCapture=-2;attemptUptime=-1;}
+        boolean gracePassed=attempted&&MonitoringPolicy.captureRecoveryGracePassed(uptime,attemptUptime);
+        if(MonitoringPolicy.watchdogRebind(MediaListener.listenerReady,stale,gracePassed,now,lastRebind)){
             lastRebind=now;
             // Rebind only with existing notification access. Never grant or bypass permissions.
             boolean requested=MediaListener.listenerReady&&stale?MediaListener.recoverStaleListener():MediaListener.requestRecovery(this);
-            if(requested)rebindRequests++;
+            if(requested){rebindRequests++;lastAttemptCapture=-2;attemptUptime=-1;}
         }
-        TivimateRefresh.tick(this);
+        // Guide auto-refresh has an hourly minimum interval, so checking once
+        // per minute is sufficient; manual refresh and guide data are unchanged.
+        if(MonitoringPolicy.due(now,lastGuideCheck,60000L)){lastGuideCheck=now;TivimateRefresh.tick(this);}
     }
     private final Runnable checkListener=new Runnable(){public void run(){if(!allowed()){stopSelf();return;}check();handler.postDelayed(this,MonitoringPolicy.WATCHDOG_MS);}};
     private final BroadcastReceiver wake=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){

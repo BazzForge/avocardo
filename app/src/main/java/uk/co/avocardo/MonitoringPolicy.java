@@ -7,7 +7,8 @@ final class MonitoringPolicy {
     // Android may defer timer execution while the display is off. Allow
     // ordinary scheduling jitter without requesting a wake lock or exemption.
     // Keep the application heartbeat and capture freshness bounds unchanged.
-    static final int MQTT_KEEPALIVE_SECONDS=60;
+    static final int MQTT_KEEPALIVE_SECONDS=120;
+    static final long CAPTURE_RECOVERY_AWAKE_GRACE_MS=15000L;
     static long captureDelay(boolean successful,boolean enabled,int matchingSessions,boolean readerEnabled,boolean eventsRegistered){
         // Keep the original cadence for uncertain captures, existing sessions,
         // TiviMate accessibility observations, and devices without callbacks.
@@ -32,6 +33,11 @@ final class MonitoringPolicy {
     static boolean ownsCapture(Object active,Object candidate){return candidate!=null&&active==candidate;}
     static boolean watchdogRebind(boolean ready,boolean stale,boolean attempted,long now,long lastRebind){
         return (!ready||stale&&attempted)&&due(now,lastRebind,REBIND_MIN_MS);
+    }
+    // Elapsed realtime includes suspended time; uptime does not. Give an
+    // already-bound listener actual awake execution time before unbinding it.
+    static boolean captureRecoveryGracePassed(long uptime,long requestedUptime){
+        return requestedUptime>=0&&uptime>=requestedUptime&&uptime-requestedUptime>=CAPTURE_RECOVERY_AWAKE_GRACE_MS;
     }
     // Paused journals never record or publish; keep queue diagnostics bounded.
     static boolean pausedJournalCheckDue(long now,long last){return due(now,last,15000L);}

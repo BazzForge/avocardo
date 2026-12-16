@@ -34,6 +34,21 @@ public class MonitoringRecoveryTest {
   assertFalse(MonitoringPolicy.expediteReader(true,false,false));
   assertFalse(MonitoringPolicy.expediteReader(true,true,true));
  }
+ @Test public void staleListenerGetsAwakeRecoveryGrace(){
+  assertFalse(MonitoringPolicy.captureRecoveryGracePassed(1000,-1));
+  assertFalse(MonitoringPolicy.captureRecoveryGracePassed(1000,2000));
+  assertFalse(MonitoringPolicy.captureRecoveryGracePassed(15999,1000));
+  assertTrue(MonitoringPolicy.captureRecoveryGracePassed(16000,1000));
+  assertFalse(MonitoringPolicy.watchdogRebind(true,true,false,180000,-1));
+  assertTrue(MonitoringPolicy.watchdogRebind(true,true,true,180000,-1));
+  assertTrue(MonitoringPolicy.watchdogRebind(false,true,false,180000,-1));
+ }
+ @Test public void keepaliveDoesNotExtendMediaFreshness(){
+  assertEquals(120,MonitoringPolicy.MQTT_KEEPALIVE_SECONDS);
+  assertEquals(60000L,MonitoringPolicy.IDLE_HEARTBEAT_MS);
+  assertEquals(45000L,MonitoringPolicy.CAPTURE_MAX_AGE_MS);
+  assertFalse(MonitoringPolicy.freshCapture(true,0,45001));
+ }
  @Test public void retryHasCooldown(){
   assertTrue(MonitoringPolicy.due(100,-1,MonitoringPolicy.REBIND_MIN_MS));
   assertFalse(MonitoringPolicy.due(59999,0,MonitoringPolicy.REBIND_MIN_MS));
