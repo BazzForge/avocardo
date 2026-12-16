@@ -68,6 +68,7 @@ final class MqttBridge {
     private volatile MediaListener.Snapshot snapshot;
     private volatile boolean enabled=false;
     private volatile MqttClient client;
+    private final AtomicBoolean haBirthPending=new AtomicBoolean(false);
     private volatile boolean locatorSubscribed;
     private volatile boolean availabilityOnline;
     private boolean staleAdvertised,staleEpisodeActive;
@@ -174,8 +175,10 @@ final class MqttBridge {
     private void awaitFreshCapture(long now)throws Exception{
         waitingForCapture.set(true);
         if(!staleEpisodeActive){staleEpisodeActive=true;staleEpisodes.incrementAndGet();}
-        if(MonitoringPolicy.captureRefreshDue(now,lastCaptureRefresh)){
-            lastCaptureRefresh=now;MediaListener.refreshCapture();
+        // Do not repeat a refresh just because Android suspended the CPU.
+        long awake=android.os.SystemClock.uptimeMillis();
+        if(MonitoringPolicy.captureRefreshDue(awake,lastCaptureRefresh)){
+            lastCaptureRefresh=awake;MediaListener.refreshCapture();
         }
         // Stale playback is not a transport failure. Mark the device offline
         // and clear retained playback once, without tearing down its socket.
@@ -376,7 +379,12 @@ final class MqttBridge {
                 lastTransportLoss=safeFailure(cause);lastTransportLossWall=System.currentTimeMillis();
                 transportLosses.incrementAndGet();kick();
             }}
-            @Override public void messageArrived(String topic,MqttMessage message){locatorCommand(source,topic,message);}
+            @Override public void messageArrived(String topic,MqttMessage message){
+                if(client!=source||closed.get())return;
+                if(MonitoringPolicy.haBirth(topic,message.getPayload(),message.isRetained())){
+                    haBirthPending.set(true);kick();
+                }else locatorCommand(source,topic,message);
+            }
             @Override public void deliveryComplete(IMqttDeliveryToken token){}
         });
         MqttConnectOptions options=new MqttConnectOptions();options.setCleanSession(true);options.setConnectionTimeout(5);options.setKeepAliveInterval(MonitoringPolicy.MQTT_KEEPALIVE_SECONDS);
@@ -384,6 +392,9 @@ final class MqttBridge {
         if(uri.startsWith("ssl://"))options.setHttpsHostnameVerificationEnabled(true);
         options.setWill(base+"/availability","offline".getBytes(StandardCharsets.UTF_8),1,true);
         client.connect(options);connectionCount++;historyRefreshPending=true;artworkSent=false;lastState="";lastSemantic="";lastPublish=0;
+        // Optional standard HA birth topic. Custom birth topics or restricted
+        // broker ACLs retain the periodic discovery fallback.
+        try{client.subscribe("homeassistant/status",1);}catch(MqttException ignored){}
     }
     // Do not decrypt connection credentials while publication is disabled.
     // Offline journal observation is independent and remains before this gate.
@@ -439,17 +450,17 @@ final class MqttBridge {
             }else noNetworkPreviously=false;
             List<String> config=connectionSettings(prefs,enabled);
             if(config==null){
-                disconnect(true);configuration=null;lastDiscovery=-1;failures=0;nextRetry=0;waitingForCapture.set(false);lastCaptureRefresh=-1;staleEpisodeActive=false;
+                disconnect(true);configuration=null;lastDiscovery=-1;haBirthPending.set(false);failures=0;nextRetry=0;waitingForCapture.set(false);lastCaptureRefresh=-1;staleEpisodeActive=false;
                 MediaListener.mqttStatus=enabled&&prefs.getBoolean("mqtt_enabled",false)&&prefs.getBoolean("monitor",true)?"Set broker address":"Disabled";
                 return;
             }
             String uri=config.get(0),user=config.get(1),pass=config.get(2);
             if(!ConnectionChecks.validBroker(uri)){disconnect(true);MediaListener.mqttStatus="Use a valid ssl:// or tcp:// broker address with port";return;}
-            if(!config.equals(configuration)){disconnect(true);configuration=config;lastDiscovery=-1;failures=0;nextRetry=0;lastHistoryDownload=-1;historyRefreshPending=true;}
+            if(!config.equals(configuration)){disconnect(true);configuration=config;lastDiscovery=-1;haBirthPending.set(false);failures=0;nextRetry=0;lastHistoryDownload=-1;historyRefreshPending=true;}
             MediaListener.Snapshot s=snapshot;
             long now=android.os.SystemClock.elapsedRealtime();
             if(s==null||!MonitoringPolicy.freshCapture(s.state.has("captured_at_ms"),s.capturedElapsed,now)){awaitFreshCapture(now);return;}
-            waitingForCapture.set(false);lastCaptureRefresh=-1;staleEpisodeActive=false;
+            waitingForCapture.set(false);
             if(MonitoringPolicy.consumeRouteRecovery(routeChanged,now,lastRouteRecovery)){
                 // Android can report route/unblock events while the existing
                 // TCP connection remains healthy. Only expedite a lost connection.
@@ -462,10 +473,16 @@ final class MqttBridge {
             if(!publishingAllowed(config)){disconnect(true);return;}
             // HA discovery is retained. A short-lived transport reconnect to the
             // same configured destination does not require resending every entity.
-            // First connection, changed config, incomplete discovery or the normal
-            // five-minute refresh still sends the complete discovery set.
-            boolean refreshDiscovery=MonitoringPolicy.discoveryDue(android.os.SystemClock.elapsedRealtime(),lastDiscovery);
-            if(refreshDiscovery){discoveryRuns.incrementAndGet();discovery();}
+            // First connection, changed configuration, incomplete discovery,
+            // a fresh HA birth or a 30-minute fallback refresh the retained set.
+            long discoveryNow=android.os.SystemClock.elapsedRealtime();
+            boolean refreshDiscovery=MonitoringPolicy.discoveryDue(discoveryNow,lastDiscovery)
+                ||MonitoringPolicy.discoveryBirthDue(haBirthPending.get(),discoveryNow,lastDiscovery);
+            if(refreshDiscovery){
+                boolean birth=haBirthPending.getAndSet(false);
+                if(birth){artworkSent=false;availabilityOnline=false;lastState="";lastSemantic="";}
+                discoveryRuns.incrementAndGet();discovery();
+            }
             else if(fresh)discoverySkipped.incrementAndGet();
             reconcileLocator(refreshDiscovery);
             // Connection/discovery can block: read a fresh sample again before publishing.

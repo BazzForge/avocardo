@@ -50,7 +50,10 @@ final class MonitoringPolicy {
     // Preserve a working transport across route notifications. A disconnected
     // client may retry early on a usable route, with the existing cooldown.
     static boolean retryForRoute(boolean connected){return !connected;}
-    static boolean discoveryDue(long now,long completed){return due(now,completed,300000L);}
+    static final long DISCOVERY_REFRESH_MS=1800000L, DISCOVERY_BIRTH_MIN_MS=30000L;
+    static boolean discoveryDue(long now,long completed){return due(now,completed,DISCOVERY_REFRESH_MS);}
+    static boolean discoveryBirthDue(boolean pending,long now,long completed){return pending&&due(now,completed,DISCOVERY_BIRTH_MIN_MS);}
+    static boolean haBirth(String topic,byte[] payload,boolean retained){return !retained&&"homeassistant/status".equals(topic)&&java.util.Arrays.equals(payload,new byte[]{'o','n','l','i','n','e'});}
     static long mqttRetryDelay(int consecutiveFailures){
         return Math.min(300000L,3000L*(1L<<Math.min(Math.max(0,consecutiveFailures-1),7)));
     }

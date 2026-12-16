@@ -4,9 +4,21 @@ import static org.junit.Assert.*;
 public class MqttTransportPolicyTest {
  @Test public void discoveryIsBoundedForSameDestination(){
   assertTrue(MonitoringPolicy.discoveryDue(0,-1));
-  assertFalse(MonitoringPolicy.discoveryDue(299999,0));
-  assertTrue(MonitoringPolicy.discoveryDue(300000,0));
+  assertFalse(MonitoringPolicy.discoveryDue(300000,0));
+  assertFalse(MonitoringPolicy.discoveryDue(1799999,0));
+  assertTrue(MonitoringPolicy.discoveryDue(1800000,0));
   assertTrue(MonitoringPolicy.discoveryDue(1,100));
+ }
+ @Test public void birthRequestsAreExactAndRateLimited(){
+  byte[] online="online".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+  assertTrue(MonitoringPolicy.haBirth("homeassistant/status",online,false));
+  assertFalse(MonitoringPolicy.haBirth("homeassistant/status",online,true));
+  assertFalse(MonitoringPolicy.haBirth("other/status",online,false));
+  assertFalse(MonitoringPolicy.haBirth("homeassistant/status",new byte[0],false));
+  assertFalse(MonitoringPolicy.discoveryBirthDue(false,30000,0));
+  assertFalse(MonitoringPolicy.discoveryBirthDue(true,29999,0));
+  assertTrue(MonitoringPolicy.discoveryBirthDue(true,30000,0));
+  assertTrue(MonitoringPolicy.discoveryBirthDue(true,0,-1));
  }
  @Test public void failureCategoriesExcludeMessages(){
   org.eclipse.paho.client.mqttv3.MqttException error=new org.eclipse.paho.client.mqttv3.MqttException(32109,new java.net.SocketException("private broker: secret"));

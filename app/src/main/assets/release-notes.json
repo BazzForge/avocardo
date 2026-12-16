@@ -1,4 +1,9 @@
 {
+  "0.9.31": [
+    "Reduce full MQTT discovery refreshes from every 5 minutes to every 30 minutes, with a rate-limited refresh on standard Home Assistant startup messages and immediate initial/configuration discovery.",
+    "Rate-limit stale capture requests by actual awake time and keep stale episode accounting intact across discovery. Preserve 45-second media freshness and 120-second MQTT keepalive.",
+    "Includes all 0.9.29 Beta poster and performance improvements; no new permissions, wake locks or battery exemption."
+  ],
   "0.9.29": [
     "Add Plex main show and season posters as selectable Now Playing artwork, with episode artwork fallback and unchanged movie artwork. Requires compatible Home Assistant card and a matched Plex server lookup.",
     "Retain bounded credential-scoped poster caching, deduplicated MQTT artwork publication, and clear stale poster topics when monitoring becomes unavailable.",
