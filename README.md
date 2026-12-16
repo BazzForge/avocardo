@@ -73,6 +73,7 @@ Experimental functionality is subject to device compatibility and testing. Monit
 
 - Live playback information across multiple devices.
 - Film and TV posters, album artwork, descriptions, progress and timings.
+- Experimental Plex TV artwork choice (requires compatible Buddy and a matched Plex server lookup): main show poster by default, season poster or episode artwork, with automatic fallback. Existing movie and other media artwork is unchanged.
 - Playback and remote controls where supported.
 - Multiple media sources with source-specific appearance options.
 - Customisable layouts, colours, text sizes and visibility using a visual editor.

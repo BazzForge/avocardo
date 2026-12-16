@@ -23,8 +23,9 @@ final class MetadataEnricher {
     private static final Pattern SEASON=Pattern.compile("(?i)^season\\s+(\\d{1,3})$");
     private static final Pattern PLEX_ID=Pattern.compile("(?:^|/)library/metadata/([0-9]{1,12})(?=$|[/?#])");
     static final class Result {
-        final JSONObject data; final byte[] art; final long expires,weight;
-        Result(JSONObject data,byte[] art,long ttl){this.data=data;this.art=art;expires=System.currentTimeMillis()+ttl;weight=1024L+2L*data.toString().length()+(art==null?0:art.length);}
+        final JSONObject data; final byte[] art,showArt,seasonArt; final long expires,weight;
+        Result(JSONObject data,byte[] art,long ttl){this(data,art,null,null,ttl);}
+        Result(JSONObject data,byte[] art,byte[] showArt,byte[] seasonArt,long ttl){this.data=data;this.art=art;this.showArt=showArt;this.seasonArt=seasonArt;expires=System.currentTimeMillis()+ttl;weight=1024L+2L*data.toString().length()+(art==null?0:art.length)+(showArt==null?0:showArt.length)+(seasonArt==null?0:seasonArt.length);}
     }
     MetadataEnricher(Context c){prefs=SecureSettings.open(c);}
     synchronized void close(){closed=true;generation++;config="";pending="";cache.clear();worker.shutdownNow();}
@@ -56,7 +57,8 @@ final class MetadataEnricher {
         return ProviderConsent.enabled(prefs,"tvmaze_enabled",true)
             &&(!ProviderConsent.legacyProfile()||prefs.getBoolean("metadata_enabled",false));
     }
-    synchronized byte[] enrich(JSONObject s,byte[] art,String id){
+    byte[] enrich(JSONObject s,byte[] art,String id){return enrich(s,art,id,null);}
+    synchronized byte[] enrich(JSONObject s,byte[] art,String id,byte[][] plexPosters){
         boolean vod="TiviMate".equals(str(s,"app"))&&"vod".equals(str(s,"tivimate_mode"));
         boolean localPlex="Plex".equals(str(s,"app"))&&"local_overlay_progress".equals(str(s,"playback_evidence"));
         boolean external=ProviderConsent.enabled(prefs,"metadata_enabled",false),maze=mazeEnabled(prefs),plex=ProviderConsent.enabled(prefs,"plex_enabled",false);
@@ -85,6 +87,7 @@ final class MetadataEnricher {
         if(r!=null&&r.expires>System.currentTimeMillis()){
             for(Iterator<String> it=r.data.keys();it.hasNext();){String k=it.next();if(!r.data.isNull(k))put(s,k,r.data.opt(k));}
             if(art==null&&r.art!=null){art=r.art;put(s,"artwork_source",str(r.data,"metadata_source"));}
+            if(plexPosters!=null&&"Plex server".equals(str(r.data,"metadata_source"))&&"episode".equals(str(r.data,"content_type"))){plexPosters[0]=r.showArt;plexPosters[1]=r.seasonArt;}
             return art;
         }
         put(s,"metadata_status","lookup_pending");
@@ -103,7 +106,7 @@ final class MetadataEnricher {
                     throw new java.io.IOException("Provider configuration changed");
                 if(vod&&((!ProviderConsent.enabled(prefs,"metadata_enabled",false)&&!mazeEnabled(prefs))||!prefs.getBoolean("tivimate_vod_metadata_enabled",true)||!ProviderConsent.enabled(prefs,"tivimate_reader_enabled",false)||!prefs.getBoolean("tivimate_vod_reader_enabled",true)))throw new java.io.IOException("VOD lookup disabled");
                 if(localPlex&&!ProviderConsent.enabled(prefs,"plex_reader_enabled",false))throw new java.io.IOException("Plex reader disabled");
-                result=localPlex?vodEpisode(input,external,maze,tm):lookup(input,vod?null:id,external,maze,tm,plex&&!vod,pu,pt);
+                result=localPlex?vodEpisode(input,external,maze,tm):lookup(input,vod?null:id,external,maze,tm,plex&&!vod,pu,pt,gen);
             }
             catch(Exception e){result=message("lookup_error",120000);}
             synchronized(MetadataEnricher.this){if(gen==generation&&!closed)cache.put(key,result);pending="";}
@@ -111,11 +114,11 @@ final class MetadataEnricher {
         return art;
     }
     private static Result message(String status,long ttl){JSONObject o=new JSONObject();put(o,"metadata_status",status);return new Result(o,null,ttl);}
-    private static Result lookup(JSONObject s,String id,boolean external,boolean maze,String tm,boolean plex,String pu,String pt)throws Exception{
+    private Result lookup(JSONObject s,String id,boolean external,boolean maze,String tm,boolean plex,String pu,String pt,int gen)throws Exception{
         if("TiviMate".equals(str(s,"app"))&&"episode_candidate".equals(str(s,"content_type")))return vodEpisode(s,external,maze,tm);
         boolean attempted=false,failed=false;
         if(plex&&id!=null&&validPlexUrl(pu)&&!pt.isEmpty()){
-            attempted=true;try{Result r=plex(s,id,pu,pt);if(r!=null)return r;}catch(Exception e){failed=true;}
+            attempted=true;try{Result r=plex(s,id,pu,pt,gen);if(r!=null)return r;}catch(Exception e){failed=true;}
         }
         if(external&&!tm.isEmpty()){
             attempted=true;try{Result r=tmdb(s,tm);if(r!=null)return r;}catch(Exception e){failed=true;}
@@ -364,7 +367,18 @@ final class MetadataEnricher {
         }
         if(found==null)return null;int eid=found.optInt("id");JSONObject out=result("TVmaze","https://www.tvmaze.com/episodes/"+eid);put(out,"match_confidence","exact series + season + episode title");put(out,"episode_number",found.optInt("number"));put(out,"tvmaze_id",show.optInt("id"));put(out,"metadata_license","CC BY-SA");synopsis(out,found,"summary");copy(out,"release_date",found,"airdate");JSONArray genres=array(show,"genres");ArrayList<String> g=new ArrayList<>();for(int i=0;i<genres.length();i++)g.add(genres.optString(i));textIf(out,"genre",String.join(", ",g));JSONObject rating=found.optJSONObject("rating");if(rating!=null&&rating.optDouble("average",0)>0)put(out,"rating",rating.optDouble("average"));JSONObject img=found.optJSONObject("image");if(img==null)img=show.optJSONObject("image");String url=str(img,"medium");if(!url.startsWith("https://static.tvmaze.com/"))url="";return finish(out,url,null,null);
     }
-    private static Result plex(JSONObject s,String id,String origin,String token)throws Exception{
+    // Reuse bounded, credential-generation-scoped artwork entries across episodes.
+    // The existing weighted cache accounts for all retained image bytes.
+    private byte[] plexPoster(String root,String token,String path,int gen){
+        if(!validPlexThumb(path))return null;
+        String key="plex-poster|"+path;
+        synchronized(this){if(closed||gen!=generation)return null;Result cached=cache.get(key);if(cached!=null&&cached.expires>System.currentTimeMillis())return cached.art;}
+        byte[] image=art(root+path,"X-Plex-Token",token);
+        synchronized(this){if(closed||gen!=generation)return null;cache.put(key,new Result(new JSONObject(),image,image==null?120000:6*60*60*1000L));}
+        return image;
+    }
+    static boolean validPlexThumb(String path){return path!=null&&path.matches("/library/metadata/[0-9]+/(thumb|art)(/[0-9]+)?");}
+    private Result plex(JSONObject s,String id,String origin,String token,int gen)throws Exception{
         String root=origin.replaceAll("/+$","");JSONObject box=json(root+"/library/metadata/"+id,"X-Plex-Token",token).optJSONObject("MediaContainer");
         JSONObject d=array(box,"Metadata").optJSONObject(0);if(d==null||!id.equals(str(d,"ratingKey"))||!eq(str(s,"title"),str(d,"title")))return null;
         String type=str(d,"type");if("episode".equals(type)){if(!eq(str(s,"series_name"),str(d,"grandparentTitle"))||s.optInt("season_number",-1)!=d.optInt("parentIndex",-2))return null;}else if(!"movie".equals(type)||"episode".equals(str(s,"content_type")))return null;
@@ -377,6 +391,12 @@ final class MetadataEnricher {
                 if(show!=null&&showId.equals(str(show,"ratingKey"))&&"show".equals(str(show,"type"))&&eq(str(s,"series_name"),str(show,"title")))genre=names(array(show,"Genre"),"tag",null,null,8);
             }catch(Exception ignored){}
         }
-        textIf(out,"genre",genre);if(d.optDouble("rating",0)>0)put(out,"rating",d.optDouble("rating"));String thumb=str(d,"thumb");String url=thumb.matches("/library/metadata/[0-9]+/(thumb|art)(/[0-9]+)?")?root+thumb:"";return finish(out,url,"X-Plex-Token",token);
+        textIf(out,"genre",genre);if(d.optDouble("rating",0)>0)put(out,"rating",d.optDouble("rating"));String thumb=str(d,"thumb");String url=validPlexThumb(thumb)?root+thumb:"";
+        byte[] episodeArt=art(url,"X-Plex-Token",token),showArt=null,seasonArt=null;
+        if("episode".equals(type)){
+            showArt=plexPoster(root,token,str(d,"grandparentThumb"),gen);
+            seasonArt=plexPoster(root,token,str(d,"parentThumb"),gen);
+        }
+        return new Result(out,episodeArt,showArt,seasonArt,6*60*60*1000L);
     }
 }

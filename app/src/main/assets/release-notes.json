@@ -1,4 +1,9 @@
 {
+  "0.9.30": [
+    "Plex TV: choose main show poster, season poster or original episode artwork in the compatible Home Assistant Now Playing card. Show poster is the default when a matched Plex server lookup supplies it.",
+    "Automatic fallback to available artwork; existing movie and non-Plex artwork unchanged.",
+    "Poster-only stable-channel update based on 0.9.21. Experimental beta performance changes are not included."
+  ],
   "0.9.21": [
     "Experimental TiviMate guide selection: match focused programme and detail panel, require a matching selection event and transition into full-screen player before retaining details.",
     "Preserve matching banner descriptions and support a full-screen video surface with benign labels; discard ended or unverified hidden programme candidates. Guide selection is not playback proof.",

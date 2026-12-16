@@ -70,7 +70,7 @@ final class MqttBridge {
     private Boolean locatorDiscovered;
     private final android.os.Handler locatorHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private List<String> configuration;
-    private byte[] lastArtwork;
+    private byte[] lastArtwork,lastPlexShow,lastPlexSeason;
     private boolean artworkSent=false;
     private String lastState="", lastSemantic="";
     private MediaListener.Snapshot encodedSnapshot;
@@ -131,7 +131,7 @@ final class MqttBridge {
         historyWorker.shutdownNow();
         if(active==this)active=null;
         if(callbackRegistered){try{connectivity.unregisterNetworkCallback(networkCallback);}catch(Exception ignored){}callbackRegistered=false;networkCallbackActive=false;}
-        worker.execute(()->{try{disconnect(true);}finally{lastArtwork=null;lastState="";lastSemantic="";encodedSnapshot=null;encodedState="";encodedSemantic="";configuration=null;journal.close();}});worker.shutdown();
+        worker.execute(()->{try{disconnect(true);}finally{lastArtwork=null;lastPlexShow=null;lastPlexSeason=null;lastState="";lastSemantic="";encodedSnapshot=null;encodedState="";encodedSemantic="";configuration=null;journal.close();}});worker.shutdown();
     }
     // Household reads reuse the active authenticated MQTT connection.
     static JSONObject readHousehold(java.util.Map<String,String> query)throws Exception{
@@ -265,6 +265,10 @@ final class MqttBridge {
         }
         JSONObject image=common("artwork","Artwork").put("image_topic",base+"/artwork").put("content_type","image/jpeg");
         send("homeassistant/image/"+id+"/artwork/config",image.toString(),true);
+        for(String kind:new String[]{"plex_show_artwork","plex_season_artwork"}){
+            JSONObject poster=common(kind,kind.replace('_',' ')).put("image_topic",base+"/"+kind).put("content_type","image/jpeg");
+            send("homeassistant/image/"+id+"/"+kind+"/config",poster.toString(),true);
+        }
         lastDiscovery=System.currentTimeMillis();
     }
     private String locatorTopic(){return base+"/command/find_remote";}
@@ -399,6 +403,8 @@ final class MqttBridge {
                 encodedSemantic=state.toString();encodedSnapshot=s;
             }
             String canonical=encodedState,signature=encodedSemantic;
+            if(!artworkSent||!Arrays.equals(lastPlexShow,s.plexShowArtwork)){send(base+"/plex_show_artwork",s.plexShowArtwork==null?MediaListener.placeholder():s.plexShowArtwork,true);lastPlexShow=s.plexShowArtwork;}
+            if(!artworkSent||!Arrays.equals(lastPlexSeason,s.plexSeasonArtwork)){send(base+"/plex_season_artwork",s.plexSeasonArtwork==null?MediaListener.placeholder():s.plexSeasonArtwork,true);lastPlexSeason=s.plexSeasonArtwork;}
             if(fresh||!signature.equals(lastSemantic)||(!canonical.equals(lastState)&&now-lastPublish>=10000)||MonitoringPolicy.heartbeatDue(now,lastPublish)){
                 send(base+"/state",outbound.toString(),true);lastState=canonical;lastSemantic=signature;lastPublish=now;lastSentWall=System.currentTimeMillis();
             }
@@ -413,9 +419,9 @@ final class MqttBridge {
         locatorSubscribed=false;locatorDiscovered=null;
         locatorHandler.removeCallbacksAndMessages(null);
         journal.disconnected();
-        encodedSnapshot=null;encodedState="";encodedSemantic="";lastArtwork=null;
+        encodedSnapshot=null;encodedState="";encodedSemantic="";lastArtwork=null;lastPlexShow=null;lastPlexSeason=null;
         if(client==null)return;
-        try{if(client.isConnected()){send(base+"/availability","offline",true);if(clear){send(base+"/state","{}",true);send(base+"/artwork",MediaListener.placeholder(),true);}client.disconnect(1000);}}catch(Exception ignored){try{client.disconnectForcibly();}catch(Exception ignored2){}}
+        try{if(client.isConnected()){send(base+"/availability","offline",true);if(clear){send(base+"/state","{}",true);send(base+"/artwork",MediaListener.placeholder(),true);send(base+"/plex_show_artwork",MediaListener.placeholder(),true);send(base+"/plex_season_artwork",MediaListener.placeholder(),true);}client.disconnect(1000);}}catch(Exception ignored){try{client.disconnectForcibly();}catch(Exception ignored2){}}
         finally{try{client.close();}catch(Exception ignored){}client=null;}
     }
 }
