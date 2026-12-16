@@ -35,6 +35,11 @@ function plexExample(pref,extra={},images=plexImages){return mediaData({states:{
 check(plexExample("show").image,"/api/image_proxy/image.test_plex_show_artwork");
 check(plexExample("season").image,"/api/image_proxy/image.test_plex_season_artwork");
 check(plexExample("episode").image,"/api/image_proxy/image.test_artwork");
+for(const preference of ["show","season","episode"]){
+ check(plexExample(preference,{artwork_transition:true}).image,"");
+ check(plexExample(preference,{artwork_transition:true}).title,"Example");
+}
+check(mediaData({states:{"sensor.test":{state:"playing",attributes:{...plexState,app:"SmartTube",video_id:"vcTWltkrEFo",video_id_status:"identified",artwork_transition:true}},...plexImages}},config({entity:"sensor.test",artwork_entity:"image.test_artwork",smarttube_thumbnail_fallback:true}),testNow).image,"");
 check(plexExample("show",{plex_show_artwork_available:false}).image,"/api/image_proxy/image.test_plex_season_artwork");
 check(plexExample("show",{plex_show_artwork_available:false,plex_season_artwork_available:false}).image,"/api/image_proxy/image.test_artwork");
 check(plexExample("show",{content_type:"film"}).image,"/api/image_proxy/image.test_artwork");

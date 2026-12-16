@@ -105,14 +105,15 @@ function mediaData(h,c,now=Date.now()){
  const series=str(a.series_name),season=num(a.season_number),episode=num(a.episode_number);
  const date=str(a.release_date),year=str(a.release_year)||(/^\d{4}/.test(date)?date.slice(0,4):"");
  const artwork=h?.states?.[c.artwork_entity];const pic=artwork?.attributes?.entity_picture;
+ const artworkTransition=a.artwork_transition===true;
  // Only HA's own entity proxy; never fetch arbitrary media metadata URLs.
- let image=(session||vod)&&!live&&a.artwork_available===true&&artwork?.state!=="unavailable"&&typeof pic==="string"&&pic.startsWith("/api/image_proxy/")?pic:"";
+ let image=!artworkTransition&&(session||vod)&&!live&&a.artwork_available===true&&artwork?.state!=="unavailable"&&typeof pic==="string"&&pic.startsWith("/api/image_proxy/")?pic:"";
  let plexArtworkKind="";
- if(session&&!live&&source==="Plex"&&category==="episode"){
+ if(!artworkTransition&&session&&!live&&source==="Plex"&&category==="episode"){
   const order=c.plex_artwork==="episode"?[]:c.plex_artwork==="season"?["season","show"]:["show","season"];
   for(const kind of order){const poster=plexPosterImage(h,c,a,kind);if(poster){image=poster;plexArtworkKind=kind;break;}}
  }
- const externalThumbnail=!image&&!live?smartTubeThumbnail(a,c,session):"";
+ const externalThumbnail=!artworkTransition&&!image&&!live?smartTubeThumbnail(a,c,session):"";
  if(externalThumbnail)image=externalThumbnail;
  if(live&&c.channel_logos&&typeof a.tivimate_channel_logo_url==="string"){try{const u=new URL(a.tivimate_channel_logo_url);if(u.protocol==="https:"&&["i.imgur.com","upload.wikimedia.org"].includes(u.hostname)&&!u.username&&!u.password&&!u.search&&!u.hash&&!u.port)image=u.href}catch{}}
  return {plexHint:online&&!active?plexActivityHint(e,a,now):"",videoId:str(a.video_id),videoIdStatus:str(a.video_id_status),metadataSource:str(a.metadata_source),metadataLicense:str(a.metadata_license),metadataUrl:str(a.metadata_url),artworkSource:plexArtworkKind?"Plex server":externalThumbnail?"YouTube display thumbnail":str(a.artwork_source),plexArtworkKind,online,active,live,vod,source:live?"TiviMate":source,category:live?"live_tv":category,title:live?str(a.tivimate_programme_title)||str(a.tivimate_last_channel):str(a.episode_title)||str(a.film_title)||str(a.title),series:!live?[series,season!==null&&episode!==null?"S"+String(season).padStart(2,"0")+"E"+String(episode).padStart(2,"0"):""].filter(Boolean).join(" · "):"",year:live?"":year,runtime:clock(duration),genre:live?"":str(a.genre),artist:!live&&audioCategory(category)?str(a.artist):"",album:!live&&audioCategory(category)&&![str(a.title),str(a.artist)].some(v=>v.toLowerCase()===str(a.album).toLowerCase())?str(a.album):"",rating:live?"":str(a.rating),director:live?"":str(a.director),cast:live?"":str(a.cast),channel:live?str(a.tivimate_last_channel):"",schedule:live?[str(a.tivimate_programme_start_display)||str(a.tivimate_programme_start),str(a.tivimate_programme_end_display)||str(a.tivimate_programme_end)].filter(Boolean).join(" – "):"",next_programme:live?str(a.tivimate_next_programme):"",synopsis:live?str(a.tivimate_programme_description):str(a.synopsis)||str(a.description),duration,position,remaining,pct,timing_status:timing.includes("estimated")?"Estimated progress · playback not verified":timing.includes("last")||timing.includes("stale")?"Last observed · not live":timing.includes("observed")?"Observed timing · playback not verified":live?"Channel observed · playback not verified":"",image,playing:session&&(str(a.state)||e.state)==="playing",device:str(e?.attributes?.friendly_name).replace(/ state$/i,"")||"AvoCARDo",state:online?(active?"Active":"Idle"):"Offline"};
