@@ -88,6 +88,15 @@ public final class TivimateReader extends AccessibilityService {
     private static volatile boolean hiddenLiveLayout=false;
     private static volatile long liveVisibleAt=0;
     private static volatile String liveVisiblePackage="";
+    private static volatile boolean guideVisible=false;
+    private static volatile String guideSelectionStatus="awaiting_guide";
+    private static volatile int guideScanNodes=0,guideScanLabels=0;
+    private TivimateEpgSelection.Selection guideCandidate;
+    private long guideCandidateAt=0,activationAt=0;
+    private Rect activationBounds;
+    private int guideViewportLeft,guideViewportTop;
+    private boolean activationMatches;
+    private void clearGuideCandidate(){guideCandidate=null;guideCandidateAt=0;activationAt=0;activationBounds=null;activationMatches=false;}
     private static void invalidateLiveContext(){hiddenLiveLayout=false;liveVisibleAt=0;liveVisiblePackage="";}
     private final Runnable foregroundPoll=new Runnable(){public void run(){
         if(enabled())sample();
@@ -102,14 +111,15 @@ public final class TivimateReader extends AccessibilityService {
     private final SharedPreferences.OnSharedPreferenceChangeListener preferenceChanged=(p,k)->{
         if("tivimate_vod_reader_enabled".equals(k)&&!p.getBoolean(k,true)){vod=null;vodInferenceBreak="reader_disabled";}
         if(OPT_IN.equals(k)||"monitor".equals(k)||"monitor_tivimate".equals(k)){
-            if(!enabled()){clearObservation();cancelScan();}
+            if(!enabled()){clearObservation();clearGuideCandidate();cancelScan();}
         }
     };
     private static final class Observation {
         final String channel;final long wall,elapsed;
         final JSONObject programme;
-        final String zone;
-        Observation(String channel,JSONObject programme){this.channel=channel;this.programme=programme;wall=System.currentTimeMillis();elapsed=SystemClock.elapsedRealtime();zone=java.time.ZoneId.systemDefault().getId();}
+        final String zone,source;
+        Observation(String channel,JSONObject programme){this(channel,programme,"information_bar");}
+        Observation(String channel,JSONObject programme,String source){this.channel=channel;this.programme=programme;this.source=source;wall=System.currentTimeMillis();elapsed=SystemClock.elapsedRealtime();zone=java.time.ZoneId.systemDefault().getId();}
 
     }
     private static final class Label {
@@ -121,15 +131,28 @@ public final class TivimateReader extends AccessibilityService {
         return manager!=null&&manager.getCurrentModeType()==Configuration.UI_MODE_TYPE_TELEVISION;
     }
     private boolean enabled(){return prefs!=null&&prefs.getBoolean(OPT_IN,false)&&prefs.getBoolean("monitor",true)&&prefs.getBoolean("monitor_tivimate",true);}
-    static void clearObservation(){invalidateLiveContext();last=null;vod=null;vodInferenceBreak="reader_reset";vodNodes=vodLabels=vodTimeLabels=vodTitleLabels=vodSingleTimes=vodSlashLabels=vodAlignedMatches=0;vodVisible=false;vodStatus="awaiting_controls";scanStatus="awaiting_info_bar";scannedNodes=readableLabels=qualityLabels=0;scanWall=0;foregroundChecked=0;tiviForeground=false;infoBarVisible=false;foregroundPackage="";}
+    static void clearObservation(){invalidateLiveContext();guideVisible=false;guideSelectionStatus="awaiting_guide";guideScanNodes=guideScanLabels=0;last=null;vod=null;vodInferenceBreak="reader_reset";vodNodes=vodLabels=vodTimeLabels=vodTitleLabels=vodSingleTimes=vodSlashLabels=vodAlignedMatches=0;vodVisible=false;vodStatus="awaiting_controls";scanStatus="awaiting_info_bar";scannedNodes=readableLabels=qualityLabels=0;scanWall=0;foregroundChecked=0;tiviForeground=false;infoBarVisible=false;foregroundPackage="";}
     @Override protected void onServiceConnected(){
         super.onServiceConnected();
         prefs=SecureSettings.open(this);
         prefs.registerOnSharedPreferenceChangeListener(preferenceChanged);
-        connected=true;clearObservation();handler.removeCallbacks(foregroundPoll);handler.postDelayed(foregroundPoll,5000);
+        connected=true;clearObservation();clearGuideCandidate();handler.removeCallbacks(foregroundPoll);handler.postDelayed(foregroundPoll,5000);
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent event){
-        if(!enabled()||event==null||!allowedPackage(event.getPackageName())||scanPending)return;
+        if(!enabled()||event==null||!allowedPackage(event.getPackageName()))return;
+        int type=event.getEventType();
+        if(guideVisible&&(type==AccessibilityEvent.TYPE_VIEW_CLICKED||type==AccessibilityEvent.TYPE_VIEW_SELECTED)){
+            AccessibilityNodeInfo src=event.getSource();
+            if(src!=null)try{
+                if(allowedPackage(src.getPackageName())&&!src.isPassword()&&!src.isEditable()){
+                    Rect bounds=new Rect();src.getBoundsInScreen(bounds);
+                    bounds.offset(-guideViewportLeft,-guideViewportTop);
+                    activationBounds=bounds;activationAt=SystemClock.elapsedRealtime();
+                    activationMatches=guideCandidate!=null&&guideCandidate.cell.matches(bounds.left,bounds.top,bounds.right,bounds.bottom);
+                }
+            }finally{src.recycle();}
+        }
+        if(scanPending)return;
         scanPending=true;
         handler.postDelayed(sampleTask,Math.max(150,750-(SystemClock.elapsedRealtime()-lastScan)));
     }
@@ -145,19 +168,37 @@ public final class TivimateReader extends AccessibilityService {
             boolean priorVodVisible=vodVisible;
             infoBarVisible=false;vodVisible=false;hiddenLiveLayout=false;
             if(!tiviForeground){
-                invalidateLiveContext();
+                invalidateLiveContext();guideVisible=false;clearGuideCandidate();guideSelectionStatus="not_foreground";last=null;
                 vod=null;vodInferenceBreak="not_foreground";vodStatus="not_foreground";
                 if(prefs.getBoolean("tivimate_hidden_bar_estimate",false))last=null;
                 scanStatus="awaiting_info_bar";return;
             }
             Rect viewport=new Rect();root.getBoundsInScreen(viewport);
-            if(viewport.width()<240||viewport.height()<180){invalidateLiveContext();vod=null;vodInferenceBreak="unsupported_viewport";scanStatus="unsupported_viewport";return;}
+            if(viewport.width()<240||viewport.height()<180){invalidateLiveContext();guideVisible=false;clearGuideCandidate();last=null;vod=null;vodInferenceBreak="unsupported_viewport";scanStatus="unsupported_viewport";return;}
             ArrayList<Label> labels=new ArrayList<>();
             int[] visited={0};
             collect(root,viewport,labels,visited,0,root.getPackageName().toString());
             scannedNodes=visited[0];readableLabels=labels.size();qualityLabels=0;
             for(Label label:labels)if(badge(label.text))qualityLabels++;
             scanWall=System.currentTimeMillis();
+            ArrayList<TivimateEpgSelection.Cell> epg=new ArrayList<>();
+            int[] epgVisited={0};boolean[] surface={false};
+            collectGuide(root,viewport,epg,epgVisited,0,foregroundPackage,false,surface);
+            guideScanNodes=epgVisited[0];guideScanLabels=epg.size();
+            TivimateEpgSelection.Result guide=TivimateEpgSelection.match(epg,viewport.width(),viewport.height());
+            if(guide.guide){
+                guideVisible=true;guideViewportLeft=viewport.left;guideViewportTop=viewport.top;invalidateLiveContext();last=null;vod=null;vodInferenceBreak="guide_open";vodStatus="guide_open";
+                TivimateEpgSelection.Selection chosen=guide.selection;
+                if(chosen!=null){
+                    if(guideCandidate!=null&&(!guideCandidate.channel.equals(chosen.channel)||!guideCandidate.title.equals(chosen.title)||!guideCandidate.start.equals(chosen.start)||!guideCandidate.end.equals(chosen.end))){activationMatches=false;activationBounds=null;activationAt=0;}
+                    guideCandidate=chosen;guideCandidateAt=foregroundChecked;
+                    if(activationBounds!=null&&foregroundChecked-activationAt<=TivimateEpgSelection.HANDOFF_MS)
+                        activationMatches=chosen.cell.matches(activationBounds.left,activationBounds.top,activationBounds.right,activationBounds.bottom);
+                    guideSelectionStatus=activationMatches?"guide_selection_seen":"guide_focused_programme";
+                }else{clearGuideCandidate();guideSelectionStatus="guide_selection_unmatched";}
+                scanStatus="guide_open";return;
+            }
+            boolean guideJustClosed=guideVisible;guideVisible=false;
             // Quality badges also appear in the VOD player, so verify its distinct
             // title + elapsed/duration layout before accepting a live channel.
             boolean vodEnabled=prefs.getBoolean("tivimate_vod_reader_enabled",true);
@@ -173,7 +214,7 @@ public final class TivimateReader extends AccessibilityService {
                 fields=detectVod(controls,viewport);
             }
             if(fields!=null){
-                invalidateLiveContext();
+                invalidateLiveContext();clearGuideCandidate();guideSelectionStatus="vod_open";
                 vod=new VodObservation(fields,root.getPackageName().toString(),vod,priorVodVisible,blockers[0],!blockers[1]);
                 vodInferenceBreak=vod.pauseEvidence.lastReset;
                 vodVisible=true;last=null;vodStatus="controls_observed";scanStatus="vod_observed";return;
@@ -190,20 +231,76 @@ public final class TivimateReader extends AccessibilityService {
                 vod=null;vodInferenceBreak="live_tv";vodStatus="live_tv";infoBarVisible=true;
                 liveVisibleAt=foregroundChecked;liveVisiblePackage=foregroundPackage;
                 Observation prior=last;
-                if(prior==null||!prior.channel.equals(channel)||!prior.programme.toString().equals(p.toString()))last=new Observation(channel,p);
+                retainMatchingDescription(prior,channel,p);
+                clearGuideCandidate();guideSelectionStatus="information_bar";
+                if(prior==null||!"information_bar".equals(prior.source)||!prior.channel.equals(channel)||!prior.programme.toString().equals(p.toString()))last=new Observation(channel,p);
                 scanStatus="channel_observed";
             }else{
                 scanStatus=labels.isEmpty()?"no_visible_labels":"info_bar_not_matched";
                 // Empty, uncapped scans can retain a recent channel candidate, never prove playback.
-                hiddenLiveLayout=labels.isEmpty()&&controls.isEmpty()&&visited[0]<350&&(!vodEnabled||vodNodes<350);
-                if(!hiddenLiveLayout||!foregroundPackage.equals(liveVisiblePackage))invalidateLiveContext();
+                boolean complete=visited[0]<350&&labels.size()<100&&(!vodEnabled||vodNodes<350&&!blockers[1]);
+                boolean benign=true;for(Label label:labels)if(!badge(label.text)&&!label.text.matches("(?i)(live|now|\\d{1,2}:\\d{2})")){benign=false;break;}
+                hiddenLiveLayout=complete&&!blockers[0]&&controls.isEmpty()&&(labels.isEmpty()||(surface[0]&&benign));
+                if(guideJustClosed){
+                    if(guideCandidate!=null&&TivimateEpgSelection.handoff(false,hiddenLiveLayout&&epgVisited[0]<500&&epg.size()<160,activationMatches,guideCandidateAt,activationAt,foregroundChecked)){
+                        Observation selected=fromGuide(guideCandidate);
+                        if(selected!=null){last=selected;liveVisibleAt=foregroundChecked;liveVisiblePackage=foregroundPackage;guideSelectionStatus="guide_to_player_candidate";scanStatus="guide_to_player_candidate";}
+                        else guideSelectionStatus="guide_slot_not_current";
+                    }else guideSelectionStatus="guide_closed_without_verified_selection";
+                    clearGuideCandidate();
+                }
+                if(!hiddenLiveLayout||!foregroundPackage.equals(liveVisiblePackage)){invalidateLiveContext();last=null;}
                 if(vodEnabled){
                     vodInferenceBreak=blockers[0]?"buffering_indicator":blockers[1]?"incomplete_scan":"controls_interrupted";
                     if(blockers[0]||blockers[1]||!controls.isEmpty()||!labels.isEmpty()||vod==null||!vod.pkg.equals(root.getPackageName().toString())||SystemClock.elapsedRealtime()-vod.elapsed>=vodAgeLimit(vod,prefs))vod=null;
                     vodStatus=blockers[0]?"buffering_indicator_visible":blockers[1]?"incomplete_scan":vod!=null?(vod.advancing&&prefs.getBoolean("tivimate_vod_hidden_estimate",true)?"estimated_controls_hidden":"last_observation_controls_hidden"):controls.isEmpty()?"no_accessible_controls":vodTimeLabels==0?"timing_not_matched":"title_or_layout_not_matched";
                 }else{vod=null;vodInferenceBreak="reader_disabled";vodStatus="disabled";}
             }
-        }catch(Exception ignored){invalidateLiveContext();tiviForeground=false;infoBarVisible=false;foregroundPackage="";vod=null;vodStatus="scan_error";vodInferenceBreak="scan_error";scanStatus="scan_error";}finally{if(root!=null)root.recycle();}
+        }catch(Exception ignored){invalidateLiveContext();guideVisible=false;clearGuideCandidate();last=null;tiviForeground=false;infoBarVisible=false;foregroundPackage="";vod=null;vodStatus="scan_error";vodInferenceBreak="scan_error";scanStatus="scan_error";}finally{if(root!=null)root.recycle();}
+    }
+    private static void collectGuide(AccessibilityNodeInfo node,Rect screen,ArrayList<TivimateEpgSelection.Cell> cells,int[] visited,int depth,String pkg,boolean inheritedFocus,boolean[] surface){
+        if(node==null||depth>25||visited[0]++>=500||cells.size()>=160)return;
+        if(node.getPackageName()==null||!pkg.contentEquals(node.getPackageName())||node.isPassword()||node.isEditable())return;
+        String cls=node.getClassName()==null?"":node.getClassName().toString();
+        if(cls.contains("EditText")||cls.contains("WebView"))return;
+        Rect r=new Rect();node.getBoundsInScreen(r);
+        boolean visible=node.isVisibleToUser()&&r.width()>0&&r.height()>0&&Rect.intersects(r,screen);
+        if(visible&&(cls.contains("SurfaceView")||cls.contains("TextureView"))&&r.width()>=screen.width()*0.8&&r.height()>=screen.height()*0.8)surface[0]=true;
+        boolean focus=node.isFocused()||inheritedFocus;
+        if(visible){
+            CharSequence raw=node.getText();
+            if((raw==null||raw.length()==0)&&node.getChildCount()==0)raw=node.getContentDescription();
+            if(raw!=null&&raw.length()<=1200){
+                String text=raw.toString().replaceAll("[\\r\\n\\t]+"," ").trim();
+                if(TivimateEpgSelection.safeText(text)||text.matches("[0-9:–—−\\- ]{5,24}"))
+                    cells.add(new TivimateEpgSelection.Cell(text,r.left-screen.left,r.top-screen.top,r.right-screen.left,r.bottom-screen.top,focus));
+            }
+        }
+        boolean childFocus=focus&&r.width()<screen.width()*0.65&&r.height()<screen.height()*0.20;
+        for(int i=0;i<node.getChildCount()&&visited[0]<500&&cells.size()<160;i++){
+            AccessibilityNodeInfo child=node.getChild(i);
+            if(child!=null)try{collectGuide(child,screen,cells,visited,depth+1,pkg,childFocus,surface);}finally{child.recycle();}
+        }
+    }
+    private static Observation fromGuide(TivimateEpgSelection.Selection selection){
+        try{
+            long[] timing=TivimateEpgSelection.currentTiming(selection.start,selection.end,System.currentTimeMillis(),java.time.ZoneId.systemDefault());
+            if(timing==null)return null;
+            JSONObject p=new JSONObject().put("tivimate_programme_title",selection.title).put("tivimate_programme_start",selection.start).put("tivimate_programme_end",selection.end)
+                .put("tivimate_programme_duration_ms",timing[0]).put("tivimate_programme_remaining_ms",timing[1]).put("tivimate_programme_position_ms",timing[0]-timing[1]);
+            if(!selection.description.isEmpty())p.put("tivimate_programme_description",selection.description).put("tivimate_programme_description_source","TiviMate EPG selection");
+            return new Observation(selection.channel,p,"epg_selection");
+        }catch(Exception e){return null;}
+    }
+    private static void retainMatchingDescription(Observation prior,String channel,JSONObject p){
+        if(prior==null||!prior.channel.equals(channel))return;
+        try{
+            for(String k:new String[]{"tivimate_programme_title","tivimate_programme_start","tivimate_programme_end"})
+                if(p.optString(k).isEmpty()||!p.optString(k).equals(prior.programme.optString(k)))return;
+            if(!p.has("tivimate_programme_description")&&prior.programme.has("tivimate_programme_description"))
+                p.put("tivimate_programme_description",prior.programme.get("tivimate_programme_description"))
+                    .put("tivimate_programme_description_source",prior.programme.optString("tivimate_programme_description_source","Previous matching TiviMate observation"));
+        }catch(Exception ignored){}
     }
     private static void collect(AccessibilityNodeInfo node,Rect screen,ArrayList<Label> labels,int[] visited,int depth,String packageName){
         if(node==null||depth>25||visited[0]++>=350||labels.size()>=100)return;
@@ -555,6 +652,7 @@ public final class TivimateReader extends AccessibilityService {
                 last=null;state.put("tivimate_reader_status",opt?"permission_required":"disabled");return;
             }
             if(scanWall>0){state.put("tivimate_scan_nodes",scannedNodes);state.put("tivimate_scan_labels",readableLabels);state.put("tivimate_scan_badges",qualityLabels);state.put("tivimate_scan_at",java.time.Instant.ofEpochMilli(scanWall).toString());}
+            state.put("tivimate_epg_selection_status",guideSelectionStatus).put("tivimate_epg_scan_nodes",guideScanNodes).put("tivimate_epg_scan_labels",guideScanLabels);
             state.put("tivimate_vod_status",prefs.getBoolean("tivimate_vod_reader_enabled",true)?vodStatus:"disabled");
             state.put("tivimate_vod_scan_nodes",vodNodes).put("tivimate_vod_scan_labels",vodLabels).put("tivimate_vod_timing_labels",vodTimeLabels).put("tivimate_vod_title_labels",vodTitleLabels).put("tivimate_vod_single_times",vodSingleTimes).put("tivimate_vod_slash_labels",vodSlashLabels).put("tivimate_vod_aligned_matches",vodAlignedMatches);
             // Do not carry fallback pause history across native or competing media sessions.
@@ -607,18 +705,21 @@ public final class TivimateReader extends AccessibilityService {
                 }
                 return;
             }
-            if(seen==null){state.put("tivimate_reader_status",scanStatus);return;}
+            if(guideVisible||seen==null){state.put("tivimate_reader_status",scanStatus);return;}
             if(SystemClock.elapsedRealtime()-seen.elapsed>MAX_AGE){last=null;state.put("tivimate_reader_status","observation_expired");return;}
             long now=SystemClock.elapsedRealtime();
             boolean fresh=LiveTvPolicy.foregroundFresh(tiviForeground,foregroundChecked,now);
             boolean visible=LiveTvPolicy.visibleLive(tiviForeground,foregroundChecked,now,infoBarVisible,seen.channel!=null&&!seen.channel.isEmpty()&&allowedPackage(foregroundPackage));
             boolean extended=prefs.getBoolean("tivimate_hidden_bar_estimate",false)&&fresh;
             boolean hidden=TivimatePlaybackPolicy.hiddenLive(fresh,hiddenLiveLayout,liveVisiblePackage,foregroundPackage,liveVisibleAt,now,extended?MAX_AGE:TivimatePlaybackPolicy.LIVE_DEFAULT_MAX_AGE);
+            long seenAge=Math.max(0,now-seen.elapsed),seenRemaining=seen.programme.optLong("tivimate_programme_remaining_ms",-1);
+            if(!visible&&(!hidden||(seenRemaining>=0&&seenAge>=seenRemaining))){state.put("tivimate_reader_status","hidden_programme_unverified_or_ended");return;}
+            state.put("tivimate_programme_observation_source",seen.source);
             state.put("tivimate_foreground_status",fresh?"tivimate_foreground":"not_verified");
             state.put("tivimate_info_bar_status",fresh?(infoBarVisible?"visible":"hidden_or_unrecognised"):"not_verified");
             state.put("tivimate_reader_status",visible?"channel_observed":hidden?"last_channel_estimated":"last_channel_observed");
             if(visible||hidden)state.put("tivimate_mode","live_tv");
-            state.put("tivimate_live_evidence",visible?"visible_live_channel":hidden?"hidden_player_candidate":"last_observed_only");
+            state.put("tivimate_live_evidence",visible?"visible_live_channel":hidden?("epg_selection".equals(seen.source)?"epg_selection_candidate":"hidden_player_candidate"):"last_observed_only");
             state.put("tivimate_last_channel",seen.channel);
             // No media-session playback evidence: report the observed app/channel, not "playing".
             // Hidden layout may retain channel identity as a candidate, not confirmed playback.
@@ -639,7 +740,7 @@ public final class TivimateReader extends AccessibilityService {
             if(visible||hidden){
                 TivimateGuide.enrich(state,c,prefs,seen.channel,seen.wall,seen.programme);
                 ChannelLogos.append(state,c,prefs,seen.channel);
-                TivimateClock.append(state,seen.programme,seen.wall,seen.zone,prefs);
+                if(!"epg_selection".equals(seen.source)||"verified_xmltv".equals(state.optString("tivimate_programme_clock_source")))TivimateClock.append(state,seen.programme,seen.wall,seen.zone,prefs);
             }else{
                 // Preserve the historical channel/programme, but stop active estimates.
                 state.remove("tivimate_programme_remaining_ms");
@@ -673,8 +774,8 @@ public final class TivimateReader extends AccessibilityService {
 
         }catch(Exception ignored){}
     }
-    @Override public void onInterrupt(){clearObservation();cancelScan();}
-    @Override public boolean onUnbind(android.content.Intent intent){handler.removeCallbacks(foregroundPoll);connected=false;clearObservation();cancelScan();return super.onUnbind(intent);}
+    @Override public void onInterrupt(){clearObservation();clearGuideCandidate();cancelScan();}
+    @Override public boolean onUnbind(android.content.Intent intent){handler.removeCallbacks(foregroundPoll);connected=false;clearObservation();clearGuideCandidate();cancelScan();return super.onUnbind(intent);}
     @Override public void onDestroy(){
         handler.removeCallbacks(foregroundPoll);connected=false;clearObservation();cancelScan();
         if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(preferenceChanged);

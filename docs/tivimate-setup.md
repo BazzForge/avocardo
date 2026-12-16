@@ -136,3 +136,7 @@ Visible advancing positions can infer playing; stationary progress requires an u
 ## 7. Moving settings from phone to TV
 
 Use [QR pairing](phone-to-tv.md) to copy MQTT, Plex, TMDB/TVmaze, monitoring, TiviMate settings and the saved EPG connection together. Downloaded guide files, caches, Android permissions and device encryption keys are not transferred. Keep EPG credentials private.
+
+### Experimental guide selection (v0.9.21)
+
+On supported layouts, Buddy attempts to match the focused programme to its channel row and detail panel, then carries that information forward after a matching selection event and transition into the full-screen player. Merely browsing the guide does not count as watching. The result is a candidate, not confirmed playback. Only a current unambiguous schedule slot is accepted. Reopen the banner if the match fails. Hidden estimates remain bounded by the observation limit and programme end. Physical Shield testing is pending.

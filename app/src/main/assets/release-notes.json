@@ -1,4 +1,9 @@
 {
+  "0.9.21": [
+    "Experimental TiviMate guide selection: match focused programme and detail panel, require a matching selection event and transition into full-screen player before retaining details.",
+    "Preserve matching banner descriptions and support a full-screen video surface with benign labels; discard ended or unverified hidden programme candidates. Guide selection is not playback proof.",
+    "Added guide diagnostics and regression fixtures. Actual Shield accessibility layout requires testing."
+  ],
   "0.9.20": [
     "EPG connection settings are included by default when configured and can be restored alongside Plex, MQTT and other selected settings in one confirmation.",
     "Saved EPG URLs can be transferred independently of the receiving device’s download policy; supported HTTPS sources retain refresh preferences. Encrypted pairing and local HTTP approval remain unchanged.",
