@@ -4,6 +4,10 @@ AvoCARDo is an experimental test project, not a stable production release.
 Use a spare device or isolated Home Assistant configuration, with backups.
 A passed build is not a substitute for testing on your own hardware.
 
+## Choose the test channel
+
+Stable-channel releases and beta prereleases are both experimental. For beta testing, download the signed `-beta.apk` from [all releases](https://github.com/BazzForge/avocardo/releases) and update in place. In v0.9.32 Beta, the update preferences are grouped under **Diagnostics & updates → Software updates → Update settings**. Earlier compatible versions may display those preferences directly. Check that the offered version is on the intended channel: v0.9.32 can still offer a newer stable release when beta updates are enabled. Strict channel isolation is planned for a subsequent release.
+
 ## Compatibility evidence
 
 | Component | Evidence | Remaining limits |
@@ -34,6 +38,14 @@ Record the exact app version, Android/Core version, device category and pass/fai
 2. Use Check for updates and approve the native Android installer. Verify the exact new version, settings and history after reopening.
 3. With MQTT disconnected, opt into update alerts and confirm notification permission, delivery, no repeated alert for the same version and opt-out. A genuinely newer release is needed to verify delivery; otherwise record not tested.
 4. Check offline/failure behavior. Do not disable signature checks or install an unsigned replacement.
+
+### B2. Background performance and artwork
+
+1. Record the installed build/channel, persistent monitoring setting, battery optimisation setting, network type and whether the device is plugged in.
+2. Capture a **Performance snapshot** under Diagnostics & updates before and after an uninterrupted screen-off trial. Record elapsed time and battery percentages separately.
+3. Compare cumulative CPU time, connection-loss callbacks, stale captures, discovery runs, network byte counters and memory. Only compare counters within the same process and boot. A snapshot does not measure wakeups or app-specific battery drain. See the [performance baseline protocol](android-performance-baseline.md).
+4. Switch between Plex, TiviMate and SmartTube, and between different episodes or films. Verify the artwork matches the current source and media, or is absent while unavailable. Record incorrect artwork and the sequence that reproduced it.
+5. Check the compact update panel, release notes and optional settings disclosure. Test that update notifications do not install anything automatically.
 
 ### C. Android TV
 

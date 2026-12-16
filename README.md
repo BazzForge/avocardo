@@ -22,7 +22,7 @@
 
 Use AvoCARDo Buddy on its own for local history, or connect it to Home Assistant through MQTT for live media cards and combined household statistics. AvoCARDo consists of three independently installable components. It works alongside your existing media apps; it is not a media player or streaming service.
 
-[Getting started](#getting-started) · [Supported media sources](#supported-media-sources) · [Screenshots](#a-first-look) · [User guide](docs/quick-start.md) · [QR setup](#easy-setup-and-device-recovery) · [FAQ](#frequently-asked-questions)
+[Getting started](#getting-started) · [Release channels](#release-channels) · [Supported media sources](#supported-media-sources) · [Screenshots](#a-first-look) · [User guide](docs/quick-start.md) · [QR setup](#easy-setup-and-device-recovery) · [FAQ](#frequently-asked-questions)
 
 <a name="avocardo-now-playing"></a>
 
@@ -54,6 +54,7 @@ An Android and Android TV app that helps bridge the gap between media applicatio
 - [Your data, your home](#your-data-your-home)
 - [How it works](#how-it-works)
 - [Getting started](#getting-started)
+- [Release channels and updates](#release-channels)
 - [Set up once — QR pairing and device recovery](#easy-setup-and-device-recovery)
   - [Phone-to-TV QR setup](#set-up-on-your-phone-scan-your-tv-and-youre-ready)
   - [Saved devices and identity recovery](#saved-devices-and-identity-recovery)
@@ -144,6 +145,9 @@ The Home Assistant editor lets you adjust the layout, colours and visible media 
 
 ## <img src="docs/assets/avocado/features.png" width="38" alt=""> Recent improvements and testing
 
+- **Stable channel v0.9.30:** selectable Plex show and season posters with episode-artwork fallback. Use a compatible Now Playing card and configured Plex server; device acceptance is still required.
+- **Beta v0.9.32:** experimental background-efficiency changes, a 120-second MQTT keepalive, reduced scheduled discovery refreshes and a compact Software updates panel. Physical-device endurance testing remains in progress; no battery-life improvement is guaranteed.
+
 - **History (v0.6.9–v0.7.2):** CSV, PDF and JPG exports, selected cards, date ranges and matching chart colours.
 - **Installation and updates (v0.7.3–v0.7.6):** separate experimental HA packages, clean install and restart-upgrade checks, improved retry behaviour and Marketplace packaging preparation.
 - **Security and release checks (v0.7.7–v0.9.1):** stricter MQTT request parsing, privacy regression checks, APK asset integrity and exact dependency inventory review.
@@ -225,7 +229,7 @@ Choose the components that suit your setup. You don't need to install everything
 | Combined viewing and listening statistics | History, plus Buddy for Buddy-backed devices |
 | The full experience | Buddy, Now Playing and History |
 
-**[Download the signed Android APK from GitHub Releases](https://github.com/BazzForge/avocardo/releases/latest).** These are experimental test builds, not a stable release. Home Assistant users can follow the [step-by-step Home Assistant installation guide](docs/home-assistant-install.md) using the named source ZIP from the same release. Marketplace catalogue availability has not been verified.
+**[Download the signed Android APK from the stable release channel](https://github.com/BazzForge/avocardo/releases/latest).** Stable is a distribution channel, not a guarantee of production readiness. All builds remain experimental. Home Assistant users can follow the [step-by-step Home Assistant installation guide](docs/home-assistant-install.md) using the named source ZIP from the same release. Marketplace catalogue availability has not been verified.
 
 Start with the **[quick-start guide](docs/quick-start.md)**. See [media sources](docs/media-sources.md), [TiviMate setup](docs/tivimate-setup.md), [privacy and troubleshooting](docs/help-and-privacy.md) and [phone-to-TV pairing](docs/phone-to-tv.md) for additional help.
 
@@ -233,9 +237,24 @@ Start with the **[quick-start guide](docs/quick-start.md)**. See [media sources]
 
 **Experimental Shield Find remote:** On a compatible NVIDIA Shield, open **Diagnostics & updates → Shield remote locator**, test locally, then enable Find remote in Home Assistant. Buddy registers a button via MQTT while monitoring and MQTT are enabled. The updated Now Playing card can use this button automatically on the same device; existing script overrides are retained. Background activity launches may be blocked by Android, so a launch request does not confirm that the remote beeped. No ADB or additional integration is intended.
 
-**Buddy updates:** When a compatible update is detected, the Welcome page displays an **Update available** panel with a **Download & install** option. You can also check manually under **Diagnostics & updates → Software updates**.
+<a name="release-channels"></a>
 
-Enable **Notify me when an update is available** in that section for optional Android background alerts. No Home Assistant or MQTT is needed; checks are approximately every six hours when Android permits. Installation remains manual.
+### Release channels and updates
+
+Both channels are experimental. Start on an isolated test device and keep backups.
+
+| Channel | Where to download | Intended use |
+|---|---|---|
+| Stable | [Latest stable-channel release](https://github.com/BazzForge/avocardo/releases/latest) — `AvoCARDo-vX.Y.Z.apk` | More conservative updates; includes the matching source archive for Home Assistant |
+| Beta | [All releases](https://github.com/BazzForge/avocardo/releases) — choose a signed `-beta.apk` prerelease | Volunteer testing of newer changes; no automatic TV deployment |
+
+To try a beta, install the verified APK in place without uninstalling. The installed version label identifies a Beta build independently of your update preference. In compatible Buddy versions, enable **Receive beta updates** under **Diagnostics & updates → Software updates**; in v0.9.32 Beta, expand **Update settings** first.
+
+**Current release behaviour:** v0.9.32 and earlier beta-enabled updaters can offer a newer stable-channel build. Check the displayed release channel before accepting. Turning beta updates off checks stable releases only; it does not downgrade the installed app. Strict channel-only selection is a development change, not part of v0.9.32.
+
+When an update is available, Welcome and Software updates offer release notes and **Download & install**. The updater verifies package identity, version, signing identity and downloaded APK integrity before opening Android's installer. Installation is always manual on Buddy.
+
+Enable **Notify me when an update is available** for optional Android background alerts. Checks run approximately every six hours when Android permits, without Home Assistant or MQTT. For v0.9.32 Beta, this preference is under **Update settings**. See the [beta testing guide](docs/beta-testing.md) for acceptance checks.
 
 **Android TV and NVIDIA Shield:** Some buttons that open Android permissions or accessibility settings may not launch the expected system menu. If this happens, grant the relevant permissions manually through your device's normal Android settings. The [user guide](docs/quick-start.md) explains the steps.
 
@@ -334,7 +353,7 @@ Or create your own theme using the built-in colour editor, with individual colou
 
 Whether you prefer a minimalist media card or a comprehensive statistics dashboard, you can make AvoCARDo your own.
 
-**[Explore the visual showcase](docs/showcase.md)** — real device screenshots are planned; the existing artwork is illustrative.
+**[Explore the visual showcase](docs/showcase.md)** — examples include demonstration content and privacy-redacted interface captures, not compatibility certification.
 
 <a name="media-information-and-artwork"></a>
 
@@ -361,6 +380,16 @@ The four proposed music and podcast services below are planned, not currently av
 | [Apple Podcasts](https://podcasts.apple.com/) — **planned** | Supplementary podcast information |
 | Your configured Plex server | Additional media information |
 | Your configured XMLTV provider | Electronic Programme Guide information and available channel logos |
+
+### Plex: choose the artwork you want
+
+With v0.9.30 or a compatible later Buddy build and Now Playing card, a matched Plex server episode can provide separate show and season artwork. In the card editor, open **Artwork and poster → Plex TV artwork** and choose:
+
+- **TV show poster (default):** the series' main poster.
+- **Season poster:** the artwork for the current season.
+- **Episode thumbnail:** the existing artwork for that episode.
+
+Show and season preferences fall back to the other available poster, then existing media artwork. Films and other apps retain their existing artwork behaviour. The poster choice requires an enabled, matched Plex server lookup; a media session by itself may not expose show or season art. Update both components, refresh the dashboard and verify MQTT image discovery if the poster choices do not appear.
 
 ### YouTube and SmartTube: thumbnails and video titles
 

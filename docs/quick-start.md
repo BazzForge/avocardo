@@ -4,12 +4,12 @@ AvoCARDo is currently an experimental public test build. Start on a spare device
 
 ## 1. Install the signed app
 
-1. Open [GitHub Releases](https://github.com/BazzForge/avocardo/releases/latest).
-2. Download the named `AvoCARDo-vX.Y.Z.apk` asset, not the source ZIP. The release also provides SHA256SUMS for independent verification. Only use the official repository.
+1. Open the [latest stable-channel release](https://github.com/BazzForge/avocardo/releases/latest). For experimental beta testing, choose a signed prerelease from [all releases](https://github.com/BazzForge/avocardo/releases). Both channels remain experimental.
+2. Download the named `AvoCARDo-vX.Y.Z.apk` asset (or `AvoCARDo-vX.Y.Z-beta.apk` for a beta), not the source ZIP. The release also provides SHA256SUMS for independent verification. Only use the official repository.
 3. Transfer the APK to your Android phone, tablet or Android TV device (Android 8 or later). Open it using a trusted file manager and approve the system installer. If Android asks, allow installation from that specific source; disable that permission again when finished.
 4. Open AvoCARDo. Select **Get started · Setup guide** on Welcome. Choose **Use on this device only** or **Connect to Home Assistant**. The standalone route skips the broker form and offers optional local recording; it does not change previously saved MQTT settings.
 
-On later versions, use Welcome's update panel or **About and licences → Software updates → Check for updates**. The built-in updater checks the public release manifest, downloaded APK hash, package/version and signing identity before handing installation to Android. The installer still asks you to approve the update. Optional update notifications are separate from media access and do not require Home Assistant.
+Use Welcome's update panel or **Diagnostics & updates → Software updates → Check for updates**. In v0.9.32 Beta, expand **Update settings** to find the beta preference and notification controls. Check the offered release channel before installing: the current beta-enabled updater may offer a newer stable build. Switching preferences does not downgrade your installed app. The built-in updater checks the public release manifest, downloaded APK hash, package/version and signing identity before handing installation to Android. The installer still asks you to approve the update. Optional update notifications are separate from media access and do not require Home Assistant.
 
 ## 2. Choose how to use it
 
