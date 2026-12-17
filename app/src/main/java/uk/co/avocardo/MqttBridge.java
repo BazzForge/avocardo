@@ -202,7 +202,7 @@ final class MqttBridge {
         historyWorker.shutdownNow();
         if(active==this)active=null;
         if(callbackRegistered){try{connectivity.unregisterNetworkCallback(networkCallback);}catch(Exception ignored){}callbackRegistered=false;networkCallbackActive=false;}
-        worker.execute(()->{try{disconnect(true);}finally{lastArtwork=null;lastPlexShow=null;lastPlexSeason=null;lastState="";lastSemantic="";encodedSnapshot=null;encodedState="";encodedSemantic="";configuration=null;journal.close();}});worker.shutdown();
+        worker.execute(()->{try{disconnect(true);}finally{lastArtwork=null;lastPlexShow=null;lastPlexSeason=null;lastState="";lastSemantic="";encodedSnapshot=null;encodedState="";encodedSemantic="";configuration=null;((SecureSettings)prefs).clearMqttCredentials();journal.close();}});worker.shutdown();
     }
     // Household reads reuse the active authenticated MQTT connection.
     static JSONObject readHousehold(java.util.Map<String,String> query)throws Exception{
@@ -400,11 +400,14 @@ final class MqttBridge {
     // Offline journal observation is independent and remains before this gate.
     static List<String> connectionSettings(SharedPreferences prefs,boolean enabled){
         synchronized(prefs){
-            if(!enabled||!prefs.getBoolean("mqtt_enabled",false)||!prefs.getBoolean("monitor",true))return null;
-            String broker=prefs.getString("broker","").trim();
+            if(!enabled||!prefs.getBoolean("mqtt_enabled",false)||!prefs.getBoolean("monitor",true)){
+                if(prefs instanceof SecureSettings)((SecureSettings)prefs).clearMqttCredentials();
+                return null;
+            }
+            String broker=SecureSettings.readMqttString(prefs,"broker","").trim();
             if(broker.isEmpty())return null;
-            return Arrays.asList(broker,prefs.getString("username",""),
-                prefs.getString("password",""),prefs.getString("device_name",""));
+            return Arrays.asList(broker,SecureSettings.readMqttString(prefs,"username",""),
+                SecureSettings.readMqttString(prefs,"password",""),prefs.getString("device_name",""));
         }
     }
     private boolean publishingAllowed(List<String> expected){
@@ -469,7 +472,14 @@ final class MqttBridge {
                 else preservedRoutes.incrementAndGet();
             }
             boolean fresh=client==null||!client.isConnected();
-            if(fresh){if(now<nextRetry)return;disconnect(false);connect(uri,user,pass);}
+            if(fresh){
+                if(now<nextRetry)return;
+                // Never establish a new transport solely from cached passwords.
+                // Revalidate with the current key and consent/configuration.
+                ((SecureSettings)prefs).clearMqttCredentials();
+                if(!config.equals(connectionSettings(prefs,enabled))){disconnect(true);return;}
+                disconnect(false);connect(uri,user,pass);
+            }
             if(!publishingAllowed(config)){disconnect(true);return;}
             // HA discovery is retained. A short-lived transport reconnect to the
             // same configured destination does not require resending every entity.
@@ -537,3 +547,4 @@ final class MqttBridge {
         finally{try{client.close();}catch(Exception ignored){}client=null;}
     }
 }
+

@@ -82,13 +82,13 @@ final class OfflineSync {
                 if(!MonitoringPolicy.pausedJournalCheckDue(elapsed,lastPausedCheck))return;
                 lastPausedCheck=elapsed;
                 status="Offline recording paused — enrolled history remains journal-only";
-                load(prefs.getString("broker","").trim(),prefs.getString("username",""));
+                load(SecureSettings.readMqttString(prefs,"broker","").trim(),SecureSettings.readMqttString(prefs,"username",""));
                 // Refresh even if the previous active check was recent.
                 lastStatsElapsed=-1;stats(now);
                 return;
             }
             lastPausedCheck=-1;
-            load(prefs.getString("broker","").trim(),prefs.getString("username",""));stats(now);
+            load(SecureSettings.readMqttString(prefs,"broker","").trim(),SecureSettings.readMqttString(prefs,"username",""));stats(now);
             if(token==null){status="Waiting for Home Assistant approval";resetAnchor();return;}
             status=confirmed?"Offline journal ready":"Recording locally — waiting for sync";
             if(!monitoring||sample==null||!MonitoringPolicy.freshCapture(sample.state.has("captured_at_ms"),sample.capturedElapsed,SystemClock.elapsedRealtime())){resetAnchor();return;}
@@ -131,7 +131,7 @@ final class OfflineSync {
     }
     void sync(MqttClient client,String broker,String username){
         if(!opted()||!prefs.getBoolean("mqtt_enabled",false)||client==null||!client.isConnected())return;
-        if(!broker.equals(prefs.getString("broker","").trim())||!username.equals(prefs.getString("username","")))return;
+        if(!broker.equals(SecureSettings.readMqttString(prefs,"broker","").trim())||!username.equals(SecureSettings.readMqttString(prefs,"username","")))return;
         try{
             // Bind the handshake and queue to the authenticated connection's route.
             load(broker,username);
@@ -174,3 +174,4 @@ final class OfflineSync {
     }
     void close(){disconnected();store.close();}
 }
+

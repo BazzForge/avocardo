@@ -27,6 +27,8 @@ final class SecureSettings implements SharedPreferences {
     private final Keys keys;
     private boolean initialized,failed;
     private SecretKey key;
+    private final MqttCredentialCache mqttCredentials=new MqttCredentialCache();
+    private long decryptAttempts;
     static synchronized SecureSettings open(Context c){
         if(instance==null)instance=new SecureSettings(c.getApplicationContext().getSharedPreferences("settings",Context.MODE_PRIVATE),new AndroidKeys());
         return instance;
@@ -51,6 +53,7 @@ final class SecureSettings implements SharedPreferences {
         finally{Arrays.fill(plain,(byte)0);}
     }
     private String decrypt(String name,String encoded)throws Exception{
+        decryptAttempts++;
         String[] parts=encoded.split(":",-1);if(parts.length!=2)throw new Unavailable();
         byte[] iv=Base64.decode(parts[0],Base64.NO_WRAP),body=Base64.decode(parts[1],Base64.NO_WRAP);
         if(iv.length!=12||body.length<16)throw new Unavailable();
@@ -58,7 +61,11 @@ final class SecureSettings implements SharedPreferences {
         byte[] plain=c.doFinal(body);try{return new String(plain,StandardCharsets.UTF_8);}finally{Arrays.fill(plain,(byte)0);}
     }
     private boolean hasEncrypted(){for(String n:PROTECTED)if(raw.contains(PREFIX+n))return true;return false;}
-    private void fail(){failed=true;initialized=false;key=null;}
+    private void fail(){mqttCredentials.clear();failed=true;initialized=false;key=null;}
+    synchronized void clearMqttCredentials(){mqttCredentials.clear();}
+    synchronized long decryptAttempts(){return decryptAttempts;}
+    synchronized long mqttCredentialCacheHits(){return mqttCredentials.hits();}
+    synchronized long mqttCredentialCacheMisses(){return mqttCredentials.misses();}
     synchronized boolean ready(){
         if(failed)return false;
         if(initialized)return true;
@@ -92,6 +99,7 @@ final class SecureSettings implements SharedPreferences {
     private void requireReady(){if(!ready())throw new Unavailable();}
     synchronized boolean resetCredentials(){
         // Explicit recovery only. Never delete identity or unrelated preferences.
+        mqttCredentials.clear();
         try{
             SharedPreferences.Editor e=raw.edit();
             for(String n:PROTECTED)e.remove(n).remove(PREFIX+n);
@@ -117,6 +125,25 @@ final class SecureSettings implements SharedPreferences {
         requireReady();
         try{return raw.contains(PREFIX+name)?decrypt(name,raw.getString(PREFIX+name,"")):fallback;}
         catch(Exception e){fail();throw new Unavailable();}
+    }
+    // Only the background MQTT/journal paths use the bounded cache. Explicit UI,
+    // export, backup and other protected reads keep their normal decrypt path.
+    static String readMqttString(SharedPreferences prefs,String name,String fallback){
+        return prefs instanceof SecureSettings
+            ?((SecureSettings)prefs).mqttString(name,fallback):prefs.getString(name,fallback);
+    }
+    private synchronized String mqttString(String name,String fallback){
+        if(!MqttCredentialCache.supports(name))throw new IllegalArgumentException("Not an MQTT credential");
+        requireReady();
+        // Offline journal observation must still work with publication disabled.
+        // Do not retain cached values when MQTT or monitoring is turned off.
+        if(!getBoolean("mqtt_enabled",false)||!getBoolean("monitor",true)){
+            mqttCredentials.clear();return getString(name,fallback);
+        }
+        try{
+            String ciphertext=raw.contains(PREFIX+name)?raw.getString(PREFIX+name,""):null;
+            return mqttCredentials.read(name,ciphertext,fallback,android.os.SystemClock.elapsedRealtime(),this::decrypt);
+        }catch(Exception e){fail();throw new Unavailable();}
     }
     @Override public synchronized boolean contains(String n){return PROTECTED.contains(n)?ready()&&raw.contains(PREFIX+n):raw.contains(n);}
     @Override public synchronized boolean getBoolean(String n,boolean d){if(NETWORK.contains(n)&&!ready())return false;
@@ -156,6 +183,11 @@ final class SecureSettings implements SharedPreferences {
         public boolean commit(){synchronized(SecureSettings.this){
             boolean sensitive=clear;
             for(String n:pending.keySet())if(PROTECTED.contains(n))sensitive=true;
+            boolean invalidate=sensitive||pending.containsKey("mqtt_enabled")||pending.containsKey("monitor");
+            // Clear on both sides of commit: preference listeners may re-enter
+            // reads during a synchronous write. Failed writes cannot retain a
+            // cached credential from either side of the attempted change.
+            if(invalidate)mqttCredentials.clear();
             if(sensitive&&!ready())return false;
             try{
                 SharedPreferences.Editor out=raw.edit();
@@ -180,9 +212,10 @@ final class SecureSettings implements SharedPreferences {
                 for(Map.Entry<String,String> e:verify.entrySet())if(!e.getValue().equals(decrypt(e.getKey(),raw.getString(PREFIX+e.getKey(),""))))throw new Unavailable();
                 return true;
             }catch(Exception ex){if(sensitive)fail();return false;}
-            finally{pending.clear();clear=false;}
+            finally{if(invalidate)mqttCredentials.clear();pending.clear();clear=false;}
         }}
         // Credential saves are synchronous, including callers using apply().
         public void apply(){commit();}
     }
 }
+

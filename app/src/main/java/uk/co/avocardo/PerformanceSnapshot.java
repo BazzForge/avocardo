@@ -26,6 +26,10 @@ final class PerformanceSnapshot {
         line(out,"Media capture attempts (process lifetime)",MediaListener.captureAttempts());
         line(out,"Plex reader scans (process lifetime)",PlexReader.scanAttempts());
         line(out,"TiviMate reader scans (process lifetime)",TivimateReader.scanAttempts());
+        SecureSettings secure=SecureSettings.open(context);
+        line(out,"Protected credential decrypt attempts (process lifetime)",secure.decryptAttempts());
+        line(out,"MQTT credential cache hits (process lifetime)",secure.mqttCredentialCacheHits());
+        line(out,"MQTT credential cache misses (process lifetime)",secure.mqttCredentialCacheMisses());
         out.append("\nMemory (current process)\n");
         try{
             Debug.MemoryInfo memory=new Debug.MemoryInfo();
@@ -41,7 +45,7 @@ final class PerformanceSnapshot {
         try{line(out,"Live Java threads (not CPU activity)",Thread.getAllStackTraces().size());}
         catch(RuntimeException unavailable){line(out,"Live Java threads","Unavailable");}
         out.append("\nOperating state\n");
-        SharedPreferences prefs=SecureSettings.open(context);
+        SharedPreferences prefs=secure;
         boolean monitor=prefs.getBoolean("monitor",true);
         MediaListener.Snapshot sample=MediaListener.latest;
         long age=sample==null?-1:SystemClock.elapsedRealtime()-sample.capturedElapsed;
@@ -107,3 +111,4 @@ final class PerformanceSnapshot {
         return out.toString();
     }
 }
+
