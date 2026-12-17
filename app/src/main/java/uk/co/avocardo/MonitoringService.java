@@ -20,6 +20,7 @@ public class MonitoringService extends Service {
     static int watchdogRefreshes(){return watchdogRefreshes;}
     static int rebindRequests(){return rebindRequests;}
     private boolean receiverRegistered=false;
+    private boolean retryNotice;
     private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
     static boolean authorized(Context c){return !revokedInProcess&&SecureSettings.open(c).getBoolean(MonitoringPolicy.AUTHORIZED,false);}
     static boolean running(){return running;}
@@ -53,11 +54,23 @@ public class MonitoringService extends Service {
             .put("monitoring_background_restricted",backgroundRestricted(c));}catch(Exception ignored){}
     }
     private boolean allowed(){
-        SharedPreferences p=SecureSettings.open(this);
-        return MonitoringPolicy.serviceAllowed(authorized(this),p.getBoolean("monitor",true),((SecureSettings)p).ready());
+        SecureSettings p=SecureSettings.open(this);
+        // Only an already-consented service may wait for a bounded recovery.
+        // Permanent failure, monitoring disabled or consent revoked still stop it.
+        return MonitoringPolicy.serviceAllowed(authorized(this),p.getBoolean("monitor",true),p.readyOrRetrying());
     }
     private void check(){
         if(!allowed()){stopSelf();return;}
+        boolean waiting=SecureSettings.open(this).retryPending();
+        if(waiting!=retryNotice){
+            retryNotice=waiting;
+            try{
+                if(Build.VERSION.SDK_INT<33||checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)==android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    getSystemService(NotificationManager.class).notify(42,notification(waiting));
+            }
+            catch(RuntimeException ignored){}
+        }
+        // Do not do watchdog, rebind or guide work until storage is ready.
         if(!MediaListener.recoveryAllowed(this))return;
         watchdogChecks++;
         long now=SystemClock.elapsedRealtime(),uptime=SystemClock.uptimeMillis(),captured=MediaListener.lastCaptureElapsed;
@@ -81,22 +94,27 @@ public class MonitoringService extends Service {
     private final Runnable checkListener=new Runnable(){public void run(){if(!allowed()){stopSelf();return;}check();handler.postDelayed(this,MonitoringPolicy.WATCHDOG_MS);}};
     private final BroadcastReceiver wake=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){
         if(!running||!allowed())return;
-        MediaListener.refreshCapture();handler.removeCallbacks(checkListener);handler.post(checkListener);
+        if(MediaListener.recoveryAllowed(MonitoringService.this))MediaListener.refreshCapture();
+        handler.removeCallbacks(checkListener);handler.post(checkListener);
     }};
     @Override public IBinder onBind(Intent intent){return null;}
+    private Notification notification(boolean waiting){
+        PendingIntent open=PendingIntent.getActivity(this,1,new Intent(this,MainActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent stop=PendingIntent.getService(this,2,new Intent(this,MonitoringService.class).setAction(STOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Builder(this,CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle("AvoCARDo background monitoring")
+            .setContentText(waiting?"Secure storage temporarily unavailable; waiting to retry.":"Watching your selected media apps and sending updates if connected.")
+            .setContentIntent(open).setOngoing(true).setShowWhen(false).setOnlyAlertOnce(true)
+            .addAction(new Notification.Action.Builder(null,"Stop persistent service",stop).build()).build();
+    }
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         if(intent!=null&&STOP.equals(intent.getAction())){stop(this);stopSelf();return START_NOT_STICKY;}
         if(!allowed()){stopSelf();return START_NOT_STICKY;}
         NotificationManager manager=getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(CHANNEL,"AvoCARDo monitoring",NotificationManager.IMPORTANCE_LOW));
-        PendingIntent open=PendingIntent.getActivity(this,1,new Intent(this,MainActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        PendingIntent stop=PendingIntent.getService(this,2,new Intent(this,MonitoringService.class).setAction(STOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        Notification n=new Notification.Builder(this,CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("AvoCARDo background monitoring")
-            .setContentText("Watching your selected media apps and sending updates if connected.")
-            .setContentIntent(open).setOngoing(true).setShowWhen(false)
-            .addAction(new Notification.Action.Builder(null,"Stop persistent service",stop).build()).build();
+        retryNotice=SecureSettings.open(this).retryPending();
+        Notification n=notification(retryNotice);
         if(Build.VERSION.SDK_INT>=34)startForeground(42,n,android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(42,n);
         if(!running){running=true;starts++;}
@@ -104,7 +122,7 @@ public class MonitoringService extends Service {
             IntentFilter f=new IntentFilter(Intent.ACTION_SCREEN_ON);f.addAction(Intent.ACTION_USER_PRESENT);
             try{if(Build.VERSION.SDK_INT>=33)registerReceiver(wake,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(wake,f);receiverRegistered=true;}catch(Exception ignored){}
         }
-        MediaListener.refreshCapture();
+        if(MediaListener.recoveryAllowed(this))MediaListener.refreshCapture();
         handler.removeCallbacks(checkListener);handler.post(checkListener);
         // Android may recreate this already-authorized foreground service with a null intent.
         return START_STICKY;
@@ -115,3 +133,4 @@ public class MonitoringService extends Service {
         stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();
     }
 }
+

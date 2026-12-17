@@ -16,7 +16,7 @@ class MqttCredentialCacheWiring(unittest.TestCase):
         self.assertLess(background.index("requireReady();"), background.index("mqttCredentials.read"))
         self.assertIn('!getBoolean("mqtt_enabled",false)||!getBoolean("monitor",true)', background)
         self.assertIn("mqttCredentials.clear();return getString(name,fallback)", background)
-        self.assertIn("catch(Exception e){fail();throw new Unavailable();}", background)
+        self.assertIn("catch(Exception e){failRead(e);throw new Unavailable();}", background)
 
     def test_failure_reset_and_sensitive_commits_clear_cache(self):
         source = (JAVA / "SecureSettings.java").read_text()

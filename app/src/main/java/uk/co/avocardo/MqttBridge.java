@@ -432,7 +432,12 @@ final class MqttBridge {
     private void cycle(){
         if(closed.get())return;
         try{
-            if(!((SecureSettings)prefs).ready()){disconnect(false);MediaListener.mqttStatus="Secure credential storage unavailable";return;}
+            if(!((SecureSettings)prefs).ready()){
+                disconnect(false);
+                MediaListener.mqttStatus=((SecureSettings)prefs).retryPending()
+                    ?"Secure credential storage temporarily unavailable — retry pending":"Secure credential storage unavailable";
+                return;
+            }
             if(!id.equals(prefs.getString("device_id",null))){disconnect(true);return;}
             journal.observe(snapshot,enabled&&prefs.getBoolean("monitor",true));
             // Observe and persist journal intervals first, even with radios off.

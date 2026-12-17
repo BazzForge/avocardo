@@ -25,15 +25,25 @@ final class SecureSettings implements SharedPreferences {
     private final SharedPreferences raw;
     interface Keys { SecretKey existing() throws Exception; SecretKey create() throws Exception; void delete() throws Exception; }
     private final Keys keys;
-    private boolean initialized,failed;
+    private final java.util.function.LongSupplier elapsed;
+    private final java.util.function.ToLongFunction<Throwable> retryHint;
+    private boolean initialized;
     private SecretKey key;
     private final MqttCredentialCache mqttCredentials=new MqttCredentialCache();
+    private final KeystoreRetryState recovery=new KeystoreRetryState();
     private long decryptAttempts;
     static synchronized SecureSettings open(Context c){
         if(instance==null)instance=new SecureSettings(c.getApplicationContext().getSharedPreferences("settings",Context.MODE_PRIVATE),new AndroidKeys());
         return instance;
     }
-    SecureSettings(SharedPreferences raw,Keys keys){this.raw=raw;this.keys=keys;}
+    SecureSettings(SharedPreferences raw,Keys keys){
+        this(raw,keys,android.os.SystemClock::elapsedRealtime,KeystoreFailureClassifier::retryHint);
+    }
+    // Clock and retry classification seams for deterministic fault injection.
+    SecureSettings(SharedPreferences raw,Keys keys,java.util.function.LongSupplier elapsed,
+                   java.util.function.ToLongFunction<Throwable> retryHint){
+        this.raw=raw;this.keys=keys;this.elapsed=elapsed;this.retryHint=retryHint;
+    }
     static final class Unavailable extends IllegalStateException { Unavailable(){super("Secure credential storage unavailable");} }
     private static final class AndroidKeys implements Keys {
         private KeyStore store()throws Exception{KeyStore k=KeyStore.getInstance("AndroidKeyStore");k.load(null);return k;}
@@ -61,14 +71,30 @@ final class SecureSettings implements SharedPreferences {
         byte[] plain=c.doFinal(body);try{return new String(plain,StandardCharsets.UTF_8);}finally{Arrays.fill(plain,(byte)0);}
     }
     private boolean hasEncrypted(){for(String n:PROTECTED)if(raw.contains(PREFIX+n))return true;return false;}
-    private void fail(){mqttCredentials.clear();failed=true;initialized=false;key=null;}
+    // Writes and resets with an uncertain outcome, and unsupported failures,
+    // remain permanently failed for this process. Only safe reads/reopen retry.
+    private void fail(){mqttCredentials.clear();initialized=false;key=null;recovery.failed(KeystoreRetryState.NO_RETRY,0L);}
+    private void failRead(Exception failure){
+        mqttCredentials.clear();initialized=false;key=null;
+        long hint=KeystoreRetryState.NO_RETRY;
+        try{hint=retryHint.applyAsLong(failure);}catch(RuntimeException|LinkageError ignored){}
+        recovery.failed(hint,elapsed.getAsLong());
+    }
     synchronized void clearMqttCredentials(){mqttCredentials.clear();}
     synchronized long decryptAttempts(){return decryptAttempts;}
     synchronized long mqttCredentialCacheHits(){return mqttCredentials.hits();}
     synchronized long mqttCredentialCacheMisses(){return mqttCredentials.misses();}
+    synchronized boolean retryPending(){return recovery.pending();}
+    synchronized boolean readyOrRetrying(){return ready()||recovery.pending();}
+    synchronized long secureRetryAttempts(){return recovery.attempts();}
+    synchronized long secureRecoveries(){return recovery.recoveries();}
+    synchronized String secureStorageStatus(){
+        return initialized?"Ready":recovery.pending()?"Temporary failure — retry pending":recovery.terminal()?"Unavailable":"Not opened";
+    }
     synchronized boolean ready(){
-        if(failed)return false;
         if(initialized)return true;
+        if(!recovery.mayAttempt(elapsed.getAsLong()))return false;
+        recovery.attempting();
         try{
             key=keys.existing();
             if(key==null){if(hasEncrypted())throw new Unavailable();key=keys.create();}
@@ -93,8 +119,8 @@ final class SecureSettings implements SharedPreferences {
                 for(String n:expected.keySet())cleanup.remove(n);
                 if(!cleanup.commit())throw new Unavailable();
             }
-            initialized=true;return true;
-        }catch(Exception e){fail();return false;}
+            initialized=true;recovery.succeeded();return true;
+        }catch(Exception e){failRead(e);return false;}
     }
     private void requireReady(){if(!ready())throw new Unavailable();}
     synchronized boolean resetCredentials(){
@@ -105,11 +131,24 @@ final class SecureSettings implements SharedPreferences {
             for(String n:PROTECTED)e.remove(n).remove(PREFIX+n);
             for(String n:NETWORK)e.putBoolean(n,false);
             if(!e.commit())throw new Unavailable();
-            keys.delete();initialized=false;failed=false;key=null;
+            keys.delete();initialized=false;recovery.reset();key=null;
             return ready();
         }catch(Exception ex){fail();return false;}
     }
+    private synchronized int recoveryMode(){return ready()?0:recovery.pending()?1:2;}
     void showRecovery(Activity a){
+        // If another existing caller already recovered, reopen without
+        // revoking consent or showing a destructive reset option.
+        int mode=recoveryMode();
+        if(mode==0){a.recreate();return;}
+        if(mode==1){
+            new AlertDialog.Builder(a).setTitle("Secure settings temporarily unavailable")
+                .setMessage("Android reported a temporary secure-storage error. Saved credentials are still protected; credential-dependent network activity is blocked until secure storage can be reopened. Wait a little, then retry. Your settings will not be reset.")
+                .setNegativeButton("Close",(d,w)->a.finish())
+                .setPositiveButton("Try again",(d,w)->a.recreate())
+                .setCancelable(false).show();
+            return;
+        }
         MonitoringService.stop(a);
         new AlertDialog.Builder(a).setTitle("Secure settings unavailable")
             .setMessage("Saved credentials could not be opened safely. MQTT and credential-dependent lookups are blocked. Close and restart the app first. If the device key is permanently unavailable, you can reset connection credentials, then enter them again or restore a portable encrypted backup. Device identity and other preferences are kept.")
@@ -124,7 +163,7 @@ final class SecureSettings implements SharedPreferences {
         if(!PROTECTED.contains(name))return raw.getString(name,fallback);
         requireReady();
         try{return raw.contains(PREFIX+name)?decrypt(name,raw.getString(PREFIX+name,"")):fallback;}
-        catch(Exception e){fail();throw new Unavailable();}
+        catch(Exception e){failRead(e);throw new Unavailable();}
     }
     // Only the background MQTT/journal paths use the bounded cache. Explicit UI,
     // export, backup and other protected reads keep their normal decrypt path.
@@ -142,8 +181,8 @@ final class SecureSettings implements SharedPreferences {
         }
         try{
             String ciphertext=raw.contains(PREFIX+name)?raw.getString(PREFIX+name,""):null;
-            return mqttCredentials.read(name,ciphertext,fallback,android.os.SystemClock.elapsedRealtime(),this::decrypt);
-        }catch(Exception e){fail();throw new Unavailable();}
+            return mqttCredentials.read(name,ciphertext,fallback,elapsed.getAsLong(),this::decrypt);
+        }catch(Exception e){failRead(e);throw new Unavailable();}
     }
     @Override public synchronized boolean contains(String n){return PROTECTED.contains(n)?ready()&&raw.contains(PREFIX+n):raw.contains(n);}
     @Override public synchronized boolean getBoolean(String n,boolean d){if(NETWORK.contains(n)&&!ready())return false;
