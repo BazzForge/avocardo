@@ -47,6 +47,14 @@ Record the exact app version, Android/Core version, device category and pass/fai
 4. Switch between Plex, TiviMate and SmartTube, and between different episodes or films. Verify the artwork matches the current source and media, or is absent while unavailable. Record incorrect artwork and the sequence that reproduced it.
 5. Check the compact update panel, release notes and optional settings disclosure. Test that update notifications do not install anything automatically.
 
+### B3. v0.9.34 Beta diagnostic and credential checks
+
+1. After an in-place update, verify Beta version 0.9.34, retained settings and History, and MQTT availability on the normal home network. Do not reinstall or clear data.
+2. With the Technical diagnostics view closed, compare same-process Performance snapshots after an idle interval. Detailed diagnostic captures should not increase; normal media captures and MQTT activity should continue. Open the technical view, then request a full diagnostic report and verify a fresh detailed capture while monitoring is enabled. Close the view and verify detailed capture stops again. Full reports may contain private data; do not share them publicly.
+3. Verify successful MQTT playback state updates, Home Assistant availability, artwork, pause/resume/stop, History and export. Compare credential-cache counters and protected decryptions; these counters are not a direct battery measurement.
+4. Test Wi-Fi loss and reconnection on the test device, with the ordinary network/VPN settings. Verify queued history and availability recover; check that changing credential settings invalidates old cached credentials. Never deliberately corrupt or delete production Keystore entries to induce failure.
+5. Keep physical-device results separate from CI results. This beta is a manual Samsung test build, not an automatic Shield or stable deployment.
+
 ### C. Android TV
 
 Repeat A and B on a spare TV or Shield test profile/device. Navigate Welcome, setup, menu, History, update controls and export using only the remote. Verify which system permissions, installation dialogs and notification behavior are actually supported. Record any unavailable document picker separately.

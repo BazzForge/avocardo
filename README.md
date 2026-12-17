@@ -146,6 +146,7 @@ The Home Assistant editor lets you adjust the layout, colours and visible media 
 ## <img src="docs/assets/avocado/features.png" width="38" alt=""> Recent improvements and testing
 
 - **Stable channel v0.9.30:** selectable Plex show and season posters with episode-artwork fallback. Use a compatible Now Playing card and configured Plex server; device acceptance is still required.
+- **Beta v0.9.34:** on-demand detailed media diagnostics, short-lived in-memory MQTT credential reuse and bounded recovery from explicitly retryable Keystore failures. Existing functionality is retained by design; physical-device acceptance and measured battery savings remain pending.
 - **Beta v0.9.33:** strict update-channel separation, bounded artwork cleanup and queued-request guards, improved TV focus and recovery of incomplete MQTT discovery. Physical-device acceptance remains pending.
 - **Beta v0.9.32:** experimental background-efficiency changes, a 120-second MQTT keepalive, reduced scheduled discovery refreshes and a compact Software updates panel. Physical-device endurance testing remains in progress; no battery-life improvement is guaranteed.
 

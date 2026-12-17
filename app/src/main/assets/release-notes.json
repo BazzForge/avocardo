@@ -1,4 +1,11 @@
 {
+  "0.9.34": [
+    "Reduce repeated Android Keystore decryptions by reusing MQTT credentials in a short-lived, in-memory cache for background work. Credentials remain encrypted on disk.",
+    "Recover from explicitly retryable Keystore failures with bounded retries; preserve existing encrypted credentials and permissions without silently resetting them.",
+    "Collect detailed media-session diagnostics only while the technical view is visible or a full report is requested. Normal playback detection, artwork, History, MQTT and safe diagnostics remain available.",
+    "Add counters for protected credential decryptions, cache activity, transient Keystore recovery and detailed diagnostic captures. No new continuous sampler, wake lock or battery exemption.",
+    "Automated regression validation; physical-device update, functioning media sources and measured battery/CPU impact still require testing."
+  ],
   "0.9.33": [
     "Stable and Beta update channels are now strictly separate. Changing preferences does not downgrade the installed APK.",
     "Improve Android TV drawer focus, remember valid page selections and keep directional navigation within History dialogs.",
