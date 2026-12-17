@@ -63,7 +63,43 @@ public class MediaListener extends NotificationListenerService {
         try{requestRebind(new ComponentName(context,MediaListener.class));return true;}
         catch(RuntimeException unavailable){return false;}
     }
-    static volatile Snapshot latest = new Snapshot(new JSONObject(), new JSONArray(), null);
+    static volatile Snapshot latest = new Snapshot(new JSONObject(), null);
+    // All demand changes and capture callbacks run on the existing main looper.
+    // No raw session data is stored in the shared MQTT/history snapshot.
+    private static final TechnicalDiagnosticsDemand technicalDemand=new TechnicalDiagnosticsDemand();
+    private static JSONArray visibleTechnical;
+    private static volatile long technicalCaptureAttempts=0;
+    static long technicalCaptureAttempts(){return technicalCaptureAttempts;}
+    static void technicalVisible(Object owner,boolean visible){
+        if(technicalDemand.setVisible(owner,visible)){
+            visibleTechnical=null;
+            if(visible)refreshCapture();
+        }
+    }
+    static void cancelTechnical(Object owner){
+        if(technicalDemand.cancel(owner))visibleTechnical=null;
+    }
+    static JSONArray technicalMedia(Object owner){
+        return technicalDemand.viewing(owner)?visibleTechnical:null;
+    }
+    static boolean requestTechnicalReport(Object owner,java.util.function.Consumer<String> completion){
+        MediaListener listener=activeListener;
+        if(listener==null||!listener.connected){
+            completion.accept(export(latest,null,"Media listener unavailable"));return true;
+        }
+        if(!technicalDemand.request(owner,completion))return false;
+        listener.requestCapture();
+        return true;
+    }
+    private static void finishTechnical(JSONArray raw,String unavailable){
+        visibleTechnical=technicalDemand.viewing()?raw:null;
+        java.util.function.Consumer<String> completion=technicalDemand.takeReport();
+        if(completion!=null){
+            String report;
+            try{report=export(latest,raw,unavailable);}catch(RuntimeException failure){report=null;}
+            try{completion.accept(report);}catch(RuntimeException ignored){}
+        }
+    }
     // Bound retained diagnostic text, independently of the encrypted viewing journal.
     static final class DiagnosticHistory {
         static final int MAX_ENTRIES=100,MAX_CHARS=262144;
@@ -128,14 +164,18 @@ public class MediaListener extends NotificationListenerService {
         if (!connected) return;
         nextCaptureDelay=MonitoringPolicy.ACTIVE_CAPTURE_MS;
         captureAttempts++;
-        try { sample(); captureFailures=0; } catch (Exception e) { if(deviceHistory!=null)deviceHistory.breakCapture();captureFailures++;status = "Capture error: " + e.getClass().getSimpleName(); }
+        boolean detailed=technicalDemand.needsRaw();
+        if(detailed)technicalCaptureAttempts++;
+        JSONArray raw=null;
+        try { raw=sample(detailed); captureFailures=0; } catch (Exception e) { if(deviceHistory!=null)deviceHistory.breakCapture();captureFailures++;status = "Capture error: " + e.getClass().getSimpleName(); }
+        if(detailed)finishTechnical(raw,"Fresh technical capture unavailable");
         handler.postDelayed(this,nextCaptureDelay);
     }};
     static class Snapshot {
-        final JSONObject state; final JSONArray raw; final byte[] artwork,plexShowArtwork,plexSeasonArtwork;
+        final JSONObject state; final byte[] artwork,plexShowArtwork,plexSeasonArtwork;
         final long capturedElapsed;
-        Snapshot(JSONObject state, JSONArray raw, byte[] artwork) { this(state,raw,artwork,null,null); }
-        Snapshot(JSONObject state,JSONArray raw,byte[] artwork,byte[] show,byte[] season){this.state=state;this.raw=raw;this.artwork=artwork;this.plexShowArtwork=show;this.plexSeasonArtwork=season;capturedElapsed=SystemClock.elapsedRealtime();}
+        Snapshot(JSONObject state, byte[] artwork) { this(state,artwork,null,null); }
+        Snapshot(JSONObject state,byte[] artwork,byte[] show,byte[] season){this.state=state;this.artwork=artwork;this.plexShowArtwork=show;this.plexSeasonArtwork=season;capturedElapsed=SystemClock.elapsedRealtime();}
     }
     @Override public void onListenerConnected() {
         super.onListenerConnected(); handler.removeCallbacks(rebind); connected=true; activeListener=this;listenerReady=true;lastCaptureElapsed=-1;status="Monitoring ready";
@@ -161,7 +201,7 @@ public class MediaListener extends NotificationListenerService {
         if(!listenerReady&&recoveryAllowed(this))handler.postDelayed(rebind,5000);
     }
     @Override public void onDestroy() { handler.removeCallbacksAndMessages(null); stop(); super.onDestroy(); }
-    private void stop() { connected=false; cancelRefresh(); handler.removeCallbacks(rebind); if(sessionEventsRegistered&&sessionManager!=null)try{sessionManager.removeOnActiveSessionsChangedListener(sessionEvents);}catch(Exception ignored){} sessionEventsRegistered=false;sessionManager=null; clearArtworkCache(); if(deviceHistory!=null){deviceHistory.breakCapture();deviceHistory=null;} if(MonitoringPolicy.ownsCapture(activeListener,this)){activeListener=null;listenerReady=false;lastCaptureElapsed=-1;genericCandidates=Collections.emptyList();latest=new Snapshot(new JSONObject(),new JSONArray(),null);} handler.removeCallbacks(tick); if(mqtt!=null){mqtt.close(); mqtt=null;} if(enricher!=null){enricher.close();enricher=null;} if(youtube!=null){youtube.close();youtube=null;} if(companion!=null){companion.close();companion=null;} plexMusicObserved=false;plexTransitionUntil=0;plexMissingSince=-1;plexThemeWarning=false; }
+    private void stop() { connected=false; cancelRefresh(); handler.removeCallbacks(rebind); if(sessionEventsRegistered&&sessionManager!=null)try{sessionManager.removeOnActiveSessionsChangedListener(sessionEvents);}catch(Exception ignored){} sessionEventsRegistered=false;sessionManager=null; clearArtworkCache(); if(deviceHistory!=null){deviceHistory.breakCapture();deviceHistory=null;} if(MonitoringPolicy.ownsCapture(activeListener,this)){activeListener=null;listenerReady=false;lastCaptureElapsed=-1;genericCandidates=Collections.emptyList();latest=new Snapshot(new JSONObject(),null);finishTechnical(null,"Media listener unavailable");} handler.removeCallbacks(tick); if(mqtt!=null){mqtt.close(); mqtt=null;} if(enricher!=null){enricher.close();enricher=null;} if(youtube!=null){youtube.close();youtube=null;} if(companion!=null){companion.close();companion=null;} plexMusicObserved=false;plexTransitionUntil=0;plexMissingSince=-1;plexThemeWarning=false; }
     static String app(String p) {
         if(p==null)return null;
         if(p.equals("com.plexapp.android")) return "Plex";
@@ -311,13 +351,13 @@ public class MediaListener extends NotificationListenerService {
     @Override public void onNotificationRemoved(android.service.notification.StatusBarNotification notice){
         if(notice!=null&&"com.plexapp.android".equals(notice.getPackageName()))requestCapture();
     }
-    private void sample(){
+    private JSONArray sample(boolean detailed){
         SharedPreferences prefs=SecureSettings.open(this);
         boolean enabled=prefs.getBoolean("monitor",true);
         if(enricher!=null)enricher.maintain(enabled);
         if(!enabled&&youtube!=null)youtube.resetSessionArtwork();
         if(mqtt==null||!mqtt.identity().equals(MqttBridge.deviceId(prefs))){if(mqtt!=null)mqtt.close();mqtt=new MqttBridge(this);}
-        if(!enabled){ genericCandidates=Collections.emptyList(); if(companion!=null)companion.observe(false,SystemClock.elapsedRealtime());plexMusicObserved=false;plexTransitionUntil=0;plexMissingSince=-1;plexThemeWarning=false; nextCaptureDelay=MonitoringPolicy.captureDelay(true,false,0,false,sessionEventsRegistered); clearArtworkCache(); if(deviceHistory!=null)deviceHistory.breakCapture(); status="Monitoring paused"; latest=new Snapshot(new JSONObject(),new JSONArray(),null); if(mqtt!=null)mqtt.offer(latest,false);return; }
+        if(!enabled){ genericCandidates=Collections.emptyList(); if(companion!=null)companion.observe(false,SystemClock.elapsedRealtime());plexMusicObserved=false;plexTransitionUntil=0;plexMissingSince=-1;plexThemeWarning=false; nextCaptureDelay=MonitoringPolicy.captureDelay(true,false,0,false,sessionEventsRegistered); clearArtworkCache(); if(deviceHistory!=null)deviceHistory.breakCapture(); status="Monitoring paused"; latest=new Snapshot(new JSONObject(),null); if(mqtt!=null)mqtt.offer(latest,false);return detailed?new JSONArray():null; }
         MediaSessionManager manager=(MediaSessionManager)getSystemService(MEDIA_SESSION_SERVICE);
         List<MediaController> sessions=new ArrayList<>(manager.getActiveSessions(new ComponentName(this,MediaListener.class)));
         discoverGenericSessions(sessions);
@@ -332,14 +372,18 @@ public class MediaListener extends NotificationListenerService {
             if(recovered!=null){sessions.add(recovered);recoveredPlex=true;}
         }
         sessions.removeIf(c->!allowed(c.getPackageName(),prefs)); sessions.sort((a,b)->Integer.compare(priority(b),priority(a)));
-        JSONArray raw=new JSONArray();
+        JSONArray raw=detailed?new JSONArray():null;
         JSONObject current=new JSONObject(); byte[] art=null; String plexId=null; String smartTubeArtUri="";
         put(current,"schema_version",2); put(current,"app_version",BuildConfig.VERSION_NAME); put(current,"app_version_code",BuildConfig.VERSION_CODE); put(current,"device_model",android.os.Build.MODEL); put(current,"state","idle"); put(current,"session_count",sessions.size()); put(current,"android_session_count",observedSessionCount); put(current,"android_plex_session_count",observedPlexSessions); put(current,"plex_monitor_enabled",prefs.getBoolean("monitor_plex",true));
         if(noticeCheck!=null)put(current,"plex_notification_check",noticeCheck.result());
         put(current,"plex_notification_recovery",recoveredPlex?"fresh_controller":"not_available");
         
         for(int i=0;i<sessions.size();i++){
+            // Secondary sessions need metadata only for the explicit technical
+            // details; the independent competing-playback check below remains.
+            if(i!=0&&raw==null)continue;
             MediaController c=sessions.get(i); MediaMetadata m=c.getMetadata(); PlaybackState p=c.getPlaybackState();
+            if(raw!=null){
             JSONObject d=new JSONObject(); put(d,"package",c.getPackageName()); put(d,"app",providerName(c.getPackageName()));
             JSONObject metadata=new JSONObject(); if(m!=null)for(String k:m.keySet())try{
                 if(redactKey(k)){put(metadata,k,"[redacted]");continue;}
@@ -353,6 +397,7 @@ public class MediaListener extends NotificationListenerService {
             put(d,"metadata",metadata); put(d,"session_extras",bundle(c.getExtras()));
             if(p!=null){put(d,"playback_state",state(p.getState()));put(d,"position_ms",p.getPosition());put(d,"buffered_position_ms",p.getBufferedPosition());put(d,"speed",p.getPlaybackSpeed());put(d,"supported_actions",p.getActions());put(d,"playback_extras",bundle(p.getExtras()));}
             raw.put(d);
+            }
             if(i!=0)continue;
             if(recoveredPlex&&"Plex".equals(app(c.getPackageName())))put(current,"playback_evidence","plex_notification_session");
             put(current,"app",providerName(c.getPackageName())); put(current,"package",c.getPackageName());
@@ -460,14 +505,23 @@ public class MediaListener extends NotificationListenerService {
         put(current,"history_recording_allowed",ProviderConsent.historyAllowed(prefs,current));
         if(!"Plex".equals(current.optString("app"))||!"episode".equals(current.optString("content_type"))||!"Plex server".equals(current.optString("metadata_source"))){plexPosters[0]=null;plexPosters[1]=null;}
         put(current,"plex_show_artwork_available",plexPosters[0]!=null);put(current,"plex_season_artwork_available",plexPosters[1]!=null);
-        Snapshot next=new Snapshot(current,raw,art,plexPosters[0],plexPosters[1]);lastCaptureElapsed=next.capturedElapsed;latest=next;status="Monitoring active · "+sessions.size()+" matching sessions";
-        String fp=current.optString("app")+"|"+current.optString("title")+"|"+current.optString("state")+"|"+current.optString("artwork_available")+"|"+current.optString("metadata_status")+"|"+current.optString("episode_number")+"|"+raw.length()+"|"+current.optString("plex_troubleshooting")+"|"+current.optString("plex_detection_source")+"|"+current.optString("local_history_status");
+        Snapshot next=new Snapshot(current,art,plexPosters[0],plexPosters[1]);lastCaptureElapsed=next.capturedElapsed;latest=next;status="Monitoring active · "+sessions.size()+" matching sessions";
+        String fp=current.optString("app")+"|"+current.optString("title")+"|"+current.optString("state")+"|"+current.optString("artwork_available")+"|"+current.optString("metadata_status")+"|"+current.optString("episode_number")+"|"+sessions.size()+"|"+current.optString("plex_troubleshooting")+"|"+current.optString("plex_detection_source")+"|"+current.optString("local_history_status");
         if(!fp.equals(fingerprint)){fingerprint=fp;history.add(current.toString());}
         if(mqtt!=null)mqtt.offer(next,true);
         if(deviceHistory!=null)deviceHistory.offer(next);
         nextCaptureDelay=MonitoringPolicy.captureDelay(true,true,sessions.size(),TivimateReader.captureRequired(prefs)||PlexReader.requiresActiveCapture(prefs)||foreground||eligible,sessionEventsRegistered);
         if(now<plexTransitionUntil&&current.optInt("session_count")==0)nextCaptureDelay=Math.min(nextCaptureDelay,1000L);
+        return raw;
     }
     static void clearDiagnosticHistory(){history.clear();}
-    static String export(){JSONObject o=new JSONObject();put(o,"note","Diagnostic values are app-reported; some metadata strings can still contain personal information. Review before sharing.");put(o,"status",status);put(o,"mqtt",MqttBridge.diagnostics());Snapshot snapshot=latest;put(o,"current",snapshot.state);put(o,"sessions",snapshot.raw);JSONArray h=new JSONArray();for(String s:history.copy())try{h.put(new JSONObject(s));}catch(Exception ignored){}put(o,"recent_changes",h);try{return o.toString(2);}catch(Exception e){return o.toString();}}
+    private static String export(Snapshot snapshot,JSONArray raw,String unavailable){
+        JSONObject o=new JSONObject();put(o,"note","Diagnostic values are app-reported; some metadata strings can still contain personal information. Review before sharing.");
+        put(o,"status",status);put(o,"mqtt",MqttBridge.diagnostics());put(o,"current",snapshot.state);
+        put(o,"sessions",raw==null?new JSONArray():raw);
+        if(raw==null)put(o,"sessions_status",unavailable);
+        else if(!snapshot.state.has("captured_at_ms"))put(o,"sessions_status","Monitoring paused");
+        JSONArray h=new JSONArray();for(String s:history.copy())try{h.put(new JSONObject(s));}catch(Exception ignored){}
+        put(o,"recent_changes",h);try{return o.toString(2);}catch(Exception e){return o.toString();}
+    }
 }

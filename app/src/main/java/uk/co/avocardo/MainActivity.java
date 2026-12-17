@@ -10,6 +10,7 @@ import android.text.InputType;
 import android.view.*;
 import android.widget.*;
 import org.json.JSONObject;
+import org.json.JSONArray;
 
 public class MainActivity extends Activity {
     private SharedPreferences prefs;
@@ -203,7 +204,7 @@ public class MainActivity extends Activity {
     private void showMenu(){
         if(drawerOpen){closeDrawer();return;}
         dismissFieldKeyboard();
-        drawerOpen=true;handler.removeCallbacks(update);
+        drawerOpen=true;handler.removeCallbacks(update);syncTechnicalDiagnostics();
         if(tvLayout){welcomeRefresh.setFocusable(false);welcomeRefresh.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
         // Hide the current page from focus and accessibility while the drawer is open.
         pageScroll.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
@@ -351,7 +352,8 @@ public class MainActivity extends Activity {
     private final java.util.concurrent.ExecutorService apkWorker=IdleWorker.serial("avocardo-ui-apkWorker");
     private TextView permissionHealth,offlineDetail;
     private final Handler handler=new Handler(Looper.getMainLooper());
-    private boolean showRaw=false;
+    private boolean showRaw=false,fullReportPending=false;
+    private final Object technicalOwner=new Object();
     private byte[] priorArt;
     private long artworkGeneration;
     private final java.util.concurrent.ExecutorService artworkWorker=IdleWorker.serial("avocardo-ui-artworkWorker");
@@ -1119,7 +1121,7 @@ public class MainActivity extends Activity {
         LinearLayout technicalPanel=settingsSection(diagPanel,"Technical readings");
         details=label("",14,MUTED);details.setTextIsSelectable(true);technicalPanel.addView(details);
         button(diagPanel,"Clear recent troubleshooting logs",()->{MediaListener.clearDiagnosticHistory();Toast.makeText(this,"Troubleshooting logs cleared. Live information is unchanged.",Toast.LENGTH_SHORT).show();});
-        button(diagPanel,"Show or hide technical media data",()->{showRaw=!showRaw;refresh();});raw=label("",12,MUTED);raw.setTextIsSelectable(true);raw.setVisibility(View.GONE);diagPanel.addView(raw);
+        button(diagPanel,"Show or hide technical media data",()->{showRaw=!showRaw;syncTechnicalDiagnostics();refresh();});raw=label("",12,MUTED);raw.setTextIsSelectable(true);raw.setVisibility(View.GONE);diagPanel.addView(raw);
         diagPanel.addView(label("The standard report contains app version, Android version and technical health checks only. It excludes media titles, viewing history, server addresses, device identifiers and credentials.",13,MUTED));
         button(diagPanel,"Share safe diagnostic report",()->previewDiagnostics(false,false));
         button(diagPanel,"Copy safe diagnostic report",()->previewDiagnostics(false,true));
@@ -1154,11 +1156,33 @@ public class MainActivity extends Activity {
             MediaListener.latest.state);
     }
     private void previewDiagnostics(boolean full,boolean copy){
+        if(full){
+            // A full private report requests exactly one fresh detailed sample.
+            // Repeated taps cannot queue multiple captures or dialogs.
+            if(fullReportPending)return;
+            fullReportPending=true;
+            try{
+                if(MediaListener.requestTechnicalReport(technicalOwner,report->{
+                    fullReportPending=false;
+                    if(!technicalPageVisible())return;
+                    if(report==null){Toast.makeText(this,"Couldn’t prepare the report. Try again.",Toast.LENGTH_LONG).show();return;}
+                    showDiagnosticReport(true,copy,report);
+                })){
+                    if(fullReportPending)Toast.makeText(this,"Preparing private diagnostic report…",Toast.LENGTH_SHORT).show();
+                    return;
+                }
+            }catch(RuntimeException ignored){}
+            fullReportPending=false;
+            Toast.makeText(this,"Couldn’t prepare the report. Try again.",Toast.LENGTH_LONG).show();return;
+        }
         final String report;
-        try{report=full?MediaListener.export():safeDiagnostics();}
+        try{report=safeDiagnostics();}
         catch(Exception failure){
             Toast.makeText(this,"Couldn’t prepare the report. Try again.",Toast.LENGTH_LONG).show();return;
         }
+        showDiagnosticReport(false,copy,report);
+    }
+    private void showDiagnosticReport(boolean full,boolean copy,String report){
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(20),dp(8),dp(20),dp(8));
         panel.addView(label(full?"Private report: review every field. It may contain personal titles, URLs and activity. Never share it publicly.":"Review the technical information below. Your media titles, history, addresses and credentials are not included.",14,MUTED));
         TextView preview=label(report,13,WHITE);preview.setTextIsSelectable(true);
@@ -1886,7 +1910,7 @@ public class MainActivity extends Activity {
     private JSONObject readBackup(android.net.Uri uri,char[] secret)throws Exception{
         try(java.io.InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new java.io.IOException("Cannot open backup");return SettingsBackup.decrypt(in,secret);}
     }
-    @Override protected void onDestroy(){artworkGeneration++;artworkWorker.shutdownNow();videoDisplayWorker.shutdownNow();invalidateUpdateCheck();if(historyPage!=null)historyPage.close();uiResumed=false;handler.removeCallbacksAndMessages(null);if(pendingBackup!=null){pendingBackup.close();pendingBackup=null;}stopLan();lanWorker.shutdownNow();backupWorker.shutdown();connectionWorker.shutdownNow();apkWorker.shutdownNow();if(tmdbLogo!=null){android.view.ViewParent p=tmdbLogo.getParent();if(p instanceof android.view.ViewGroup)((android.view.ViewGroup)p).removeView(tmdbLogo);tmdbLogo.destroy();tmdbLogo=null;}super.onDestroy();}
+    @Override protected void onDestroy(){artworkGeneration++;artworkWorker.shutdownNow();videoDisplayWorker.shutdownNow();invalidateUpdateCheck();if(historyPage!=null)historyPage.close();uiResumed=false;syncTechnicalDiagnostics();handler.removeCallbacksAndMessages(null);if(pendingBackup!=null){pendingBackup.close();pendingBackup=null;}stopLan();lanWorker.shutdownNow();backupWorker.shutdown();connectionWorker.shutdownNow();apkWorker.shutdownNow();if(tmdbLogo!=null){android.view.ViewParent p=tmdbLogo.getParent();if(p instanceof android.view.ViewGroup)((android.view.ViewGroup)p).removeView(tmdbLogo);tmdbLogo.destroy();tmdbLogo=null;}super.onDestroy();}
     private static String get(JSONObject s,String key){return s.isNull(key)?"—":s.optString(key,"—");}
     private static String time(JSONObject s,String key){if(s.isNull(key)||!s.has(key))return "—";long sec=s.optLong(key)/1000;return String.format(java.util.Locale.ROOT,"%02d:%02d:%02d",sec/3600,(sec/60)%60,sec%60);}
     private Button logoRefreshButton;
@@ -2094,7 +2118,12 @@ public class MainActivity extends Activity {
         StringBuilder detail=new StringBuilder();for(String k:new String[]{"plex_troubleshooting","local_history_status","plex_detection_source","plex_companion_status","plex_transition_recovery","plex_notification_check","plex_audio_media_count","plex_audio_music_count","plex_audio_movie_count","plex_reader_status","tivimate_reader_status","tivimate_mode","tivimate_vod_status","tivimate_vod_scan_nodes","tivimate_vod_scan_labels","tivimate_vod_timing_labels","tivimate_vod_title_labels","tivimate_vod_single_times","tivimate_vod_slash_labels","tivimate_vod_aligned_matches","tivimate_vod_observed_at","tivimate_vod_progress_status","tivimate_vod_motion_evidence","tivimate_vod_estimate_limit_minutes","tivimate_vod_estimate_until_end","tivimate_vod_observed_position_ms","release_year","series_year","series_country","tivimate_foreground_status","tivimate_info_bar_status","tivimate_epg_selection_status","tivimate_epg_scan_nodes","tivimate_epg_scan_labels","tivimate_programme_observation_source","tivimate_guide_status","tivimate_epg_refresh_status","tivimate_epg_refresh_hours","tivimate_epg_last_success","tivimate_guide_slot","tivimate_guide_country","tivimate_channel_logo_url","tivimate_channel_logo_status","tivimate_channel_logo_source","tivimate_channel_country","tivimate_channel_logo_country","tivimate_channel_logo_lookup_name","tivimate_channel_logo_match_scope","tivimate_guide_match_scope","tivimate_guide_world_candidates","tivimate_guide_world_verified","tivimate_guide_channel_candidates","tivimate_guide_candidates_with_listings","tivimate_guide_verified_candidates","tivimate_last_channel","tivimate_observed_at","tivimate_channel_number","tivimate_programme_title","tivimate_programme_description","tivimate_programme_start","tivimate_programme_end","tivimate_programme_start_display","tivimate_programme_end_display","tivimate_display_zone","tivimate_observation_device_zone","tivimate_programme_clock_source","tivimate_programme_start_utc","tivimate_programme_end_utc","tivimate_guide_match_diagnostics","tivimate_programme_duration_ms","tivimate_programme_position_ms","tivimate_programme_remaining_ms","tivimate_programme_progress_pct","tivimate_programme_progress_status","tivimate_programme_observed_remaining_ms","tivimate_next_programme", "tivimate_scan_nodes","tivimate_scan_labels","tivimate_scan_badges","tivimate_scan_at","channel_name","video_id","video_id_status","thumbnail_status","video_url","content_type","metadata_status","metadata_source","metadata_license","match_confidence","artwork_source","release_date","director","cast","genre","rating","synopsis","metadata_url"})if(!s.isNull(k))detail.append(k.replace('_',' ')).append(": ").append(s.optString(k)).append("\n");
         if(RemoteLocator.supported(this))detail.append("Remote locator: ").append(RemoteLocator.status).append("\n");
         setTextIfChanged(details,detail.toString());
-        raw.setVisibility(showRaw?View.VISIBLE:View.GONE);if(showRaw)try{setTextIfChanged(raw,snap.raw.toString(2));}catch(Exception ignored){}
+        raw.setVisibility(showRaw?View.VISIBLE:View.GONE);
+        if(showRaw)try{
+            JSONArray data=MediaListener.technicalMedia(technicalOwner);
+            setTextIfChanged(raw,data!=null?data.toString(2):MediaListener.listenerReady?"Waiting for fresh technical media data…":"Media listener unavailable");
+        }catch(Exception ignored){}
+        else setTextIfChanged(raw,"");
     }
     private boolean uiResumed;
     private final Runnable update=new Runnable(){public void run(){
@@ -2105,12 +2134,22 @@ public class MainActivity extends Activity {
     private static boolean isLivePage(String name){
         return "Welcome".equals(name)||"Monitoring".equals(name)||"Media sources".equals(name)||"Offline recording".equals(name)||"Diagnostics & updates".equals(name);
     }
+    private boolean technicalPageVisible(){
+        return uiResumed&&!drawerOpen&&!isDestroyed()&&"Diagnostics & updates".equals(currentPage);
+    }
+    private void syncTechnicalDiagnostics(){
+        boolean visible=technicalPageVisible();
+        MediaListener.technicalVisible(technicalOwner,visible&&showRaw);
+        if(!visible){MediaListener.cancelTechnical(technicalOwner);fullReportPending=false;}
+        if((!visible||!showRaw)&&raw!=null)setTextIfChanged(raw,"");
+    }
     private void restartUiRefresh(){
+        syncTechnicalDiagnostics();
         handler.removeCallbacks(update);
         if(!drawerOpen&&isLivePage(currentPage))handler.post(update);
     }
     @Override protected void onResume(){super.onResume();uiResumed=true;ScreenshotPolicy.apply(this,getWindow(),revealedSecretFields>0);if(pageRoot==null)return;refreshUpdateAlerts();if(MediaListener.recoveryAllowed(this)){if(MediaListener.listenerReady)MediaListener.refreshCapture();else MediaListener.requestRecovery(this);}if(monitorSwitch!=null)monitorSwitch.setChecked(prefs.getBoolean("monitor",true));restartUiRefresh();if(historyPage!=null&&"History settings".equals(currentPage))historyPage.show();if("Welcome".equals(currentPage)||"Diagnostics & updates".equals(currentPage))checkGitHubUpdate(false);}
-    @Override protected void onPause(){if(historyPage!=null)historyPage.hide();uiResumed=false;releasePlayerArtwork();stopLan();handler.removeCallbacks(update);super.onPause();}
+    @Override protected void onPause(){if(historyPage!=null)historyPage.hide();uiResumed=false;syncTechnicalDiagnostics();releasePlayerArtwork();stopLan();handler.removeCallbacks(update);super.onPause();}
 
 }
 

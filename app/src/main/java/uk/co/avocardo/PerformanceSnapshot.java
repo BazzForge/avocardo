@@ -24,6 +24,7 @@ final class PerformanceSnapshot {
         line(out,"Process start elapsed (ms)",android.os.Process.getStartElapsedRealtime());
         line(out,"Process CPU time (ms, cumulative)",android.os.Process.getElapsedCpuTime());
         line(out,"Media capture attempts (process lifetime)",MediaListener.captureAttempts());
+        line(out,"Detailed diagnostic capture attempts (process lifetime)",MediaListener.technicalCaptureAttempts());
         line(out,"Plex reader scans (process lifetime)",PlexReader.scanAttempts());
         line(out,"TiviMate reader scans (process lifetime)",TivimateReader.scanAttempts());
         SecureSettings secure=SecureSettings.open(context);
