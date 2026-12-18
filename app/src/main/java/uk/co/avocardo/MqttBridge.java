@@ -29,6 +29,10 @@ final class MqttBridge {
     private final AtomicBoolean closed=new AtomicBoolean(false),kickPending=new AtomicBoolean(false),routeChanged=new AtomicBoolean(false),waitingForCapture=new AtomicBoolean(false);
     private final ConnectivityManager connectivity;
     private final Context appContext;
+    private final android.os.PowerManager power;
+    private final boolean handheld;
+    private final MqttStandbyRecovery standbyRecovery=new MqttStandbyRecovery();
+    private volatile boolean slowFallback;
     // Auto-history already admits at most one job. Let its idle thread retire.
     private final ExecutorService historyWorker=new ThreadPoolExecutor(0,1,30L,TimeUnit.SECONDS,
         new ArrayBlockingQueue<Runnable>(1),r->new Thread(r,"avocardo-history-sync"));
@@ -67,7 +71,7 @@ final class MqttBridge {
     private final OfflineSync journal;
     private volatile MediaListener.Snapshot snapshot;
     private volatile boolean enabled=false;
-    private volatile MqttClient client;
+    private volatile MqttClient client,retiringClient;
     private final DiscoveryRecovery discoveryRecovery=new DiscoveryRecovery();
     private volatile boolean locatorSubscribed;
     private volatile boolean availabilityOnline;
@@ -97,6 +101,12 @@ final class MqttBridge {
     private static volatile String lastTransportLoss="None",lastCycleFailure="None";
     private static volatile long lastTransportLossWall=0,lastCycleFailureWall=0;
     private static final java.util.concurrent.atomic.AtomicLong discoverySkipped=new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong workerCycles=new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong standbyLossHolds=new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong standbyDeferredReconnects=new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong standbyHistoryDeferrals=new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong forcedClientCloses=new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong clientCleanupFailures=new java.util.concurrent.atomic.AtomicLong();
     private long lastPublish=0;
     // No exception messages, stack traces, endpoints, credentials or device IDs.
     // Standard exception categories and Paho numeric codes survive recovery.
@@ -123,6 +133,11 @@ final class MqttBridge {
     }
     MqttBridge(Context context){
         appContext=context.getApplicationContext();
+        power=context.getSystemService(android.os.PowerManager.class);
+        android.content.pm.PackageManager pm=context.getPackageManager();
+        handheld=pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN)
+            &&!pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
+            &&!pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TELEVISION);
         prefs=SecureSettings.open(context);
         id=deviceId(prefs);
         base="avocardo/"+id;
@@ -130,7 +145,33 @@ final class MqttBridge {
         connectivity=context.getSystemService(ConnectivityManager.class);
         if(connectivity!=null)try{connectivity.registerDefaultNetworkCallback(networkCallback);callbackRegistered=true;networkCallbackActive=true;}catch(Exception ignored){}
         active=this;
-        worker.scheduleWithFixedDelay(this::cycle,0,3,TimeUnit.SECONDS);
+        worker.execute(this::scheduledCycle);
+    }
+    private static boolean emptyIdle(MediaListener.Snapshot value){
+        return value!=null&&MqttStandbyRecovery.emptyIdle(value.state.optString("state"),value.state.optInt("session_count",-1));
+    }
+    private boolean standbyIdle(MediaListener.Snapshot value){
+        try{return handheld&&power!=null&&!power.isInteractive()&&emptyIdle(value);}
+        catch(RuntimeException unavailable){return false;}
+    }
+    private void scheduledCycle(){
+        if(closed.get())return;
+        cycle();
+        if(closed.get())return;
+        long delay=3000L;
+        try{
+            long now=android.os.SystemClock.elapsedRealtime();
+            MediaListener.Snapshot s=snapshot;
+            if(enabled&&s!=null&&s.state.has("captured_at_ms")&&now>=s.capturedElapsed){
+                delay=MqttStandbyRecovery.fallbackDelay(standbyIdle(s),prefs.getBoolean("offline_journal_enabled",false),
+                    now-s.capturedElapsed,availabilityOnline,now-lastPublish,Math.max(0,nextRetry-now),standbyRecovery.remaining(now));
+            }
+        }catch(RuntimeException unavailable){delay=3000L;}
+        slowFallback=delay>3000L;
+        // Exactly one fallback chain on the existing worker. Network, birth,
+        // journal and playback events may kick an independent immediate cycle.
+        try{worker.schedule(this::scheduledCycle,delay,TimeUnit.MILLISECONDS);}
+        catch(RejectedExecutionException ignored){}
     }
     static String deviceId(SharedPreferences prefs){
         synchronized(prefs){
@@ -160,7 +201,11 @@ final class MqttBridge {
                 .put("last_error",lastError.isEmpty()?"None":lastError)
                 .put("last_transport_loss",lastTransportLoss).put("last_transport_loss_utc_ms",lastTransportLossWall)
                 .put("last_cycle_failure",lastCycleFailure).put("last_cycle_failure_utc_ms",lastCycleFailureWall)
-                .put("discovery_skipped",discoverySkipped.get());
+                .put("discovery_skipped",discoverySkipped.get())
+                .put("worker_cycles",workerCycles.get()).put("standby_loss_holds",standbyLossHolds.get())
+                .put("standby_deferred_reconnects",standbyDeferredReconnects.get())
+                .put("standby_history_deferrals",standbyHistoryDeferrals.get())
+                .put("forced_client_closes",forcedClientCloses.get()).put("client_cleanup_failures",clientCleanupFailures.get());
             MqttBridge a=active;MqttClient c=a==null?null:a.client;
             o.put("transport_connected",c!=null&&c.isConnected()).put("availability_online",a!=null&&a.availabilityOnline);
         }catch(Exception ignored){}
@@ -169,8 +214,13 @@ final class MqttBridge {
     static JSONObject diagnostics(){JSONObject o=new JSONObject();try{o.put("status",MediaListener.mqttStatus);o.put("connections_this_process",connectionCount);o.put("last_successful_state_publish_ms",lastSentWall==0?JSONObject.NULL:lastSentWall);o.put("last_error",lastError);}catch(Exception ignored){}return o;}
     void offer(MediaListener.Snapshot value,boolean on){
         if(closed.get())return;
+        MediaListener.Snapshot previous=snapshot;boolean wasEnabled=enabled;
         snapshot=value;enabled=on;
-        if(MonitoringPolicy.wakeAfterCapture(waitingForCapture,on,value!=null&&value.state.has("captured_at_ms")))kick();
+        boolean freshRequested=MonitoringPolicy.wakeAfterCapture(waitingForCapture,on,value!=null&&value.state.has("captured_at_ms"));
+        // Do not make every idle capture an MQTT cycle. A transition, a new
+        // fresh sample awaiting recovery, or wake from a slow fallback is immediate.
+        if(freshRequested||wasEnabled!=on||emptyIdle(previous)!=emptyIdle(value)
+            ||slowFallback&&!standbyIdle(value))kick();
     }
     private void awaitFreshCapture(long now)throws Exception{
         waitingForCapture.set(true);
@@ -248,10 +298,14 @@ final class MqttBridge {
             catch(RejectedExecutionException ignored){}
         }
     }
-    private void autoHistory(boolean fresh,long now){
+    private void autoHistory(boolean fresh,long now,boolean standby){
         long ack=journal.lastAcknowledgement();
         if(fresh)historyRefreshPending=true;
         if(!prefs.getBoolean(HistoryCache.AUTO,true)||!HistorySnapshotPolicy.downloadDue(historyRefreshPending,now,lastHistoryDownload,ack,lastHistoryAck))return;
+        if(!MqttStandbyRecovery.historyAllowed(standby,now,lastHistoryDownload,ack,lastHistoryAck)){
+            if(fresh)standbyHistoryDeferrals.incrementAndGet();
+            return; // Keep pending; foreground, acknowledgement and normal fallback still run.
+        }
         if(!historyDownload.compareAndSet(false,true))return;
         historyRefreshPending=false;
         lastHistoryDownload=now;
@@ -375,7 +429,7 @@ final class MqttBridge {
         // existing serialized worker immediately; do not start a second client.
         final MqttClient source=client;
         client.setCallback(new MqttCallback(){
-            @Override public void connectionLost(Throwable cause){if(client==source&&!closed.get()){
+            @Override public void connectionLost(Throwable cause){if(client==source&&retiringClient!=source&&!closed.get()){
                 lastTransportLoss=safeFailure(cause);lastTransportLossWall=System.currentTimeMillis();
                 transportLosses.incrementAndGet();kick();
             }}
@@ -391,7 +445,7 @@ final class MqttBridge {
         if(!username.isEmpty()){options.setUserName(username);options.setPassword(password.toCharArray());}
         if(uri.startsWith("ssl://"))options.setHttpsHostnameVerificationEnabled(true);
         options.setWill(base+"/availability","offline".getBytes(StandardCharsets.UTF_8),1,true);
-        client.connect(options);connectionCount++;historyRefreshPending=true;artworkSent=false;lastState="";lastSemantic="";lastPublish=0;
+        client.connect(options);standbyRecovery.connected(android.os.SystemClock.uptimeMillis());connectionCount++;historyRefreshPending=true;artworkSent=false;lastState="";lastSemantic="";lastPublish=0;
         // Optional standard HA birth topic. Custom birth topics or restricted
         // broker ACLs retain the periodic discovery fallback.
         try{client.subscribe("homeassistant/status",1);}catch(MqttException ignored){}
@@ -429,8 +483,13 @@ final class MqttBridge {
             return MonitoringPolicy.definitelyOffline(false,networks==null?-1:networks.length);
         }catch(RuntimeException unavailable){return false;}
     }
+    private void noteTransportLoss(){
+        if(standbyRecovery.lost(android.os.SystemClock.elapsedRealtime(),standbyIdle(snapshot)))
+            standbyLossHolds.incrementAndGet();
+    }
     private void cycle(){
         if(closed.get())return;
+        workerCycles.incrementAndGet();
         try{
             if(!((SecureSettings)prefs).ready()){
                 disconnect(false);
@@ -439,6 +498,9 @@ final class MqttBridge {
                 return;
             }
             if(!id.equals(prefs.getString("device_id",null))){disconnect(true);return;}
+            // Retire dead Paho clients immediately, even if the last capture is
+            // stale or a new connection must wait for its existing retry deadline.
+            if(client!=null&&!client.isConnected()){noteTransportLoss();disconnect(false);}
             journal.observe(snapshot,enabled&&prefs.getBoolean("monitor",true));
             // Observe and persist journal intervals first, even with radios off.
             // Skip credential decryption and connection attempts during a known
@@ -453,18 +515,18 @@ final class MqttBridge {
                 }
                 if(noNetworkPreviously){
                     // Periodic fallback if the platform missed its network callback.
-                    noNetworkPreviously=false;nextRetry=0;failures=0;
+                    noNetworkPreviously=false;nextRetry=0;failures=0;standbyRecovery.releaseHold();
                 }
             }else noNetworkPreviously=false;
             List<String> config=connectionSettings(prefs,enabled);
             if(config==null){
-                disconnect(true);configuration=null;discoveryRecovery.reset();failures=0;nextRetry=0;waitingForCapture.set(false);lastCaptureRefresh=-1;staleEpisodeActive=false;
+                disconnect(true);configuration=null;discoveryRecovery.reset();standbyRecovery.reset();failures=0;nextRetry=0;waitingForCapture.set(false);lastCaptureRefresh=-1;staleEpisodeActive=false;
                 MediaListener.mqttStatus=enabled&&prefs.getBoolean("mqtt_enabled",false)&&prefs.getBoolean("monitor",true)?"Set broker address":"Disabled";
                 return;
             }
             String uri=config.get(0),user=config.get(1),pass=config.get(2);
             if(!ConnectionChecks.validBroker(uri)){disconnect(true);MediaListener.mqttStatus="Use a valid ssl:// or tcp:// broker address with port";return;}
-            if(!config.equals(configuration)){disconnect(true);configuration=config;discoveryRecovery.reset();failures=0;nextRetry=0;lastHistoryDownload=-1;historyRefreshPending=true;}
+            if(!config.equals(configuration)){disconnect(true);configuration=config;discoveryRecovery.reset();standbyRecovery.reset();failures=0;nextRetry=0;lastHistoryDownload=-1;historyRefreshPending=true;}
             MediaListener.Snapshot s=snapshot;
             long now=android.os.SystemClock.elapsedRealtime();
             if(s==null||!MonitoringPolicy.freshCapture(s.state.has("captured_at_ms"),s.capturedElapsed,now)){awaitFreshCapture(now);return;}
@@ -473,12 +535,20 @@ final class MqttBridge {
                 // Android can report route/unblock events while the existing
                 // TCP connection remains healthy. Only expedite a lost connection.
                 lastRouteRecovery=now;
-                if(MonitoringPolicy.retryForRoute(client!=null&&client.isConnected()))nextRetry=0;
+                if(MonitoringPolicy.retryForRoute(client!=null&&client.isConnected())){nextRetry=0;standbyRecovery.releaseHold();}
                 else preservedRoutes.incrementAndGet();
             }
             boolean fresh=client==null||!client.isConnected();
             if(fresh){
                 if(now<nextRetry)return;
+                // Standby holds apply only to a fresh, explicitly empty idle
+                // handset capture. Active media and foreground recovery bypass
+                // them; genuine failed connection backoff is still authoritative.
+                if(standbyRecovery.defer(now,standbyIdle(s))){
+                    if(standbyRecovery.firstDeferral())standbyDeferredReconnects.incrementAndGet();
+                    MediaListener.mqttStatus="Idle standby · waiting to reconnect";
+                    return;
+                }
                 // Never establish a new transport solely from cached passwords.
                 // Revalidate with the current key and consent/configuration.
                 ((SecureSettings)prefs).clearMqttCredentials();
@@ -536,10 +606,11 @@ final class MqttBridge {
                 send(base+"/state",outbound.toString(),true);statePublishes.incrementAndGet();lastState=canonical;lastSemantic=signature;lastPublish=now;lastSentWall=System.currentTimeMillis();
             }
             if(!availabilityOnline){send(base+"/availability","online",true);availabilityOnline=true;staleAdvertised=false;}
-            if(publishingAllowed(config)){journal.sync(client,uri,user);autoHistory(fresh,now);}
+            if(publishingAllowed(config)){journal.sync(client,uri,user);autoHistory(fresh,now,standbyIdle(s));}
+            if(client!=null&&client.isConnected())standbyRecovery.healthy(android.os.SystemClock.uptimeMillis());
             failures=0;nextRetry=0;lastError="";
             MediaListener.mqttStatus="Connected · "+base+" · last state "+(lastSentWall==0?"—":Math.max(0,(System.currentTimeMillis()-lastSentWall)/1000)+"s ago");
-        }catch(Exception e){cycleFailures.incrementAndGet();failures=Math.min(100,failures+1);long delay=MonitoringPolicy.mqttRetryDelay(failures);nextRetry=android.os.SystemClock.elapsedRealtime()+delay;lastError=safeFailure(e);lastCycleFailure=lastError;lastCycleFailureWall=System.currentTimeMillis();MediaListener.mqttStatus="Retrying · "+lastError+" · backoff "+delay/1000+"s";disconnect(false);}
+        }catch(Exception e){cycleFailures.incrementAndGet();failures=Math.min(100,failures+1);long delay=MonitoringPolicy.mqttRetryDelay(failures);nextRetry=android.os.SystemClock.elapsedRealtime()+delay;lastError=safeFailure(e);lastCycleFailure=lastError;lastCycleFailureWall=System.currentTimeMillis();MediaListener.mqttStatus="Retrying · "+lastError+" · backoff "+delay/1000+"s";if(client!=null&&!client.isConnected())noteTransportLoss();disconnect(false);}
     }
     private void disconnect(boolean clear){
         availabilityOnline=false;staleAdvertised=false;
@@ -547,9 +618,18 @@ final class MqttBridge {
         locatorHandler.removeCallbacksAndMessages(null);
         journal.disconnected();
         encodedSnapshot=null;encodedState="";encodedSemantic="";lastArtwork=null;lastPlexShow=null;lastPlexSeason=null;
+        standbyRecovery.disconnected();
         if(client==null)return;
-        try{if(client.isConnected()){send(base+"/availability","offline",true);if(clear){send(base+"/state","{}",true);send(base+"/artwork",MediaListener.placeholder(),true);send(base+"/plex_show_artwork",MediaListener.placeholder(),true);send(base+"/plex_season_artwork",MediaListener.placeholder(),true);}client.disconnect(1000);}}catch(Exception ignored){try{client.disconnectForcibly();}catch(Exception ignored2){}}
-        finally{try{client.close();}catch(Exception ignored){}client=null;}
+        MqttClient retiring=client;
+        retiringClient=retiring;
+        try{if(retiring.isConnected()){send(base+"/availability","offline",true);if(clear){send(base+"/state","{}",true);send(base+"/artwork",MediaListener.placeholder(),true);send(base+"/plex_show_artwork",MediaListener.placeholder(),true);send(base+"/plex_season_artwork",MediaListener.placeholder(),true);}retiring.disconnect(1000);}}catch(Exception ignored){try{retiring.disconnectForcibly();}catch(Exception ignored2){}}
+        finally{
+            try{retiring.close();}
+            catch(Exception normalCloseFailed){
+                try{retiring.close(true);forcedClientCloses.incrementAndGet();}
+                catch(Exception forceCloseFailed){clientCleanupFailures.incrementAndGet();}
+            }finally{client=null;retiringClient=null;}
+        }
     }
 }
 

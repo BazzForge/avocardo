@@ -1,4 +1,11 @@
 {
+  "0.9.35": [
+    "Reduce repeated MQTT reconnection work when a touchscreen device is screen-off and has a fresh, empty idle capture. A lost socket may wait 30\u2013120 seconds before reconnecting; foreground and active playback bypass that standby hold.",
+    "Close dead MQTT clients before waiting for media capture, and count failed or forced client cleanup. Preserve the existing connection-failure backoff, secure credential validation, broker keepalive and media freshness limit.",
+    "Use a slower fallback on the existing MQTT worker only during confirmed handset standby without an enabled offline journal; playback transitions, network changes, Home Assistant startup and journal events still wake the worker.",
+    "Defer redundant automatic History batches after brief standby reconnects. Preserve manual refreshes, journal uploads, acknowledgement-triggered downloads and the normal five-minute refresh.",
+    "Add safe MQTT cycle, standby and cleanup counters. No new wake lock or battery optimisation exemption. Physical-device and broker-log tests are required before claiming battery or connection improvements."
+  ],
   "0.9.34": [
     "Reduce repeated Android Keystore decryptions by reusing MQTT credentials in a short-lived, in-memory cache for background work. Credentials remain encrypted on disk.",
     "Recover from explicitly retryable Keystore failures with bounded retries; preserve existing encrypted credentials and permissions without silently resetting them.",

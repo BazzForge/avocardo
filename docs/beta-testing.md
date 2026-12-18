@@ -55,6 +55,14 @@ Record the exact app version, Android/Core version, device category and pass/fai
 4. Test Wi-Fi loss and reconnection on the test device, with the ordinary network/VPN settings. Verify queued history and availability recover; check that changing credential settings invalidates old cached credentials. Never deliberately corrupt or delete production Keystore entries to induce failure.
 5. Keep physical-device results separate from CI results. This beta is a manual Samsung test build, not an automatic Shield or stable deployment.
 
+### B4. v0.9.35 MQTT standby and recovery
+
+1. Update in place on a test handset only; leave the Shield and stable release unchanged. Record the normal network, battery and existing monitoring consent. Do not exempt the app from battery optimisation or force Doze.
+2. Repeat a matched, unplugged screen-off overnight trial. Compare same-process connection attempts, transport losses, stale episodes, worker cycles, standby loss holds, delayed reconnects, History refreshes deferred, client cleanup failures, UID traffic, CPU and battery. Check broker-side timeout counts locally. A standby hold can intentionally postpone reconnecting an empty idle handset for 30–120 seconds; it is not a promise that the socket will remain alive while Android suspends the CPU.
+3. Start playback (including screen-off audio), wake the display, pause/resume and stop. Verify fresh playback reaches Home Assistant, availability recovers promptly (except the existing bounded connection-failure backoff), and no stale playback or mismatched artwork is advertised. Test a real Wi-Fi outage and return; no need to enable a VPN that is not normally used.
+4. Verify manual History queries, automatic refresh, queued journal acknowledgements, retained history, EPG, Plex/TiviMate readers, remote locator and secure reconnect checks. Automatic standby downloads may wait for the normal five-minute refresh; manual queries do not wait for the automatic batch. Leave failed uploads queued and verify recovery.
+5. The standby policy is not used on Android TV or during active media. Keep the 120-second broker keepalive, 60-second application heartbeat and 45-second capture freshness bound. Compare results before deciding whether any further adjustment is justified.
+
 ### C. Android TV
 
 Repeat A and B on a spare TV or Shield test profile/device. Navigate Welcome, setup, menu, History, update controls and export using only the remote. Verify which system permissions, installation dialogs and notification behavior are actually supported. Record any unavailable document picker separately.
