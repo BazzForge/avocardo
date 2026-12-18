@@ -72,6 +72,12 @@ Record the exact app version, Android/Core version, device category and pass/fai
 5. Deny or revoke Wi-Fi identification permissions on a test device and check that unknown Wi-Fi cannot authorize a connection; VPN recognition still works. Test an unrelated Wi-Fi, mobile data, no-network state, and restriction off. Manual connection tests and device discovery must respect the saved rule. The Wi-Fi name is device-local (not exported). The rule is a retry-saving preference, not a security boundary; use TLS and normal network security controls.
 6. Compare same-process snapshots before and after each transition, including network-rule status, pause/resume counters, actual connection attempts, client cleanup and battery. No additional continuous sampling or wake lock. Physical screen-off and broker-side validation are required.
 
+### B6. v0.9.37 APK size validation
+
+1. CI compares equivalent unsigned Beta APKs with and without R8 optimisation, confirms protected data and package capabilities match, and runs the same lint, policy tests, dependency review and HA smoke tests.
+2. After a signed test update on a spare handset, verify startup, notifications and permission retention, MQTT TLS and plain private broker connection (as previously configured), home Wi-Fi/VPN pausing and recovery, all enabled media sources, local recording, History queries, exports, backup and QR setup. Exercise WebView and the Paho broker pathway; JVM tests are not a substitute for this on-device run.
+3. Verify the signed APK uses the established signing certificate and preserves the Android application identity. Stable release optimisation remains disabled. Do not infer battery or memory savings from APK size alone.
+
 ### C. Android TV
 
 Repeat A and B on a spare TV or Shield test profile/device. Navigate Welcome, setup, menu, History, update controls and export using only the remote. Verify which system permissions, installation dialogs and notification behavior are actually supported. Record any unavailable document picker separately.

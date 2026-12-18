@@ -5,7 +5,7 @@ on:
       - dev/v0.5.0-history-parity
       - main
       - beta
-      - validation/v0.9.36-network
+      - validation/v0.9.37-size
   pull_request:
     branches:
       - main
@@ -166,7 +166,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      ORG_GRADLE_PROJECT_avocardoReleaseChannel: ${{ (github.ref == 'refs/heads/beta' || github.ref == 'refs/heads/validation/v0.9.36-network') && 'beta' || 'stable' }}
+      ORG_GRADLE_PROJECT_avocardoReleaseChannel: ${{ (github.ref == 'refs/heads/beta' || github.ref == 'refs/heads/validation/v0.9.37-size') && 'beta' || 'stable' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -185,6 +185,13 @@ jobs:
           java -version
           gradle --version
           test -d "$ANDROID_HOME/platforms/android-35"
+      - name: Build identical unoptimised size baseline
+        if: github.ref == 'refs/heads/validation/v0.9.37-size'
+        run: |
+          set -euo pipefail
+          gradle --no-daemon --stacktrace -PavocardoReleaseOptimization=false assembleRelease
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/avocardo-unoptimised.apk"
+          python3 tools/check_release_apk.py "$RUNNER_TEMP/avocardo-unoptimised.apk"
       - name: Android tests and unsigned release build
         run: gradle --no-daemon --stacktrace testReleaseUnitTest lintRelease assembleRelease
       - name: Verify APK exists
@@ -195,6 +202,19 @@ jobs:
           grep -F "boolean BETA_BUILD = $channel_flag;" app/build/generated/source/buildConfig/release/uk/co/avocardo/BuildConfig.java
           sha256sum app/build/outputs/apk/release/app-release-unsigned.apk
           python3 tools/check_release_apk.py app/build/outputs/apk/release/app-release-unsigned.apk
+      - name: Compare actual APK sizes and preserve package capabilities
+        if: github.ref == 'refs/heads/validation/v0.9.37-size'
+        run: |
+          set -euo pipefail
+          baseline="$RUNNER_TEMP/avocardo-unoptimised.apk"
+          candidate=app/build/outputs/apk/release/app-release-unsigned.apk
+          python3 tools/audit_apk_size.py "$baseline" "$candidate"
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt2"
+          "$aapt" dump badging "$baseline" | grep -E '^(package:|sdkVersion:|targetSdkVersion:|uses-permission:|uses-feature:|launchable-activity:|leanback-launchable-activity:)' | sort > "$RUNNER_TEMP/baseline-capabilities.txt"
+          "$aapt" dump badging "$candidate" | grep -E '^(package:|sdkVersion:|targetSdkVersion:|uses-permission:|uses-feature:|launchable-activity:|leanback-launchable-activity:)' | sort > "$RUNNER_TEMP/candidate-capabilities.txt"
+          diff -u "$RUNNER_TEMP/baseline-capabilities.txt" "$RUNNER_TEMP/candidate-capabilities.txt"
+          test -s app/build/outputs/mapping/release/mapping.txt
+          echo "PASS: package identity, permissions, features and launch activities unchanged"
       - name: Inventory exact resolved runtime dependencies
         run: |
           gradle --no-daemon --stacktrace :app:writeReleaseArtifactIndex

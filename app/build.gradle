@@ -2,11 +2,14 @@ plugins { id 'com.android.application' }
 // Channel is an immutable build property, independent of update preferences.
 def releaseChannel = providers.gradleProperty('avocardoReleaseChannel').orElse('stable').get()
 if (!(releaseChannel in ['stable', 'beta'])) throw new GradleException('Invalid AvoCARDo release channel')
+// Optimise Beta releases only until the signed, smaller APK passes physical-device tests.
+// The opt-out is used for the isolated, like-for-like size benchmark in CI.
+def shrinkBeta = releaseChannel == 'beta' && providers.gradleProperty('avocardoReleaseOptimization').orElse('true').get() == 'true'
 android {
     namespace 'uk.co.avocardo'
     compileSdk 35
     buildFeatures { buildConfig true }
-    defaultConfig { applicationId 'uk.co.avocardo'; minSdk 26; targetSdk 35; versionCode 175; versionName '0.9.36'; buildConfigField 'boolean', 'BETA_BUILD', (releaseChannel == 'beta').toString(); buildConfigField 'String', 'PRIVATE_EPG_HOST', '""'; buildConfigField 'boolean', 'LEGACY_PROVIDER_PROFILE', (providers.gradleProperty('avocardoPrivateEpg').orElse('false').get() == 'true').toString() }
+    defaultConfig { applicationId 'uk.co.avocardo'; minSdk 26; targetSdk 35; versionCode 176; versionName '0.9.37'; buildConfigField 'boolean', 'BETA_BUILD', (releaseChannel == 'beta').toString(); buildConfigField 'String', 'PRIVATE_EPG_HOST', '""'; buildConfigField 'boolean', 'LEGACY_PROVIDER_PROFILE', (providers.gradleProperty('avocardoPrivateEpg').orElse('false').get() == 'true').toString() }
     signingConfigs {
         if (System.getenv('MB_KEYSTORE_FILE')) {
             persistent {
@@ -24,7 +27,9 @@ android {
         }
         release {
             debuggable false
-            minifyEnabled false
+            minifyEnabled shrinkBeta
+            shrinkResources shrinkBeta
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (System.getenv('MB_KEYSTORE_FILE')) signingConfig signingConfigs.persistent
         }
     }

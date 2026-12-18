@@ -1,4 +1,8 @@
 {
+  "0.9.37": [
+    "Reduce the Beta APK size using Android R8 code and resource shrinking. MQTT, media monitoring, History, backups, QR setup, existing artwork and offline licences are retained.",
+    "Compare equivalent unoptimised and optimised builds in CI, checking package capabilities and embedded assets. Actual handset and broker acceptance remains required."
+  ],
   "0.9.36": [
     "Optional MQTT network restrictions: choose the exact home Wi-Fi name and whether to allow the app\u2019s active VPN route. Disabled by default; existing configurations remain unrestricted.",
     "Pause automatic broker attempts and MQTT publishing on other networks, and resume on an approved route. Preserve existing local monitoring, enrolled offline recording, queued History, credentials and MQTT consent.",
