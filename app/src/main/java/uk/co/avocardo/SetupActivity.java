@@ -173,7 +173,7 @@ public class SetupActivity extends Activity {
         testResult.setText(R.string.setup_checking_your_broker);testResult.setTextColor(MUTED);
         worker.execute(()->{
             ConnectionChecks.Result result;
-            try{result=ConnectionChecks.mqtt(address,username,secret);}catch(Exception e){result=new ConnectionChecks.Result(false,"Connection check failed.");}
+            try{result=ConnectionChecks.mqtt(this,address,username,secret);}catch(Exception e){result=new ConnectionChecks.Result(false,"Connection check failed.");}
             final ConnectionChecks.Result r=result;
             runOnUiThread(()->{
                 busy=false;

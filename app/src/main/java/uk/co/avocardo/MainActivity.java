@@ -15,6 +15,9 @@ import org.json.JSONArray;
 public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private int revealedSecretFields;
+    private static final int NETWORK_WIFI_PERMISSION=82,NETWORK_BACKGROUND_PERMISSION=83;
+    private EditText homeWifiField;
+    private TextView networkRuleInfo;
     private void credentialSaveFailed(){new android.app.AlertDialog.Builder(this).setTitle("Couldn’t save your settings").setMessage("Your settings haven’t been saved. Reopen AvoCARDo and try again. Keep MQTT switched off until saving works.").setPositiveButton("OK",null).show();}
     /** Keep private settings out of view-state, autofill and optional IME learning. */
     private static void protectPrivateField(EditText field){
@@ -981,10 +984,31 @@ public class MainActivity extends Activity {
         connectionButton(mqttConnection,"Test MQTT connection",()->{
             String uri=broker.getText().toString().trim(),u=user.getText().toString(),p=pass.getText().toString();
             boolean accepted=plainConsent.isChecked();
-            return ()->MqttTransportPolicy.mayTest(uri,accepted)?ConnectionChecks.mqtt(uri,u,p):
+            return ()->MqttTransportPolicy.mayTest(uri,accepted)?ConnectionChecks.mqtt(this,uri,u,p):
                 new ConnectionChecks.Result(false,"Check the broker address and acknowledge the unencrypted MQTT warning if shown.");
         });
         mqttConnection.addView(label("Test your connection before saving. The test does not send viewing data, discovery information or MQTT messages.",13,MUTED));
+        LinearLayout restriction=settingsSection(mqttPanel,"Network restrictions");
+        restriction.addView(label("Pause MQTT away from your chosen home Wi-Fi unless an allowed VPN is the app’s active network. Other media monitoring and enabled offline recording continue. This is a connection-saving preference, not a security boundary.",13,MUTED));
+        Switch restrictNetwork=new Switch(this);restrictNetwork.setText("Restrict MQTT to home Wi-Fi or VPN");restrictNetwork.setTextColor(WHITE);
+        restrictNetwork.setChecked(prefs.getBoolean(MqttNetworkPolicy.RESTRICT,false));restriction.addView(restrictNetwork);
+        homeWifiField=field(restriction,"Home Wi-Fi name",MqttNetworkPolicy.HOME,"Exact Wi-Fi name (SSID)",false);
+        button(restriction,"Use current Wi-Fi",this::chooseCurrentHomeWifi);
+        Switch permitVpn=new Switch(this);permitVpn.setText("Allow active VPN");permitVpn.setTextColor(WHITE);
+        permitVpn.setChecked(prefs.getBoolean(MqttNetworkPolicy.VPN,true));restriction.addView(permitVpn);
+        networkRuleInfo=label("",13,MUTED);restriction.addView(networkRuleInfo);
+        button(restriction,"Allow background Wi-Fi recognition",this::allowBackgroundWifiRecognition);
+        actionButton(restriction,"Save network restrictions",SoftUi.Kind.PRIMARY,()->{
+            String home=homeWifiField.getText().toString();
+            if(!home.isEmpty()&&!MqttNetworkPolicy.validName(home)){homeWifiField.setError("Enter a valid exact Wi-Fi name (1–32 UTF-8 bytes).");return;}
+            if(restrictNetwork.isChecked()&&home.isEmpty()&&!permitVpn.isChecked()){
+                homeWifiField.setError("Choose a home Wi-Fi name or allow a VPN.");return;
+            }
+            if(!prefs.edit().putBoolean(MqttNetworkPolicy.RESTRICT,restrictNetwork.isChecked()).putString(MqttNetworkPolicy.HOME,home).putBoolean(MqttNetworkPolicy.VPN,permitVpn.isChecked()).commit()){credentialSaveFailed();return;}
+            MqttBridge.networkRuleChanged();refreshNetworkRuleInfo();
+            Toast.makeText(this,"Network restrictions saved",Toast.LENGTH_SHORT).show();
+        });
+        refreshNetworkRuleInfo();
         button(mqttPanel,"Saved devices",this::showSavedDevices);
         LinearLayout mqttAdvanced=settingsSection(mqttPanel,"Advanced: device identity");
         EditText identity=field(mqttAdvanced,"MQTT device ID (advanced)","device_id","ac_ or legacy mb_ plus 16 lowercase hex digits",false);
@@ -1495,8 +1519,51 @@ public class MainActivity extends Activity {
             startActivityForResult(options.createScanIntent(this),SCAN_PAIRING);
         }catch(RuntimeException|LinkageError e){lanMessage("Scanner unavailable","Unable to start scanner ("+e.getClass().getSimpleName()+"). Use Send settings manually instead.");}
     }
+    private void refreshNetworkRuleInfo(){
+        if(networkRuleInfo!=null)networkRuleInfo.setText(
+            (prefs.getBoolean(MqttNetworkPolicy.RESTRICT,false)?"Saved restriction: on. ":"Saved restriction: off. ")+
+            MqttNetworkAccess.permissionDescription(this));
+    }
+    private void chooseCurrentHomeWifi(){
+        if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            new android.app.AlertDialog.Builder(this).setTitle("Recognise your home Wi-Fi")
+                .setMessage("Android requires precise location permission to read the connected Wi-Fi name. AvoCARDo does not request GPS coordinates, scan networks or send the name to your broker. You can enter it manually instead, or use VPN-only mode.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->requestPermissions(new String[]{
+                    android.Manifest.permission.ACCESS_COARSE_LOCATION,android.Manifest.permission.ACCESS_FINE_LOCATION},NETWORK_WIFI_PERMISSION)).show();
+            return;
+        }
+        if(!MqttNetworkAccess.foregroundPermission(this)){
+            new android.app.AlertDialog.Builder(this).setTitle("Wi-Fi name unavailable")
+                .setMessage("Turn on Android Location to read your connected Wi-Fi name, or enter it manually. Automatic Wi-Fi recognition also needs Location enabled.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Location settings",(d,w)->startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))).show();
+            return;
+        }
+        String wifi=MqttNetworkAccess.currentWifi(this);
+        if(wifi==null){lanMessage("Wi-Fi name unavailable","Connect directly to your home Wi-Fi without an active VPN, then try again, or enter the exact name manually.");return;}
+        if(homeWifiField!=null)homeWifiField.setText(wifi);
+        refreshNetworkRuleInfo();
+    }
+    private void allowBackgroundWifiRecognition(){
+        if(Build.VERSION.SDK_INT<29){chooseCurrentHomeWifi();return;}
+        if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            chooseCurrentHomeWifi();return;
+        }
+        if(MqttNetworkAccess.backgroundPermission(this)){refreshNetworkRuleInfo();return;}
+        if(!MqttNetworkAccess.foregroundPermission(this)){chooseCurrentHomeWifi();return;}
+        new android.app.AlertDialog.Builder(this).setTitle("Recognise home Wi-Fi in the background")
+            .setMessage("If you want MQTT to reconnect to home Wi-Fi while the screen is off, Android requires location access set to Allow all the time. This is optional. AvoCARDo only reads the connected Wi-Fi name; it does not request GPS coordinates or scan networks. VPN detection does not require location permission.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->{
+                if(Build.VERSION.SDK_INT==29)requestPermissions(new String[]{android.Manifest.permission.ACCESS_BACKGROUND_LOCATION},NETWORK_BACKGROUND_PERMISSION);
+                else startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName())));
+            }).show();
+    }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
         super.onRequestPermissionsResult(request,permissions,results);
+        if(request==NETWORK_WIFI_PERMISSION||request==NETWORK_BACKGROUND_PERMISSION){
+            if(request==NETWORK_WIFI_PERMISSION&&checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED)chooseCurrentHomeWifi();
+            refreshNetworkRuleInfo();
+            if(prefs.getBoolean(MqttNetworkPolicy.RESTRICT,false))MqttBridge.networkRuleChanged();
+        }
         if(request==UPDATE_ALERT_PERMISSION){refreshUpdateAlerts();if(UpdateAlerts.canPost(this)&&!updateDisabledInProcess)checkGitHubUpdate(true);}
         if(request==QR_CAMERA_PERMISSION){
             if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)scanLanQr();
@@ -1506,6 +1573,8 @@ public class MainActivity extends Activity {
     private boolean deviceImportBusy;
     private void findKnownDevices(Runnable after){
         if(deviceImportBusy)return;
+        MqttNetworkPolicy.Decision decision=MqttNetworkAccess.manual(this,prefs);
+        if(!decision.allowed){lanMessage("MQTT paused",decision.label+". Change Network restrictions or connect to an approved network.");return;}
         final String broker,user,password;
         try{
             synchronized(prefs){
@@ -1521,7 +1590,7 @@ public class MainActivity extends Activity {
             Toast.makeText(this,"Finding registered AvoCARDo devices…",Toast.LENGTH_SHORT).show();
             connectionWorker.execute(()->{
                 java.util.List<DeviceDirectory.Entry> matches=null;
-                try{matches=DeviceDiscovery.find(broker,user,password);}catch(Exception ignored){}
+                try{matches=DeviceDiscovery.find(this,broker,user,password);}catch(Exception ignored){}
                 final java.util.List<DeviceDirectory.Entry> found=matches;
                 runOnUiThread(()->{
                     deviceImportBusy=false;
@@ -2148,7 +2217,7 @@ public class MainActivity extends Activity {
         handler.removeCallbacks(update);
         if(!drawerOpen&&isLivePage(currentPage))handler.post(update);
     }
-    @Override protected void onResume(){super.onResume();uiResumed=true;ScreenshotPolicy.apply(this,getWindow(),revealedSecretFields>0);if(pageRoot==null)return;refreshUpdateAlerts();if(MediaListener.recoveryAllowed(this)){if(MediaListener.listenerReady)MediaListener.refreshCapture();else MediaListener.requestRecovery(this);}if(monitorSwitch!=null)monitorSwitch.setChecked(prefs.getBoolean("monitor",true));restartUiRefresh();if(historyPage!=null&&"History settings".equals(currentPage))historyPage.show();if("Welcome".equals(currentPage)||"Diagnostics & updates".equals(currentPage))checkGitHubUpdate(false);}
+    @Override protected void onResume(){super.onResume();uiResumed=true;refreshNetworkRuleInfo();if(prefs!=null&&prefs.getBoolean(MqttNetworkPolicy.RESTRICT,false))MqttBridge.networkRuleChanged();ScreenshotPolicy.apply(this,getWindow(),revealedSecretFields>0);if(pageRoot==null)return;refreshUpdateAlerts();if(MediaListener.recoveryAllowed(this)){if(MediaListener.listenerReady)MediaListener.refreshCapture();else MediaListener.requestRecovery(this);}if(monitorSwitch!=null)monitorSwitch.setChecked(prefs.getBoolean("monitor",true));restartUiRefresh();if(historyPage!=null&&"History settings".equals(currentPage))historyPage.show();if("Welcome".equals(currentPage)||"Diagnostics & updates".equals(currentPage))checkGitHubUpdate(false);}
     @Override protected void onPause(){if(historyPage!=null)historyPage.hide();uiResumed=false;syncTechnicalDiagnostics();releasePlayerArtwork();stopLan();handler.removeCallbacks(update);super.onPause();}
 
 }

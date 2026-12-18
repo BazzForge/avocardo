@@ -146,6 +146,7 @@ The Home Assistant editor lets you adjust the layout, colours and visible media 
 ## <img src="docs/assets/avocado/features.png" width="38" alt=""> Recent improvements and testing
 
 - **Stable channel v0.9.30:** selectable Plex show and season posters with episode-artwork fallback. Use a compatible Now Playing card and configured Plex server; device acceptance is still required.
+- **Beta v0.9.36:** optional MQTT network restrictions under MQTT connection. Choose home Wi-Fi and/or allow the app’s default VPN route. Away from approved networks, MQTT pauses while local monitoring and enabled offline recording continue. Existing settings remain unrestricted until opted in. Wi-Fi recognition requires optional Android location permissions, not GPS scanning. Samsung device testing remains pending.
 - **Beta v0.9.35:** improved MQTT standby reconnect pacing, dead-client cleanup and fewer redundant automatic History downloads. Foreground media and existing safety limits are preserved; physical handset testing remains required.
 - **Beta v0.9.34:** on-demand detailed media diagnostics, short-lived in-memory MQTT credential reuse and bounded recovery from explicitly retryable Keystore failures. Existing functionality is retained by design; physical-device acceptance and measured battery savings remain pending.
 - **Beta v0.9.33:** strict update-channel separation, bounded artwork cleanup and queued-request guards, improved TV focus and recovery of incomplete MQTT discovery. Physical-device acceptance remains pending.

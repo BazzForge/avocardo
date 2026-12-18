@@ -32,7 +32,8 @@ final class DeviceDiscovery {
         name=name.replaceFirst("(?i)\\s+(?:AvoCARDo(?:\\s+Bridge)?|Media\\s*Bridge|Viewmetry)$","").trim();
         return new DeviceDirectory.Entry(id,name);
     }
-    static List<DeviceDirectory.Entry> find(String uri,String user,String pass)throws Exception{
+    static List<DeviceDirectory.Entry> find(android.content.Context context,String uri,String user,String pass)throws Exception{
+        if(!MqttNetworkAccess.manual(context,SecureSettings.open(context)).allowed)throw new java.io.IOException("MQTT network restriction");
         if(!ConnectionChecks.validBroker(uri))throw new IllegalArgumentException("Broker not configured");
         MqttClient client=null;
         Map<String,DeviceDirectory.Entry> found=new LinkedHashMap<>();
@@ -43,6 +44,7 @@ final class DeviceDiscovery {
             opts.setConnectionTimeout(5);opts.setKeepAliveInterval(10);opts.setAutomaticReconnect(false);
             if(!user.isEmpty()){opts.setUserName(user);opts.setPassword(pass.toCharArray());}
             if(uri.startsWith("ssl://"))opts.setHttpsHostnameVerificationEnabled(true);
+            if(!MqttNetworkAccess.manual(context,SecureSettings.open(context)).allowed)throw new java.io.IOException("MQTT network restriction");
             client.connect(opts);
             client.subscribe(FILTER,1,(topic,message)->{
                 // Only retained configuration, never media or other MQTT topics.

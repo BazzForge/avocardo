@@ -63,6 +63,15 @@ Record the exact app version, Android/Core version, device category and pass/fai
 4. Verify manual History queries, automatic refresh, queued journal acknowledgements, retained history, EPG, Plex/TiviMate readers, remote locator and secure reconnect checks. Automatic standby downloads may wait for the normal five-minute refresh; manual queries do not wait for the automatic batch. Leave failed uploads queued and verify recovery.
 5. The standby policy is not used on Android TV or during active media. Keep the 120-second broker keepalive, 60-second application heartbeat and 45-second capture freshness bound. Compare results before deciding whether any further adjustment is justified.
 
+### B5. v0.9.36 optional MQTT network restrictions
+
+1. Update in place on a test Samsung only. Verify the restriction is off by default; existing settings, MQTT, media detection, History and offline-journal consent are preserved.
+2. Open **MQTT connection → Network restrictions**. On home Wi-Fi, choose **Use current Wi-Fi** or enter its exact name. For automatic background Wi-Fi recognition, grant precise location and Android **Allow all the time** explicitly. Android Location must be on. AvoCARDo does not request GPS fixes or scan nearby networks. VPN-only mode needs neither location permission nor a Wi-Fi name.
+3. Enable the restriction, allow VPN if desired, and save. With the phone on home Wi-Fi, verify connected state and fresh playback. Leave home with VPN off: transport and availability should become offline, rule pause count increases once and connection attempts should stop. Allow any existing attempt to finish. The broker’s Last Will marks availability offline if a graceful disconnect is not permitted.
+4. Turn on Tailscale while away and check that the app has a VPN default route and the broker is actually reachable. MQTT should recover with its normal fresh-media gate. Turn VPN off and verify it pauses again. Return to home Wi-Fi with VPN off and verify recovery, queued uploads and History. An active VPN does not guarantee that the broker is reachable.
+5. Deny or revoke Wi-Fi identification permissions on a test device and check that unknown Wi-Fi cannot authorize a connection; VPN recognition still works. Test an unrelated Wi-Fi, mobile data, no-network state, and restriction off. Manual connection tests and device discovery must respect the saved rule. The Wi-Fi name is device-local (not exported). The rule is a retry-saving preference, not a security boundary; use TLS and normal network security controls.
+6. Compare same-process snapshots before and after each transition, including network-rule status, pause/resume counters, actual connection attempts, client cleanup and battery. No additional continuous sampling or wake lock. Physical screen-off and broker-side validation are required.
+
 ### C. Android TV
 
 Repeat A and B on a spare TV or Shield test profile/device. Navigate Welcome, setup, menu, History, update controls and export using only the remote. Verify which system permissions, installation dialogs and notification behavior are actually supported. Record any unavailable document picker separately.

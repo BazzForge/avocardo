@@ -88,6 +88,10 @@ final class PerformanceSnapshot {
         line(out,"Network events (process lifetime)",counters.has("monitoring_mqtt_network_events")?counters.optInt("monitoring_mqtt_network_events"):"Unavailable");
         line(out,"Network callback registered",counters.has("monitoring_mqtt_network_callback")?flag(counters.optBoolean("monitoring_mqtt_network_callback")):"Unavailable");
         JSONObject mqtt=MqttBridge.performanceCounters();
+        line(out,"MQTT network restriction enabled",flag(prefs.getBoolean(MqttNetworkPolicy.RESTRICT,false)));
+        line(out,"MQTT network rule status",mqtt.optString("network_rule_status","Unavailable"));
+        line(out,"MQTT network rule pauses (process lifetime)",mqtt.optLong("network_rule_pauses",-1));
+        line(out,"MQTT network rule resumes (process lifetime)",mqtt.optLong("network_rule_resumes",-1));
         line(out,"MQTT transport connected",flag(mqtt.optBoolean("transport_connected")));
         line(out,"MQTT media availability online",flag(mqtt.optBoolean("availability_online")));
         line(out,"MQTT connection attempts (process lifetime)",mqtt.optLong("connect_attempts",-1));

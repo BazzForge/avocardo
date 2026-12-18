@@ -28,6 +28,11 @@ final class MqttBridge {
     }
     private final AtomicBoolean closed=new AtomicBoolean(false),kickPending=new AtomicBoolean(false),routeChanged=new AtomicBoolean(false),waitingForCapture=new AtomicBoolean(false);
     private final ConnectivityManager connectivity;
+    private final MqttNetworkAccess networkAccess;
+    private boolean networkRulePaused;
+    private volatile MqttNetworkPolicy.Decision networkRuleDecision=MqttNetworkPolicy.Decision.UNRESTRICTED;
+    private static final java.util.concurrent.atomic.AtomicLong networkRulePauses=new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong networkRuleResumes=new java.util.concurrent.atomic.AtomicLong();
     private final Context appContext;
     private final android.os.PowerManager power;
     private final boolean handheld;
@@ -55,7 +60,15 @@ final class MqttBridge {
     private final ConnectivityManager.NetworkCallback networkCallback=new ConnectivityManager.NetworkCallback(){
         // Network callbacks are serialized by the platform. Track a real blocked
         // to unblocked transition, not the initial "unblocked" callback on arrival.
-        private Network blockedNetwork;
+        private Network blockedNetwork,capabilityNetwork;
+        private boolean vpnRoute,wifiRoute;
+        @Override public void onCapabilitiesChanged(Network network,android.net.NetworkCapabilities caps){
+            boolean vpn=caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN);
+            boolean wifi=caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI);
+            boolean changed=network.equals(capabilityNetwork)&&(vpn!=vpnRoute||wifi!=wifiRoute);
+            capabilityNetwork=network;vpnRoute=vpn;wifiRoute=wifi;
+            if(changed&&prefs.getBoolean(MqttNetworkPolicy.RESTRICT,false))usableRoute();
+        }
         @Override public void onAvailable(Network network){networkEvents++;blockedNetwork=null;usableRoute();}
         @Override public void onLost(Network network){networkEvents++;if(network.equals(blockedNetwork))blockedNetwork=null;kick();}
         @Override public void onBlockedStatusChanged(Network network,boolean blocked){
@@ -143,6 +156,7 @@ final class MqttBridge {
         base="avocardo/"+id;
         journal=new OfflineSync(context,prefs,id,this::kick);
         connectivity=context.getSystemService(ConnectivityManager.class);
+        networkAccess=new MqttNetworkAccess(context,this::kick);
         if(connectivity!=null)try{connectivity.registerDefaultNetworkCallback(networkCallback);callbackRegistered=true;networkCallbackActive=true;}catch(Exception ignored){}
         active=this;
         worker.execute(this::scheduledCycle);
@@ -191,6 +205,19 @@ final class MqttBridge {
         try{o.put("monitoring_mqtt_connections",connectionCount).put("monitoring_mqtt_network_events",networkEvents)
             .put("monitoring_mqtt_network_callback",networkCallbackActive).put("monitoring_mqtt_last_error",lastError);}catch(Exception ignored){}
     }
+    static void networkRuleChanged(){MqttBridge a=active;if(a!=null)a.kick();}
+    static String networkRuleStatus(){MqttBridge a=active;return a==null?"Worker unavailable":a.networkRuleDecision.label;}
+    private boolean routeAllowed(){return networkAccess.decision(prefs).allowed;}
+    private boolean pauseForNetwork(){
+        MqttNetworkPolicy.Decision decision=networkAccess.decision(prefs);
+        networkRuleDecision=decision;
+        if(decision.allowed)return false;
+        if(!networkRulePaused){networkRulePaused=true;networkRulePauses.incrementAndGet();}
+        if(client!=null)disconnect(false);
+        lastError="";
+        MediaListener.mqttStatus="Offline · network restriction · "+decision.label;
+        return true;
+    }
     static JSONObject performanceCounters(){
         JSONObject o=new JSONObject();
         try{
@@ -205,6 +232,8 @@ final class MqttBridge {
                 .put("worker_cycles",workerCycles.get()).put("standby_loss_holds",standbyLossHolds.get())
                 .put("standby_deferred_reconnects",standbyDeferredReconnects.get())
                 .put("standby_history_deferrals",standbyHistoryDeferrals.get())
+                .put("network_rule_pauses",networkRulePauses.get()).put("network_rule_resumes",networkRuleResumes.get())
+                .put("network_rule_status",networkRuleStatus())
                 .put("forced_client_closes",forcedClientCloses.get()).put("client_cleanup_failures",clientCleanupFailures.get());
             MqttBridge a=active;MqttClient c=a==null?null:a.client;
             o.put("transport_connected",c!=null&&c.isConnected()).put("availability_online",a!=null&&a.availabilityOnline);
@@ -252,7 +281,7 @@ final class MqttBridge {
         historyWorker.shutdownNow();
         if(active==this)active=null;
         if(callbackRegistered){try{connectivity.unregisterNetworkCallback(networkCallback);}catch(Exception ignored){}callbackRegistered=false;networkCallbackActive=false;}
-        worker.execute(()->{try{disconnect(true);}finally{lastArtwork=null;lastPlexShow=null;lastPlexSeason=null;lastState="";lastSemantic="";encodedSnapshot=null;encodedState="";encodedSemantic="";configuration=null;((SecureSettings)prefs).clearMqttCredentials();journal.close();}});worker.shutdown();
+        worker.execute(()->{try{disconnect(true);}finally{networkAccess.stop();lastArtwork=null;lastPlexShow=null;lastPlexSeason=null;lastState="";lastSemantic="";encodedSnapshot=null;encodedState="";encodedSemantic="";configuration=null;((SecureSettings)prefs).clearMqttCredentials();journal.close();}});worker.shutdown();
     }
     // Household reads reuse the active authenticated MQTT connection.
     static JSONObject readHousehold(java.util.Map<String,String> query)throws Exception{
@@ -286,7 +315,7 @@ final class MqttBridge {
                         result.complete(body);
                     }catch(Exception failure){result.completeExceptionally(failure);}
                 });
-                if(!result.isDone())connection.publish(request,new JSONObject(query).toString().getBytes(StandardCharsets.UTF_8),1,false);
+                if(!result.isDone()&&routeAllowed())connection.publish(request,new JSONObject(query).toString().getBytes(StandardCharsets.UTF_8),1,false);
             }catch(Exception failure){result.completeExceptionally(failure);}
         });
         try{return result.get(15,TimeUnit.SECONDS);}
@@ -294,7 +323,7 @@ final class MqttBridge {
             result.cancel(false);sending.cancel(false);
             // Remove an unsent cancelled query rather than retaining it until the MQTT worker catches up.
             if(sending instanceof Runnable)worker.remove((Runnable)sending);
-            try{worker.execute(()->{MqttClient connection=subscribed.get();if(connection!=null&&connection==client&&connection.isConnected())try{connection.unsubscribe(response);}catch(Exception ignored){}});}
+            try{worker.execute(()->{MqttClient connection=subscribed.get();if(connection!=null&&connection==client&&connection.isConnected()&&routeAllowed())try{connection.unsubscribe(response);}catch(Exception ignored){}});}
             catch(RejectedExecutionException ignored){}
         }
     }
@@ -356,7 +385,7 @@ final class MqttBridge {
         return historyArtEncoded;
     }
     private void send(String topic,String content,boolean retain)throws Exception{send(topic,content.getBytes(StandardCharsets.UTF_8),retain);}
-    private void send(String topic,byte[] bytes,boolean retain)throws Exception{client.publish(topic,bytes,1,retain);}
+    private void send(String topic,byte[] bytes,boolean retain)throws Exception{if(!routeAllowed())throw new java.io.IOException("MQTT network restriction");client.publish(topic,bytes,1,retain);}
     private JSONObject common(String key,String name)throws Exception{
         return new JSONObject().put("name",name).put("unique_id",id+"_"+key).put("availability_topic",base+"/availability")
             .put("device",new JSONObject().put("identifiers",new JSONArray().put(id)).put("name",prefs.getString("device_name",android.os.Build.MODEL)+" AvoCARDo").put("manufacturer",android.os.Build.MANUFACTURER).put("model",android.os.Build.MODEL).put("sw_version",BuildConfig.VERSION_NAME));
@@ -422,6 +451,7 @@ final class MqttBridge {
         });}catch(RejectedExecutionException ignored){}
     }
     private void connect(String uri,String username,String password)throws Exception{
+        if(!routeAllowed())throw new java.io.IOException("MQTT network restriction");
         connectAttempts.incrementAndGet();
         availabilityOnline=false;staleAdvertised=false;
         client=new MqttClient(uri,id,new MemoryPersistence());client.setTimeToWait(6000);
@@ -468,7 +498,7 @@ final class MqttBridge {
         synchronized(prefs){
             return !closed.get()&&enabled&&id.equals(prefs.getString("device_id",null))
                 &&prefs.getBoolean("mqtt_enabled",false)&&prefs.getBoolean("monitor",true)
-                &&expected!=null&&expected.equals(connectionSettings(prefs,enabled));
+                &&routeAllowed()&&expected!=null&&expected.equals(connectionSettings(prefs,enabled));
         }
     }
     // Never require validated Internet: local MQTT on Ethernet, Wi-Fi or VPN
@@ -492,7 +522,7 @@ final class MqttBridge {
         workerCycles.incrementAndGet();
         try{
             if(!((SecureSettings)prefs).ready()){
-                disconnect(false);
+                disconnect(false);networkAccess.stop();
                 MediaListener.mqttStatus=((SecureSettings)prefs).retryPending()
                     ?"Secure credential storage temporarily unavailable — retry pending":"Secure credential storage unavailable";
                 return;
@@ -502,6 +532,19 @@ final class MqttBridge {
             // stale or a new connection must wait for its existing retry deadline.
             if(client!=null&&!client.isConnected()){noteTransportLoss();disconnect(false);}
             journal.observe(snapshot,enabled&&prefs.getBoolean("monitor",true));
+            boolean mqttActive=enabled&&prefs.getBoolean("monitor",true)&&prefs.getBoolean("mqtt_enabled",false);
+            boolean restricted=mqttActive&&prefs.getBoolean(MqttNetworkPolicy.RESTRICT,false);
+            networkAccess.configure(restricted&&MqttNetworkPolicy.validName(prefs.getString(MqttNetworkPolicy.HOME,"")));
+            if(mqttActive){
+                if(pauseForNetwork())return;
+                if(networkRulePaused){
+                    networkRulePaused=false;networkRuleResumes.incrementAndGet();
+                    nextRetry=0;failures=0;standbyRecovery.releaseHold();
+                }
+            }else{
+                networkRulePaused=false;
+                networkRuleDecision=MqttNetworkPolicy.Decision.UNRESTRICTED;
+            }
             // Observe and persist journal intervals first, even with radios off.
             // Skip credential decryption and connection attempts during a known
             // outage, without changing the destination or deleting any queue.
@@ -553,9 +596,9 @@ final class MqttBridge {
                 // Revalidate with the current key and consent/configuration.
                 ((SecureSettings)prefs).clearMqttCredentials();
                 if(!config.equals(connectionSettings(prefs,enabled))){disconnect(true);return;}
-                disconnect(false);connect(uri,user,pass);
+                disconnect(false);if(pauseForNetwork())return;connect(uri,user,pass);
             }
-            if(!publishingAllowed(config)){disconnect(true);return;}
+            if(!publishingAllowed(config)){if(!pauseForNetwork())disconnect(true);return;}
             // HA discovery is retained. A short-lived transport reconnect to the
             // same configured destination does not require resending every entity.
             // First connection, changed configuration, incomplete discovery,
@@ -571,7 +614,7 @@ final class MqttBridge {
             reconcileLocator(refreshDiscovery);
             // Connection/discovery can block: read a fresh sample again before publishing.
             s=snapshot;now=android.os.SystemClock.elapsedRealtime();
-            if(!publishingAllowed(config)){disconnect(true);return;}
+            if(!publishingAllowed(config)){if(!pauseForNetwork())disconnect(true);return;}
             if(s==null||!MonitoringPolicy.freshCapture(s.state.has("captured_at_ms"),s.capturedElapsed,now)){awaitFreshCapture(now);return;}
             waitingForCapture.set(false);lastCaptureRefresh=-1;staleEpisodeActive=false;
             String thumbnail=smartTubeHistoryThumbnail(s);
@@ -610,7 +653,7 @@ final class MqttBridge {
             if(client!=null&&client.isConnected())standbyRecovery.healthy(android.os.SystemClock.uptimeMillis());
             failures=0;nextRetry=0;lastError="";
             MediaListener.mqttStatus="Connected · "+base+" · last state "+(lastSentWall==0?"—":Math.max(0,(System.currentTimeMillis()-lastSentWall)/1000)+"s ago");
-        }catch(Exception e){cycleFailures.incrementAndGet();failures=Math.min(100,failures+1);long delay=MonitoringPolicy.mqttRetryDelay(failures);nextRetry=android.os.SystemClock.elapsedRealtime()+delay;lastError=safeFailure(e);lastCycleFailure=lastError;lastCycleFailureWall=System.currentTimeMillis();MediaListener.mqttStatus="Retrying · "+lastError+" · backoff "+delay/1000+"s";if(client!=null&&!client.isConnected())noteTransportLoss();disconnect(false);}
+        }catch(Exception e){if(enabled&&prefs.getBoolean("mqtt_enabled",false)&&prefs.getBoolean("monitor",true)&&pauseForNetwork())return;cycleFailures.incrementAndGet();failures=Math.min(100,failures+1);long delay=MonitoringPolicy.mqttRetryDelay(failures);nextRetry=android.os.SystemClock.elapsedRealtime()+delay;lastError=safeFailure(e);lastCycleFailure=lastError;lastCycleFailureWall=System.currentTimeMillis();MediaListener.mqttStatus="Retrying · "+lastError+" · backoff "+delay/1000+"s";if(client!=null&&!client.isConnected())noteTransportLoss();disconnect(false);}
     }
     private void disconnect(boolean clear){
         availabilityOnline=false;staleAdvertised=false;
@@ -622,7 +665,7 @@ final class MqttBridge {
         if(client==null)return;
         MqttClient retiring=client;
         retiringClient=retiring;
-        try{if(retiring.isConnected()){send(base+"/availability","offline",true);if(clear){send(base+"/state","{}",true);send(base+"/artwork",MediaListener.placeholder(),true);send(base+"/plex_show_artwork",MediaListener.placeholder(),true);send(base+"/plex_season_artwork",MediaListener.placeholder(),true);}retiring.disconnect(1000);}}catch(Exception ignored){try{retiring.disconnectForcibly();}catch(Exception ignored2){}}
+        try{if(retiring.isConnected()&&!routeAllowed()){retiring.disconnectForcibly(0,1000,false);}else if(retiring.isConnected()){send(base+"/availability","offline",true);if(clear){send(base+"/state","{}",true);send(base+"/artwork",MediaListener.placeholder(),true);send(base+"/plex_show_artwork",MediaListener.placeholder(),true);send(base+"/plex_season_artwork",MediaListener.placeholder(),true);}retiring.disconnect(1000);}}catch(Exception ignored){try{if(routeAllowed())retiring.disconnectForcibly();else retiring.disconnectForcibly(0,1000,false);}catch(Exception ignored2){}}
         finally{
             try{retiring.close();}
             catch(Exception normalCloseFailed){
