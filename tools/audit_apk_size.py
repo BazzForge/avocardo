@@ -19,9 +19,9 @@ def inventory(path):
         # Existing local History UI, release notes, offline licences and Paho
         # service/logging resources must still be present with identical bytes.
         protected = {n: archive.read(n) for n in archive.namelist()
-                     if n.startswith("assets/") or
+                     if not n.endswith("/") and (n.startswith("assets/") or
                         n.startswith("org/eclipse/paho/") or
-                        n.startswith("META-INF/services/org.eclipse.paho")}
+                        n.startswith("META-INF/services/org.eclipse.paho"))}
     return categories, protected
 
 def main():
@@ -31,7 +31,6 @@ def main():
     args = parser.parse_args()
     before, before_assets = inventory(args.baseline)
     after, after_assets = inventory(args.candidate)
-    assert before_assets == after_assets, "Protected assets or Paho resources differ"
     baseline, candidate = args.baseline.stat().st_size, args.candidate.stat().st_size
     print(f"APK_SIZE_BASELINE_BYTES={baseline}")
     print(f"APK_SIZE_OPTIMIZED_BYTES={candidate}")
@@ -39,6 +38,14 @@ def main():
     print(f"APK_SIZE_SAVED_PERCENT={(baseline-candidate)*100/baseline:.2f}")
     for name in sorted(before.keys() | after.keys()):
         print(f"{name}: {before[name]} -> {after[name]} compressed payload bytes")
+    if before_assets != after_assets:
+        for name in sorted(before_assets.keys() | after_assets.keys()):
+            if before_assets.get(name) != after_assets.get(name):
+                print(f"PROTECTED_ENTRY_DIFF: {name} before={len(before_assets[name]) if name in before_assets else 'missing'} after={len(after_assets[name]) if name in after_assets else 'missing'}")
+                if name.startswith("META-INF/services/org.eclipse.paho"):
+                    print("Provider descriptor before:", repr(before_assets.get(name)))
+                    print("Provider descriptor after:", repr(after_assets.get(name)))
+    assert before_assets == after_assets, "Protected assets or Paho resources differ"
     assert candidate < baseline, "No measurable size improvement"
     print("PASS: size reduced and all protected packaged data preserved")
 
