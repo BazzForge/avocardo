@@ -106,6 +106,8 @@ final class MqttBridge {
     private static final java.util.concurrent.atomic.AtomicLong cycleFailures=new java.util.concurrent.atomic.AtomicLong();
     private static final java.util.concurrent.atomic.AtomicLong preservedRoutes=new java.util.concurrent.atomic.AtomicLong();
     private static final java.util.concurrent.atomic.AtomicLong staleEpisodes=new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong suspendStaleEpisodes=new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong missingCaptureEpisodes=new java.util.concurrent.atomic.AtomicLong();
     private static final java.util.concurrent.atomic.AtomicLong noNetworkDisconnects=new java.util.concurrent.atomic.AtomicLong();
     private static final java.util.concurrent.atomic.AtomicLong statePublishes=new java.util.concurrent.atomic.AtomicLong();
     private static final java.util.concurrent.atomic.AtomicLong discoveryRuns=new java.util.concurrent.atomic.AtomicLong();
@@ -230,7 +232,8 @@ final class MqttBridge {
         try{
             o.put("connect_attempts",connectAttempts.get()).put("transport_losses",transportLosses.get())
                 .put("cycle_failures",cycleFailures.get()).put("preserved_routes",preservedRoutes.get())
-                .put("stale_episodes",staleEpisodes.get()).put("no_network_disconnects",noNetworkDisconnects.get())
+                .put("stale_episodes",staleEpisodes.get()).put("suspend_stale_episodes",suspendStaleEpisodes.get())
+                .put("missing_capture_episodes",missingCaptureEpisodes.get()).put("no_network_disconnects",noNetworkDisconnects.get())
                 .put("state_publishes",statePublishes.get()).put("discovery_runs",discoveryRuns.get())
                 .put("last_error",lastError.isEmpty()?"None":lastError)
                 .put("last_transport_loss",lastTransportLoss).put("last_transport_loss_utc_ms",lastTransportLossWall)
@@ -258,11 +261,15 @@ final class MqttBridge {
         if(freshRequested||wasEnabled!=on||emptyIdle(previous)!=emptyIdle(value)
             ||slowFallback&&!standbyIdle(value))kick();
     }
-    private void awaitFreshCapture(long now)throws Exception{
+    private void awaitFreshCapture(long now,MediaListener.Snapshot stale)throws Exception{
         waitingForCapture.set(true);
-        if(!staleEpisodeActive){staleEpisodeActive=true;staleEpisodes.incrementAndGet();}
-        // Do not repeat a refresh just because Android suspended the CPU.
         long awake=android.os.SystemClock.uptimeMillis();
+        if(!staleEpisodeActive){
+            staleEpisodeActive=true;staleEpisodes.incrementAndGet();
+            if(stale==null||!stale.state.has("captured_at_ms"))missingCaptureEpisodes.incrementAndGet();
+            else if(MonitoringPolicy.staleAfterSuspend(true,stale.capturedElapsed,stale.capturedUptime,now,awake))suspendStaleEpisodes.incrementAndGet();
+        }
+        // Do not repeat a refresh just because Android suspended the CPU.
         if(MonitoringPolicy.captureRefreshDue(awake,lastCaptureRefresh)){
             lastCaptureRefresh=awake;MediaListener.refreshCapture();
         }
@@ -579,7 +586,7 @@ final class MqttBridge {
             if(!config.equals(configuration)){disconnect(true);configuration=config;discoveryRecovery.reset();standbyRecovery.reset();failures=0;nextRetry=0;lastHistoryDownload=-1;historyRefreshPending=true;}
             MediaListener.Snapshot s=snapshot;
             long now=android.os.SystemClock.elapsedRealtime();
-            if(s==null||!MonitoringPolicy.freshCapture(s.state.has("captured_at_ms"),s.capturedElapsed,now)){awaitFreshCapture(now);return;}
+            if(s==null||!MonitoringPolicy.freshCapture(s.state.has("captured_at_ms"),s.capturedElapsed,now)){awaitFreshCapture(now,s);return;}
             waitingForCapture.set(false);
             if(MonitoringPolicy.consumeRouteRecovery(routeChanged,now,lastRouteRecovery)){
                 // Android can report route/unblock events while the existing
@@ -622,7 +629,7 @@ final class MqttBridge {
             // Connection/discovery can block: read a fresh sample again before publishing.
             s=snapshot;now=android.os.SystemClock.elapsedRealtime();
             if(!publishingAllowed(config)){if(!pauseForNetwork())disconnect(true);return;}
-            if(s==null||!MonitoringPolicy.freshCapture(s.state.has("captured_at_ms"),s.capturedElapsed,now)){awaitFreshCapture(now);return;}
+            if(s==null||!MonitoringPolicy.freshCapture(s.state.has("captured_at_ms"),s.capturedElapsed,now)){awaitFreshCapture(now,s);return;}
             waitingForCapture.set(false);lastCaptureRefresh=-1;staleEpisodeActive=false;
             String thumbnail=smartTubeHistoryThumbnail(s);
             // Cache semantic encoding for unchanged snapshots; construct the
