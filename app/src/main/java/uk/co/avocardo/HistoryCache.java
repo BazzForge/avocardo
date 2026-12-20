@@ -61,12 +61,22 @@ final class HistoryCache {
         return copy;
     }
     static String route(Context context)throws Exception{
+        return route(context,false);
+    }
+    // Automatic downloads use the same bounded, ciphertext-aware credentials
+    // as the MQTT worker. Interactive reads still authenticate normally.
+    private static String route(Context context,boolean automatic)throws Exception{
         SecureSettings prefs=SecureSettings.open(context);
-        if(!prefs.ready()||!prefs.getBoolean("mqtt_enabled",false))throw new IllegalStateException("MQTT unavailable");
         synchronized(prefs){
-            return JournalCodec.digest(new JSONArray(Arrays.asList(MqttBridge.deviceId(prefs),prefs.getString("broker","").trim(),
-                prefs.getString("username",""),prefs.getString("password",""))).toString().getBytes(StandardCharsets.UTF_8));
+            if(!prefs.ready()||!prefs.getBoolean("mqtt_enabled",false))throw new IllegalStateException("MQTT unavailable");
+            if(automatic&&!prefs.getBoolean("monitor",true))throw new IllegalStateException("Monitoring disabled");
+            return JournalCodec.digest(new JSONArray(Arrays.asList(MqttBridge.deviceId(prefs),
+                routeCredential(prefs,"broker",automatic).trim(),
+                routeCredential(prefs,"username",automatic),routeCredential(prefs,"password",automatic))).toString().getBytes(StandardCharsets.UTF_8));
         }
+    }
+    static String routeCredential(android.content.SharedPreferences prefs,String name,boolean automatic){
+        return automatic?SecureSettings.readMqttString(prefs,name,""):prefs.getString(name,"");
     }
     private static AtomicFile file(Context c,String period){
         if(!HistorySnapshotPolicy.cacheable(period))throw new IllegalArgumentException("Invalid history period");
@@ -100,6 +110,9 @@ final class HistoryCache {
         for(String period:HistorySnapshotPolicy.periods()){policy(period).clear();file(c,period).delete();}
     }
     static synchronized boolean save(Context c,String binding,String period,JSONObject report,HistorySnapshotPolicy.Ticket ticket)throws Exception{
+        return save(c,binding,period,report,ticket,false);
+    }
+    private static synchronized boolean save(Context c,String binding,String period,JSONObject report,HistorySnapshotPolicy.Ticket ticket,boolean automatic)throws Exception{
         HistorySnapshotPolicy.checkCancelled();
         HistorySnapshotPolicy order=policy(period);
         if(!order.maySave(ticket))return false;
@@ -107,7 +120,7 @@ final class HistoryCache {
         LocalDate today=LocalDate.now(ZoneId.of(report.getString("zone")));
         LocalDate first=LocalDate.parse(report.getString("from")),end=LocalDate.parse(report.getString("to"));
         if(!HistorySnapshotPolicy.validRange(period,first,end,today))throw new IllegalArgumentException("Invalid history date range");
-        if(!binding.equals(route(c)))throw new IllegalStateException("MQTT route changed");
+        if(!binding.equals(route(c,automatic)))throw new IllegalStateException("MQTT route changed");
         byte[] plain=new JSONObject().put("saved_ms",System.currentTimeMillis()).put("request_started_ms",ticket.startedMs).put("report",report).toString().getBytes(StandardCharsets.UTF_8);
         if(plain.length>MAX){Arrays.fill(plain,(byte)0);throw new IllegalArgumentException("History snapshot too large");}
         AtomicFile file=file(c,period);FileOutputStream out=null;
@@ -119,7 +132,7 @@ final class HistoryCache {
             if(cipher.getIV().length!=12)throw new IllegalStateException("Invalid IV");
             out=file.startWrite();out.write(cipher.getIV());out.write(sealed);
             HistorySnapshotPolicy.checkCancelled();
-            if(!binding.equals(route(c)))throw new IllegalStateException("MQTT route changed");
+            if(!binding.equals(route(c,automatic)))throw new IllegalStateException("MQTT route changed");
             file.finishWrite(out);out=null;order.saved(ticket);return true;
         }finally{if(out!=null)file.failWrite(out);Arrays.fill(plain,(byte)0);}
     }
@@ -156,7 +169,7 @@ final class HistoryCache {
     static int syncAll(Context c,boolean automatic)throws Exception{
         if(!batchRunning.compareAndSet(false,true))return -1;
         try{
-            String binding=route(c);
+            String binding=route(c,automatic);
             Map<String,HistorySnapshotPolicy.Ticket> tickets=new LinkedHashMap<>();
             synchronized(HistoryCache.class){
                 for(String period:HistorySnapshotPolicy.periods())tickets.put(period,begin(period));
@@ -164,12 +177,12 @@ final class HistoryCache {
             int completed=0;
             for(Map.Entry<String,HistorySnapshotPolicy.Ticket> item:tickets.entrySet()){
                 HistorySnapshotPolicy.checkCancelled();
-                if(!binding.equals(route(c)))throw new IllegalStateException("MQTT route changed");
+                if(!binding.equals(route(c,automatic)))throw new IllegalStateException("MQTT route changed");
                 if(automatic&&!SecureSettings.open(c).getBoolean(AUTO,true))break;
                 try{
                     JSONObject report=MqttBridge.readHousehold(rawQuery(query(item.getKey())));
                     if(automatic&&!SecureSettings.open(c).getBoolean(AUTO,true))break;
-                    if(save(c,binding,item.getKey(),report,item.getValue()))completed++;
+                    if(save(c,binding,item.getKey(),report,item.getValue(),automatic))completed++;
                 }catch(Exception failure){
                     HistorySnapshotPolicy.rethrowCancellation(failure);
                     if(!FriendlyStatus.connected(true,MediaListener.mqttStatus))break;
