@@ -173,15 +173,22 @@ final class MqttBridge {
         cycle();
         if(closed.get())return;
         long delay=3000L;
+        boolean standby=false;
         try{
             long now=android.os.SystemClock.elapsedRealtime();
             MediaListener.Snapshot s=snapshot;
             if(enabled&&s!=null&&s.state.has("captured_at_ms")&&now>=s.capturedElapsed){
-                delay=MqttStandbyRecovery.fallbackDelay(standbyIdle(s),prefs.getBoolean("offline_journal_enabled",false),
+                standby=standbyIdle(s);
+                MqttClient current=client;
+                boolean healthyIdle=handheld&&power!=null&&power.isInteractive()&&emptyIdle(s)
+                    &&callbackRegistered&&current!=null&&current.isConnected()&&availabilityOnline;
+                delay=MqttStandbyRecovery.fallbackDelay(standby,healthyIdle,prefs.getBoolean("offline_journal_enabled",false),
                     now-s.capturedElapsed,availabilityOnline,now-lastPublish,Math.max(0,nextRetry-now),standbyRecovery.remaining(now));
             }
         }catch(RuntimeException unavailable){delay=3000L;}
-        slowFallback=delay>3000L;
+        // Only a standby-to-foreground transition needs the extra immediate
+        // kick; an already interactive empty capture must not negate pacing.
+        slowFallback=standby&&delay>3000L;
         // Exactly one fallback chain on the existing worker. Network, birth,
         // journal and playback events may kick an independent immediate cycle.
         try{worker.schedule(this::scheduledCycle,delay,TimeUnit.MILLISECONDS);}
