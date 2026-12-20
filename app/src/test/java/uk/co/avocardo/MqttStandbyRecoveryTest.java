@@ -84,12 +84,14 @@ public class MqttStandbyRecoveryTest {
         assertEquals(1000L,MqttStandbyRecovery.fallbackDelay(true,false,44999,true,59999,1,1));
     }
     @Test public void healthyInteractiveIdlePacingPreservesSafetyBoundaries(){
-        assertEquals(6000L,MqttStandbyRecovery.fallbackDelay(false,true,false,0,true,0,0,0));
+        assertEquals(10000L,MqttStandbyRecovery.fallbackDelay(false,true,false,0,true,0,0,0));
         assertEquals(3000L,MqttStandbyRecovery.fallbackDelay(false,false,false,0,true,0,0,0));
         assertEquals(3000L,MqttStandbyRecovery.fallbackDelay(false,true,false,0,false,0,0,0));
         assertEquals(3000L,MqttStandbyRecovery.fallbackDelay(false,true,true,0,true,0,0,0));
         assertEquals(3000L,MqttStandbyRecovery.fallbackDelay(false,true,false,45000,true,0,0,0));
         assertEquals(2000L,MqttStandbyRecovery.fallbackDelay(false,true,false,43000,true,0,0,0));
+        assertEquals(7000L,MqttStandbyRecovery.fallbackDelay(false,true,false,0,true,53000,0,0));
+        assertEquals(8000L,MqttStandbyRecovery.fallbackDelay(false,true,false,37000,true,0,0,0));
         assertEquals(1000L,MqttStandbyRecovery.fallbackDelay(false,true,false,0,true,60000,0,0));
         assertEquals(2000L,MqttStandbyRecovery.fallbackDelay(false,true,false,0,true,0,2000,0));
         assertEquals(10000L,MqttStandbyRecovery.fallbackDelay(true,false,false,0,true,0,0,0));
