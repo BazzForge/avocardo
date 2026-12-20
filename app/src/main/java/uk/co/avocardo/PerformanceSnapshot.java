@@ -22,6 +22,8 @@ final class PerformanceSnapshot {
         line(out,"App version",BuildConfig.VERSION_NAME);
         line(out,"Installed release channel",BuildConfig.BETA_BUILD?"Beta":"Stable");
         line(out,"Process start elapsed (ms)",android.os.Process.getStartElapsedRealtime());
+        line(out,"Snapshot elapsed since boot (ms)",SystemClock.elapsedRealtime());
+        line(out,"Snapshot awake uptime since boot (ms)",SystemClock.uptimeMillis());
         line(out,"Process CPU time (ms, cumulative)",android.os.Process.getElapsedCpuTime());
         line(out,"Media capture attempts (process lifetime)",MediaListener.captureAttempts());
         line(out,"Detailed diagnostic capture attempts (process lifetime)",MediaListener.technicalCaptureAttempts());
@@ -46,7 +48,13 @@ final class PerformanceSnapshot {
         Runtime runtime=Runtime.getRuntime();
         line(out,"Java heap used (runtime estimate)",bytes(runtime.totalMemory()-runtime.freeMemory()));
         line(out,"Native heap allocated",bytes(Debug.getNativeHeapAllocatedSize()));
-        try{line(out,"Live Java threads (not CPU activity)",Thread.getAllStackTraces().size());}
+        try{
+            java.util.Set<Thread> threads=Thread.getAllStackTraces().keySet();
+            line(out,"Live Java threads (not CPU activity)",threads.size());
+            int namedWorkers=0;
+            for(Thread thread:threads)if(thread.getName().startsWith("avocardo-"))namedWorkers++;
+            line(out,"Live AvoCARDo-named Java workers",namedWorkers);
+        }
         catch(RuntimeException unavailable){line(out,"Live Java threads","Unavailable");}
         out.append("\nOperating state\n");
         SharedPreferences prefs=secure;
@@ -99,6 +107,8 @@ final class PerformanceSnapshot {
         line(out,"MQTT cycle failures (process lifetime)",mqtt.optLong("cycle_failures",-1));
         line(out,"MQTT healthy route changes preserved (process lifetime)",mqtt.optLong("preserved_routes",-1));
         line(out,"MQTT stale capture episodes (process lifetime)",mqtt.optLong("stale_episodes",-1));
+        line(out,"MQTT stale episodes with suspended time (process lifetime)",mqtt.optLong("suspend_stale_episodes",-1));
+        line(out,"MQTT missing initial capture episodes (process lifetime)",mqtt.optLong("missing_capture_episodes",-1));
         line(out,"MQTT no-network disconnects (process lifetime)",mqtt.optLong("no_network_disconnects",-1));
         line(out,"MQTT state publishes (process lifetime)",mqtt.optLong("state_publishes",-1));
         line(out,"MQTT discovery runs (process lifetime)",mqtt.optLong("discovery_runs",-1));
