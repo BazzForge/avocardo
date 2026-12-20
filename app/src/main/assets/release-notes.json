@@ -1,16 +1,21 @@
 {
+  "0.9.38": [
+    "Reduce repeated broker credential decryptions during automatic History downloads using the existing bounded, ciphertext-aware cache. Manual History reads and credential revalidation remain unchanged.",
+    "For healthy connected idle phones with offline recording disabled, lengthen the interactive MQTT fallback from three to six seconds. Preserve active playback, TV, standby, heartbeat, retry and freshness behaviour.",
+    "Keep Beta APK code and resource shrinking enabled. Device acceptance and repeat performance measurements are required before claiming battery or memory savings."
+  ],
   "0.9.37": [
     "Reduce the Beta APK size using Android R8 code and resource shrinking. MQTT, media monitoring, History, backups, QR setup, existing artwork and offline licences are retained.",
     "Compare equivalent unoptimised and optimised builds in CI, checking package capabilities and embedded assets. Actual handset and broker acceptance remains required."
   ],
   "0.9.36": [
-    "Optional MQTT network restrictions: choose the exact home Wi-Fi name and whether to allow the app\u2019s active VPN route. Disabled by default; existing configurations remain unrestricted.",
+    "Optional MQTT network restrictions: choose the exact home Wi-Fi name and whether to allow the app’s active VPN route. Disabled by default; existing configurations remain unrestricted.",
     "Pause automatic broker attempts and MQTT publishing on other networks, and resume on an approved route. Preserve existing local monitoring, enrolled offline recording, queued History, credentials and MQTT consent.",
     "Optional Android location permission is required for home Wi-Fi recognition, including background access when the screen is off. VPN detection needs no location permission. No GPS fixes, Wi-Fi scans or SSID transmission.",
     "Add safe network-rule status and pause/resume counters. Test MQTT connection and saved-device discovery respect the saved restriction. Hardware validation remains required."
-],
+  ],
   "0.9.35": [
-    "Reduce repeated MQTT reconnection work when a touchscreen device is screen-off and has a fresh, empty idle capture. A lost socket may wait 30\u2013120 seconds before reconnecting; foreground and active playback bypass that standby hold.",
+    "Reduce repeated MQTT reconnection work when a touchscreen device is screen-off and has a fresh, empty idle capture. A lost socket may wait 30–120 seconds before reconnecting; foreground and active playback bypass that standby hold.",
     "Close dead MQTT clients before waiting for media capture, and count failed or forced client cleanup. Preserve the existing connection-failure backoff, secure credential validation, broker keepalive and media freshness limit.",
     "Use a slower fallback on the existing MQTT worker only during confirmed handset standby without an enabled offline journal; playback transitions, network changes, Home Assistant startup and journal events still wake the worker.",
     "Defer redundant automatic History batches after brief standby reconnects. Preserve manual refreshes, journal uploads, acknowledgement-triggered downloads and the normal five-minute refresh.",
