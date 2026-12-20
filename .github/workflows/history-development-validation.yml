@@ -6,6 +6,7 @@ on:
       - main
       - beta
       - validation/v0.9.37-size
+      - validation/v0.9.38-efficiency
   pull_request:
     branches:
       - main
@@ -166,7 +167,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      ORG_GRADLE_PROJECT_avocardoReleaseChannel: ${{ (github.ref == 'refs/heads/beta' || github.ref == 'refs/heads/validation/v0.9.37-size') && 'beta' || 'stable' }}
+      ORG_GRADLE_PROJECT_avocardoReleaseChannel: ${{ (github.ref == 'refs/heads/beta' || github.ref == 'refs/heads/validation/v0.9.37-size' || github.ref == 'refs/heads/validation/v0.9.38-efficiency') && 'beta' || 'stable' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
