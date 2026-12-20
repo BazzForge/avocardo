@@ -48,14 +48,19 @@ final class MqttStandbyRecovery {
     static boolean historyAllowed(boolean standby,long now,long last,long ack,long downloadedAck){
         return !standby||last<0||now<last||now-last>=300000L||ack>downloadedAck;
     }
-    /** Slow only empty, noninteractive handset samples with no opted-in
-     * journal. Keep the normal active fallback; do not overshoot freshness,
-     * heartbeat or a pending retry deadline by more than the existing jitter.
-     * No new timer or extra scheduled thread is required. */
+    /** Existing standby policy, kept separate from the healthy interactive case. */
     static long fallbackDelay(boolean standby,boolean journalEnabled,long age,
                               boolean online,long sincePublish,long retryRemaining,long holdRemaining){
-        if(!standby||journalEnabled||age<0||age>=MonitoringPolicy.CAPTURE_MAX_AGE_MS)return 3000L;
-        long delay=Math.min(10000L,MonitoringPolicy.CAPTURE_MAX_AGE_MS-age);
+        return fallbackDelay(standby,false,journalEnabled,age,online,sincePublish,retryRemaining,holdRemaining);
+    }
+    /** Empty handset samples can use a slower fallback with no journal.
+     * Only a healthy, connected, online handset qualifies when interactive;
+     * active media, unknown capture, TV and recovery keep the original cadence.
+     * Freshness, heartbeat and retry deadlines still bound the delay. */
+    static long fallbackDelay(boolean standby,boolean healthyInteractiveIdle,boolean journalEnabled,long age,
+                              boolean online,long sincePublish,long retryRemaining,long holdRemaining){
+        if((!standby&&(!healthyInteractiveIdle||!online))||journalEnabled||age<0||age>=MonitoringPolicy.CAPTURE_MAX_AGE_MS)return 3000L;
+        long delay=Math.min(standby?10000L:6000L,MonitoringPolicy.CAPTURE_MAX_AGE_MS-age);
         if(online)delay=Math.min(delay,MonitoringPolicy.IDLE_HEARTBEAT_MS-sincePublish);
         if(retryRemaining>0)delay=Math.min(delay,retryRemaining);
         if(holdRemaining>0)delay=Math.min(delay,holdRemaining);
