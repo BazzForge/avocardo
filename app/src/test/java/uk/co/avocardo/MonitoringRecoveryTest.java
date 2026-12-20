@@ -49,6 +49,13 @@ public class MonitoringRecoveryTest {
   assertEquals(45000L,MonitoringPolicy.CAPTURE_MAX_AGE_MS);
   assertFalse(MonitoringPolicy.freshCapture(true,0,45001));
  }
+ @Test public void staleDiagnosticsDistinguishSuspendedTimeFromAwakeDelay(){
+  assertTrue(MonitoringPolicy.staleAfterSuspend(true,1000,500,61000,1500));
+  assertFalse(MonitoringPolicy.staleAfterSuspend(true,1000,500,61000,60500));
+  assertFalse(MonitoringPolicy.staleAfterSuspend(true,1000,500,46000,1500));
+  assertFalse(MonitoringPolicy.staleAfterSuspend(false,1000,500,61000,1500));
+  assertFalse(MonitoringPolicy.staleAfterSuspend(true,1000,500,61000,499));
+ }
  @Test public void retryHasCooldown(){
   assertTrue(MonitoringPolicy.due(100,-1,MonitoringPolicy.REBIND_MIN_MS));
   assertFalse(MonitoringPolicy.due(59999,0,MonitoringPolicy.REBIND_MIN_MS));
