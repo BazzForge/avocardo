@@ -26,7 +26,7 @@ class StandbyMqttWiring(unittest.TestCase):
 
     def test_dead_socket_retired_before_waiting_for_capture(self):
         cycle=self.bridge.split("private void cycle()",1)[1]
-        self.assertLess(cycle.index("if(client!=null&&!client.isConnected()){noteTransportLoss();disconnect(false);}"),cycle.index("awaitFreshCapture(now)"))
+        self.assertLess(cycle.index("if(client!=null&&!client.isConnected()){noteTransportLoss();disconnect(false);}"),cycle.index("awaitFreshCapture(now,s)"))
         self.assertIn("client==source&&retiringClient!=source&&!closed.get()",self.bridge)
         self.assertIn("retiring.close(true);forcedClientCloses.incrementAndGet()",self.bridge)
         self.assertIn("clientCleanupFailures.incrementAndGet()",self.bridge)
