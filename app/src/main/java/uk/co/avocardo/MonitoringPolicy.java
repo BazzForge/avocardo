@@ -26,6 +26,12 @@ final class MonitoringPolicy {
     static final String AUTHORIZED="persistent_monitor_authorized";
     static boolean serviceAllowed(boolean authorized,boolean monitor,boolean secureReady){return authorized&&monitor&&secureReady;}
     static boolean freshCapture(boolean populated,long captured,long now){return populated&&captured>=0&&now>=captured&&now-captured<=CAPTURE_MAX_AGE_MS;}
+    // Diagnostic classification only: suspend can exhaust elapsed freshness
+    // while the listener has had less than a freshness window of awake time.
+    static boolean staleAfterSuspend(boolean populated,long capturedElapsed,long capturedUptime,long elapsed,long uptime){
+        return populated&&capturedElapsed>=0&&elapsed>=capturedElapsed&&elapsed-capturedElapsed>CAPTURE_MAX_AGE_MS
+            &&capturedUptime>=0&&uptime>=capturedUptime&&uptime-capturedUptime<=CAPTURE_MAX_AGE_MS;
+    }
     static boolean due(long now,long previous,long interval){return previous<0||now<previous||now-previous>=interval;}
     static boolean recoveryAllowed(boolean granted,boolean monitor,boolean secureReady){
         return granted&&monitor&&secureReady;
