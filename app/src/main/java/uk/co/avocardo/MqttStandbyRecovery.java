@@ -60,7 +60,7 @@ final class MqttStandbyRecovery {
     static long fallbackDelay(boolean standby,boolean healthyInteractiveIdle,boolean journalEnabled,long age,
                               boolean online,long sincePublish,long retryRemaining,long holdRemaining){
         if((!standby&&(!healthyInteractiveIdle||!online))||journalEnabled||age<0||age>=MonitoringPolicy.CAPTURE_MAX_AGE_MS)return 3000L;
-        long delay=Math.min(standby?10000L:6000L,MonitoringPolicy.CAPTURE_MAX_AGE_MS-age);
+        long delay=Math.min(10000L,MonitoringPolicy.CAPTURE_MAX_AGE_MS-age);
         if(online)delay=Math.min(delay,MonitoringPolicy.IDLE_HEARTBEAT_MS-sincePublish);
         if(retryRemaining>0)delay=Math.min(delay,retryRemaining);
         if(holdRemaining>0)delay=Math.min(delay,holdRemaining);
