@@ -173,9 +173,9 @@ public class MediaListener extends NotificationListenerService {
     }};
     static class Snapshot {
         final JSONObject state; final byte[] artwork,plexShowArtwork,plexSeasonArtwork;
-        final long capturedElapsed;
+        final long capturedElapsed,capturedUptime;
         Snapshot(JSONObject state, byte[] artwork) { this(state,artwork,null,null); }
-        Snapshot(JSONObject state,byte[] artwork,byte[] show,byte[] season){this.state=state;this.artwork=artwork;this.plexShowArtwork=show;this.plexSeasonArtwork=season;capturedElapsed=SystemClock.elapsedRealtime();}
+        Snapshot(JSONObject state,byte[] artwork,byte[] show,byte[] season){this.state=state;this.artwork=artwork;this.plexShowArtwork=show;this.plexSeasonArtwork=season;capturedElapsed=SystemClock.elapsedRealtime();capturedUptime=SystemClock.uptimeMillis();}
     }
     @Override public void onListenerConnected() {
         super.onListenerConnected(); handler.removeCallbacks(rebind); connected=true; activeListener=this;listenerReady=true;lastCaptureElapsed=-1;status="Monitoring ready";
