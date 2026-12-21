@@ -56,6 +56,24 @@ public class MonitoringRecoveryTest {
   assertFalse(MonitoringPolicy.staleAfterSuspend(false,1000,500,61000,1500));
   assertFalse(MonitoringPolicy.staleAfterSuspend(true,1000,500,61000,499));
  }
+ @Test public void idleResumeGraceRestrictsEveryPreconditionAndDeadline(){
+  assertTrue(MonitoringPolicy.idleResumeEligible(true,true,true,true,true));
+  assertFalse(MonitoringPolicy.idleResumeEligible(false,true,true,true,true));
+  assertFalse(MonitoringPolicy.idleResumeEligible(true,false,true,true,true));
+  assertFalse(MonitoringPolicy.idleResumeEligible(true,true,false,true,true));
+  assertFalse(MonitoringPolicy.idleResumeEligible(true,true,true,false,true));
+  assertFalse(MonitoringPolicy.idleResumeEligible(true,true,true,true,false));
+  assertEquals(2000L,MonitoringPolicy.IDLE_RESUME_GRACE_MS);
+  assertTrue(MonitoringPolicy.idleResumePending(2999,3000));
+  assertFalse(MonitoringPolicy.idleResumePending(3000,3000));
+  assertFalse(MonitoringPolicy.idleResumePending(0,-1));
+ }
+ @Test public void onlyConfirmedBlankRetainedArtworkCanSkipClear(){
+  assertFalse(MonitoringPolicy.needsPlaceholder(true,null));
+  assertTrue(MonitoringPolicy.needsPlaceholder(false,null));
+  assertTrue(MonitoringPolicy.needsPlaceholder(true,new byte[]{1}));
+  assertTrue(MonitoringPolicy.needsPlaceholder(false,new byte[]{1}));
+ }
  @Test public void retryHasCooldown(){
   assertTrue(MonitoringPolicy.due(100,-1,MonitoringPolicy.REBIND_MIN_MS));
   assertFalse(MonitoringPolicy.due(59999,0,MonitoringPolicy.REBIND_MIN_MS));
