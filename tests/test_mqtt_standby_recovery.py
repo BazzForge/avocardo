@@ -50,6 +50,18 @@ class StandbyMqttWiring(unittest.TestCase):
         self.assertNotIn("standby",query)
         self.assertIn("publishingAllowed(configuration)",query)
 
+    def test_idle_resume_and_placeholder_clear_are_bounded(self):
+        stale=self.bridge.split('private void awaitFreshCapture',1)[1].split('void close()',1)[0]
+        self.assertLess(stale.index('MediaListener.refreshCapture()'),stale.index('idleResumeEligible'))
+        self.assertIn('if(first&&eligible)',stale)
+        self.assertIn('if(eligible&&MonitoringPolicy.idleResumePending(now,idleResumeDeadline))',stale)
+        self.assertIn('cancelIdleResume();',stale)
+        self.assertIn('artworkSent=true;lastArtwork=null;lastPlexShow=null;lastPlexSeason=null;',stale)
+        for slot in ('/artwork','/plex_show_artwork','/plex_season_artwork'):
+            self.assertIn('clearStaleArtwork("'+slot+'",',stale)
+        self.assertIn('cancelIdleResume();',self.bridge.split('private void disconnect(boolean clear)',1)[1])
+        self.assertIn('idleResumeRecovered.incrementAndGet()',self.bridge)
+
     def test_stale_state_and_tls_not_weakened(self):
         self.assertIn('send(base+"/availability","offline",true)',self.bridge)
         self.assertIn('send(base+"/state","{}",true)',self.bridge)
