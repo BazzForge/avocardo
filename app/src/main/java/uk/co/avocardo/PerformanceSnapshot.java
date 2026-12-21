@@ -109,6 +109,14 @@ final class PerformanceSnapshot {
         line(out,"MQTT stale capture episodes (process lifetime)",mqtt.optLong("stale_episodes",-1));
         line(out,"MQTT stale episodes with suspended time (process lifetime)",mqtt.optLong("suspend_stale_episodes",-1));
         line(out,"MQTT missing initial capture episodes (process lifetime)",mqtt.optLong("missing_capture_episodes",-1));
+        line(out,"MQTT idle resume grace attempts (process lifetime)",mqtt.optLong("idle_resume_graces",-1));
+        line(out,"MQTT idle resume recoveries without offline (process lifetime)",mqtt.optLong("idle_resume_recovered",-1));
+        line(out,"MQTT redundant stale artwork clears skipped (process lifetime)",mqtt.optLong("artwork_clears_skipped",-1));
+        line(out,"MQTT bridge successful publishes (process lifetime)",mqtt.optLong("bridge_publishes",-1));
+        line(out,"MQTT bridge published payload bytes (excludes protocol and other clients)",mqtt.optLong("bridge_payload_bytes",-1));
+        line(out,"MQTT bridge artwork publishes (process lifetime)",mqtt.optLong("bridge_artwork_publishes",-1));
+        line(out,"MQTT bridge availability publishes (process lifetime)",mqtt.optLong("bridge_availability_publishes",-1));
+        line(out,"MQTT bridge discovery publishes (process lifetime)",mqtt.optLong("bridge_discovery_publishes",-1));
         line(out,"MQTT no-network disconnects (process lifetime)",mqtt.optLong("no_network_disconnects",-1));
         line(out,"MQTT state publishes (process lifetime)",mqtt.optLong("state_publishes",-1));
         line(out,"MQTT discovery runs (process lifetime)",mqtt.optLong("discovery_runs",-1));
