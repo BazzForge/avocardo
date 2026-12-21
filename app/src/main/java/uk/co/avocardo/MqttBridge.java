@@ -89,6 +89,8 @@ final class MqttBridge {
     private volatile boolean locatorSubscribed;
     private volatile boolean availabilityOnline;
     private boolean staleAdvertised,staleEpisodeActive;
+    private long idleResumeDeadline=-1;
+    private ScheduledFuture<?> idleResumeCheck;
     private Boolean locatorDiscovered;
     private final android.os.Handler locatorHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private List<String> configuration;
@@ -108,6 +110,9 @@ final class MqttBridge {
     private static final java.util.concurrent.atomic.AtomicLong staleEpisodes=new java.util.concurrent.atomic.AtomicLong();
     private static final java.util.concurrent.atomic.AtomicLong suspendStaleEpisodes=new java.util.concurrent.atomic.AtomicLong();
     private static final java.util.concurrent.atomic.AtomicLong missingCaptureEpisodes=new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong idleResumeGraces=new java.util.concurrent.atomic.AtomicLong(),idleResumeRecovered=new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong artworkClearsSkipped=new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong bridgePublishes=new java.util.concurrent.atomic.AtomicLong(),bridgePayloadBytes=new java.util.concurrent.atomic.AtomicLong(),bridgeArtworkPublishes=new java.util.concurrent.atomic.AtomicLong(),bridgeAvailabilityPublishes=new java.util.concurrent.atomic.AtomicLong(),bridgeDiscoveryPublishes=new java.util.concurrent.atomic.AtomicLong();
     private static final java.util.concurrent.atomic.AtomicLong noNetworkDisconnects=new java.util.concurrent.atomic.AtomicLong();
     private static final java.util.concurrent.atomic.AtomicLong statePublishes=new java.util.concurrent.atomic.AtomicLong();
     private static final java.util.concurrent.atomic.AtomicLong discoveryRuns=new java.util.concurrent.atomic.AtomicLong();
@@ -234,6 +239,8 @@ final class MqttBridge {
                 .put("cycle_failures",cycleFailures.get()).put("preserved_routes",preservedRoutes.get())
                 .put("stale_episodes",staleEpisodes.get()).put("suspend_stale_episodes",suspendStaleEpisodes.get())
                 .put("missing_capture_episodes",missingCaptureEpisodes.get()).put("no_network_disconnects",noNetworkDisconnects.get())
+                .put("idle_resume_graces",idleResumeGraces.get()).put("idle_resume_recovered",idleResumeRecovered.get()).put("artwork_clears_skipped",artworkClearsSkipped.get())
+                .put("bridge_publishes",bridgePublishes.get()).put("bridge_payload_bytes",bridgePayloadBytes.get()).put("bridge_artwork_publishes",bridgeArtworkPublishes.get()).put("bridge_availability_publishes",bridgeAvailabilityPublishes.get()).put("bridge_discovery_publishes",bridgeDiscoveryPublishes.get())
                 .put("state_publishes",statePublishes.get()).put("discovery_runs",discoveryRuns.get())
                 .put("last_error",lastError.isEmpty()?"None":lastError)
                 .put("last_transport_loss",lastTransportLoss).put("last_transport_loss_utc_ms",lastTransportLossWall)
@@ -261,29 +268,64 @@ final class MqttBridge {
         if(freshRequested||wasEnabled!=on||emptyIdle(previous)!=emptyIdle(value)
             ||slowFallback&&!standbyIdle(value))kick();
     }
+    private static boolean explicitlyBlankIdle(JSONObject s){
+        return MqttStandbyRecovery.emptyIdle(s.optString("state"),s.optInt("session_count",-1))
+            &&s.optString("app","").isEmpty()&&s.optString("title","").isEmpty()
+            &&!s.optBoolean("artwork_available")&&!s.optBoolean("plex_show_artwork_available")&&!s.optBoolean("plex_season_artwork_available");
+    }
+    private boolean knownBlankIdle(MediaListener.Snapshot stale){
+        if(stale==null||!artworkSent||lastArtwork!=null||lastPlexShow!=null||lastPlexSeason!=null
+            ||stale.artwork!=null||stale.plexShowArtwork!=null||stale.plexSeasonArtwork!=null||lastState.isEmpty())return false;
+        try{return explicitlyBlankIdle(stale.state)&&explicitlyBlankIdle(new JSONObject(lastState));}
+        catch(Exception unavailable){return false;}
+    }
+    private void cancelIdleResume(){
+        idleResumeDeadline=-1;
+        if(idleResumeCheck!=null){idleResumeCheck.cancel(false);idleResumeCheck=null;}
+    }
+    private void clearStaleArtwork(String topic,byte[] previous)throws Exception{
+        if(MonitoringPolicy.needsPlaceholder(artworkSent,previous))send(base+topic,MediaListener.placeholder(),true);
+        else artworkClearsSkipped.incrementAndGet();
+    }
     private void awaitFreshCapture(long now,MediaListener.Snapshot stale)throws Exception{
         waitingForCapture.set(true);
         long awake=android.os.SystemClock.uptimeMillis();
-        if(!staleEpisodeActive){
+        boolean suspended=stale!=null&&MonitoringPolicy.staleAfterSuspend(stale.state.has("captured_at_ms"),stale.capturedElapsed,stale.capturedUptime,now,awake);
+        boolean first=!staleEpisodeActive;
+        if(first){
             staleEpisodeActive=true;staleEpisodes.incrementAndGet();
             if(stale==null||!stale.state.has("captured_at_ms"))missingCaptureEpisodes.incrementAndGet();
-            else if(MonitoringPolicy.staleAfterSuspend(true,stale.capturedElapsed,stale.capturedUptime,now,awake))suspendStaleEpisodes.incrementAndGet();
+            else if(suspended)suspendStaleEpisodes.incrementAndGet();
         }
         // Do not repeat a refresh just because Android suspended the CPU.
         if(MonitoringPolicy.captureRefreshDue(awake,lastCaptureRefresh)){
             lastCaptureRefresh=awake;MediaListener.refreshCapture();
         }
+        // Request first, then give a known empty, already advertised handset
+        // one bounded opportunity to recover after suspend. No stale state is sent.
+        boolean eligible=MonitoringPolicy.idleResumeEligible(standbyIdle(stale),suspended,knownBlankIdle(stale),client!=null&&client.isConnected()&&availabilityOnline&&!staleAdvertised,MediaListener.listenerReady);
+        if(first&&eligible){
+            idleResumeDeadline=now+MonitoringPolicy.IDLE_RESUME_GRACE_MS;
+            idleResumeGraces.incrementAndGet();
+            // One cancellable, worker-confined deadline; no repeating timer or wake lock.
+            idleResumeCheck=worker.schedule(()->{idleResumeCheck=null;if(!closed.get()&&idleResumeDeadline>=0)cycle();},MonitoringPolicy.IDLE_RESUME_GRACE_MS,TimeUnit.MILLISECONDS);
+        }
+        if(eligible&&MonitoringPolicy.idleResumePending(now,idleResumeDeadline)){
+            MediaListener.mqttStatus="Waiting briefly for fresh idle capture";return;
+        }
+        cancelIdleResume();
         // Stale playback is not a transport failure. Mark the device offline
         // and clear retained playback once, without tearing down its socket.
         if(client!=null&&client.isConnected()&&!staleAdvertised){
             availabilityOnline=false;
             send(base+"/availability","offline",true);
             send(base+"/state","{}",true);
-            send(base+"/artwork",MediaListener.placeholder(),true);
-            send(base+"/plex_show_artwork",MediaListener.placeholder(),true);
-            send(base+"/plex_season_artwork",MediaListener.placeholder(),true);
+            clearStaleArtwork("/artwork",lastArtwork);
+            clearStaleArtwork("/plex_show_artwork",lastPlexShow);
+            clearStaleArtwork("/plex_season_artwork",lastPlexSeason);
             staleAdvertised=true;
-            artworkSent=false;lastArtwork=null;lastPlexShow=null;lastPlexSeason=null;lastState="";lastSemantic="";
+            // All three retained slots are now confirmed blank on this socket.
+            artworkSent=true;lastArtwork=null;lastPlexShow=null;lastPlexSeason=null;lastState="";lastSemantic="";
             encodedSnapshot=null;encodedState="";encodedSemantic="";
         }
         MediaListener.mqttStatus="Waiting for fresh media capture";
@@ -399,7 +441,14 @@ final class MqttBridge {
         return historyArtEncoded;
     }
     private void send(String topic,String content,boolean retain)throws Exception{send(topic,content.getBytes(StandardCharsets.UTF_8),retain);}
-    private void send(String topic,byte[] bytes,boolean retain)throws Exception{if(!routeAllowed())throw new java.io.IOException("MQTT network restriction");client.publish(topic,bytes,1,retain);}
+    private void send(String topic,byte[] bytes,boolean retain)throws Exception{
+        if(!routeAllowed())throw new java.io.IOException("MQTT network restriction");
+        client.publish(topic,bytes,1,retain);
+        bridgePublishes.incrementAndGet();bridgePayloadBytes.addAndGet(bytes.length);
+        if(topic.startsWith("homeassistant/"))bridgeDiscoveryPublishes.incrementAndGet();
+        else if(topic.equals(base+"/availability"))bridgeAvailabilityPublishes.incrementAndGet();
+        else if(topic.equals(base+"/artwork")||topic.equals(base+"/plex_show_artwork")||topic.equals(base+"/plex_season_artwork"))bridgeArtworkPublishes.incrementAndGet();
+    }
     private JSONObject common(String key,String name)throws Exception{
         return new JSONObject().put("name",name).put("unique_id",id+"_"+key).put("availability_topic",base+"/availability")
             .put("device",new JSONObject().put("identifiers",new JSONArray().put(id)).put("name",prefs.getString("device_name",android.os.Build.MODEL)+" AvoCARDo").put("manufacturer",android.os.Build.MANUFACTURER).put("model",android.os.Build.MODEL).put("sw_version",BuildConfig.VERSION_NAME));
@@ -631,6 +680,8 @@ final class MqttBridge {
             if(!publishingAllowed(config)){if(!pauseForNetwork())disconnect(true);return;}
             if(s==null||!MonitoringPolicy.freshCapture(s.state.has("captured_at_ms"),s.capturedElapsed,now)){awaitFreshCapture(now,s);return;}
             waitingForCapture.set(false);lastCaptureRefresh=-1;staleEpisodeActive=false;
+            if(idleResumeDeadline>=0&&availabilityOnline&&!staleAdvertised)idleResumeRecovered.incrementAndGet();
+            cancelIdleResume();
             String thumbnail=smartTubeHistoryThumbnail(s);
             // Cache semantic encoding for unchanged snapshots; construct the
             // outbound JSON only when a state publication is actually needed.
@@ -670,6 +721,7 @@ final class MqttBridge {
         }catch(Exception e){if(enabled&&prefs.getBoolean("mqtt_enabled",false)&&prefs.getBoolean("monitor",true)&&pauseForNetwork())return;cycleFailures.incrementAndGet();failures=Math.min(100,failures+1);long delay=MonitoringPolicy.mqttRetryDelay(failures);nextRetry=android.os.SystemClock.elapsedRealtime()+delay;lastError=safeFailure(e);lastCycleFailure=lastError;lastCycleFailureWall=System.currentTimeMillis();MediaListener.mqttStatus="Retrying · "+lastError+" · backoff "+delay/1000+"s";if(client!=null&&!client.isConnected())noteTransportLoss();disconnect(false);}
     }
     private void disconnect(boolean clear){
+        cancelIdleResume();
         availabilityOnline=false;staleAdvertised=false;
         locatorSubscribed=false;locatorDiscovered=null;
         locatorHandler.removeCallbacksAndMessages(null);
