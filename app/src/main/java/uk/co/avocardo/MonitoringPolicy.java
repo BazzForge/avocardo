@@ -32,6 +32,14 @@ final class MonitoringPolicy {
         return populated&&capturedElapsed>=0&&elapsed>=capturedElapsed&&elapsed-capturedElapsed>CAPTURE_MAX_AGE_MS
             &&capturedUptime>=0&&uptime>=capturedUptime&&uptime-capturedUptime<=CAPTURE_MAX_AGE_MS;
     }
+    // Only a known empty idle handset may defer an offline announcement once
+    // after suspension. Stale media is never republished.
+    static final long IDLE_RESUME_GRACE_MS=2000L;
+    static boolean idleResumeEligible(boolean standby,boolean suspended,boolean knownEmptyBlank,boolean online,boolean listenerReady){
+        return standby&&suspended&&knownEmptyBlank&&online&&listenerReady;
+    }
+    static boolean idleResumePending(long now,long deadline){return deadline>=0&&now<deadline;}
+    static boolean needsPlaceholder(boolean allArtworkKnown,byte[] last){return !allArtworkKnown||last!=null;}
     static boolean due(long now,long previous,long interval){return previous<0||now<previous||now-previous>=interval;}
     static boolean recoveryAllowed(boolean granted,boolean monitor,boolean secureReady){
         return granted&&monitor&&secureReady;
