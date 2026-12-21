@@ -1,4 +1,9 @@
 {
+  "0.9.40": [
+    "Avoid clearing already-confirmed blank retained artwork when a capture goes stale; do not resend the same placeholders on recovery. Real artwork and uncertain retained slots are still cleared.",
+    "After suspension, a connected, previously confirmed empty idle handset may wait up to two seconds on the worker for a fresh capture before advertising offline. Active, unknown and TV captures retain immediate stale protection.",
+    "Performance snapshots now count bridge MQTT publishes and payload bytes, artwork, discovery, availability, and idle recovery outcomes. No new periodic diagnostics, sampling or uploads."
+  ],
   "0.9.39": [
     "Reduce healthy connected handset idle MQTT fallback checks from six to ten seconds when offline recording is disabled. Keep active media, TV, reconnect, heartbeat and capture freshness limits unchanged.",
     "Explicit performance snapshots now report elapsed and awake time, stale capture episodes consistent with CPU suspension, missing samples, and AvoCARDo-named worker counts. No periodic diagnostics or upload added."
