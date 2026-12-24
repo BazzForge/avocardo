@@ -310,6 +310,7 @@ class History:
               title TEXT, seconds REAL NOT NULL, last_seen REAL NOT NULL,
               PRIMARY KEY(day, device, app, media_key, session))""")
             db.execute("CREATE INDEX IF NOT EXISTS daily_seen ON daily(last_seen)")
+            db.execute("CREATE INDEX IF NOT EXISTS daily_media_key ON daily(media_key)")
             db.execute("""CREATE TABLE IF NOT EXISTS video_hourly (
                 day TEXT NOT NULL, device TEXT NOT NULL, app TEXT NOT NULL,
                 media_key TEXT NOT NULL, session TEXT NOT NULL, kind TEXT NOT NULL,
@@ -318,11 +319,17 @@ class History:
                 PRIMARY KEY(day,device,app,media_key,session,kind,zone,hour))""")
             db.execute("CREATE TABLE IF NOT EXISTS media_genres (media_key TEXT PRIMARY KEY, labels TEXT NOT NULL, last_seen REAL NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS recent_details (media_key TEXT PRIMARY KEY, details TEXT NOT NULL, last_seen REAL NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS artwork_refs (media_key TEXT PRIMARY KEY, details TEXT NOT NULL)")
+            for key, raw in db.execute("SELECT media_key,details FROM recent_details"):
+                refs = History.artwork_refs(json.loads(raw))
+                if refs:
+                    db.execute("INSERT OR IGNORE INTO artwork_refs VALUES (?,?)", (key,json.dumps(refs)))
             db.execute("INSERT OR IGNORE INTO meta VALUES ('secret', ?)", (os.urandom(32).hex(),))
             self.secret = bytes.fromhex(db.execute("SELECT value FROM meta WHERE key='secret'").fetchone()[0])
             if not self.titles:
                 db.execute("UPDATE daily SET title=NULL WHERE title IS NOT NULL")
                 db.execute("DELETE FROM recent_details")
+                db.execute("DELETE FROM artwork_refs")
             self.prune(db, datetime.now(timezone.utc).timestamp())
 
     def prune(self, db, now):
@@ -333,6 +340,7 @@ class History:
         db.execute("DELETE FROM media_genres WHERE media_key NOT IN (SELECT media_key FROM daily) AND last_seen < ?", (now-MAX_GAP*2,))
         # Discard extra metadata when its media leaves the unfiltered recent
         # feed. A date/filter selection never deletes playback or metadata.
+        db.execute("DELETE FROM artwork_refs WHERE NOT EXISTS (SELECT 1 FROM daily WHERE daily.media_key=artwork_refs.media_key AND daily.title IS NOT NULL)")
         self.prune_details(db)
 
     def prune_details(self, db):
@@ -363,7 +371,17 @@ class History:
                 self.prune_details(db)
 
     @staticmethod
+    def artwork_refs(details):
+        return {key: details[key] for key in ("poster_url", "metadata_url", "history_video_id") if key in details}
+
+    @staticmethod
     def write_details(db, current, details):
+        refs = History.artwork_refs(details)
+        if refs:
+            row = db.execute("SELECT details FROM artwork_refs WHERE media_key=?", (current.key,)).fetchone()
+            merged = json.loads(row[0]) if row else {}
+            merged.update(refs)
+            db.execute("INSERT OR REPLACE INTO artwork_refs VALUES (?,?)", (current.key,json.dumps(merged)))
         db.execute("INSERT INTO recent_details VALUES (?,?,?) ON CONFLICT(media_key) DO UPDATE SET details=excluded.details,last_seen=excluded.last_seen WHERE excluded.last_seen>=recent_details.last_seen",
                    (current.key,json.dumps(details),current.ts))
 
