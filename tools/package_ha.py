@@ -21,6 +21,7 @@ HISTORY_REQUIRED = ("__init__.py", "config_flow.py", "const.py", "dashboard_inst
                     "history-card.js", "history.py", "journal_receiver.py", "journal_router.py",
                     "manifest.json", "mqtt_overview.py", "overview.py", "read_api.py", "sensor.py",
                     "strings.json", "translations/en.json", "video_titles.py", "brand/icon.png")
+                    "strings.json", "translations/en.json", "movie_metadata.py", "brand/icon.png")
 def git(*args):
     return subprocess.check_output(["git", "-C", str(ROOT), *args])
 
