@@ -68,6 +68,8 @@ def form(hass, defaults):
         vol.Optional("youtube_history_thumbnails",default=defaults.get("youtube_history_thumbnails",False)): bool,
         vol.Optional("youtube_title_recovery",default=defaults.get("youtube_title_recovery",False)): bool,
         vol.Optional("youtube_title_api_key",default=defaults.get("youtube_title_api_key","")): selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)),
+        vol.Optional("tmdb_metadata_recovery",default=defaults.get("tmdb_metadata_recovery",False)): bool,
+        vol.Optional("tmdb_api_key",default=defaults.get("tmdb_api_key","")): selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)),
         vol.Optional("offline_devices",default=defaults.get("offline_devices","")): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
     })
 
