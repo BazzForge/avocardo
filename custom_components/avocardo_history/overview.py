@@ -214,7 +214,10 @@ def overview(history, params, now=None, journal_device=None):
             for key in keys:
                 row = db.execute("SELECT details FROM artwork_refs WHERE media_key=?", (key,)).fetchone()
                 if row:
-                    artwork[key] = json.loads(row[0])
+                    try:
+                        artwork[key] = json.loads(row[0])
+                    except (ValueError, TypeError):
+                        continue
     selected_recent = sorted(recent, key=lambda item: -item["last_seen"])[:RECENT_LIMIT]
     for item in selected_recent:
         key = item.pop("_key")
@@ -239,7 +242,7 @@ def overview(history, params, now=None, journal_device=None):
                               "series_partial": missing_series or not history.titles,
                               "video_sessions": video_sessions, "video_seconds": round(video_total, 3)},
                          "heatmap": [[round(v,3) for v in row] for row in heatmap],
-                         "ranked": [{"type": k[0], "title": title_names[k], "seconds": round(v,3), **({"artwork": artwork[k[1]]} if k[1] in artwork else {})} for k,v in sorted(ranked.items(),key=lambda pair:-pair[1])[:100]],
+                         "ranked": [{"type": k[0], "title": title_names[k], "seconds": round(v,3), **({"artwork": {field: value for field, value in artwork[k[1]].items() if field in ("poster_url", "metadata_url", "history_video_id")}, "metadata": artwork[k[1]]} if k[1] in artwork else {})} for k,v in sorted(ranked.items(),key=lambda pair:-pair[1])[:100]],
                          "title_history_enabled": bool(history.titles), "active_days": len(coverage_days)},
             "breakdowns": {key: dict(sorted(value.items(), key=lambda pair: (-pair[1], pair[0]))[:MAX_LABELS])
                            for key, value in groups.items()},
