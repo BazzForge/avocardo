@@ -16,6 +16,22 @@ spec.loader.exec_module(module)
 
 
 class MetadataRetentionTests(unittest.TestCase):
+    def test_channel_metadata_consent(self):
+        for app in ("SmartTube", "YouTube"):
+            current = SimpleNamespace(kind="video", app=app)
+            attrs = {"metadata_source": "Android media session",
+                     "history_recording_allowed": True,
+                     "artist": "Example Channel",
+                     "channel_id": "UC" + "a" * 22}
+            details = module.media_details(attrs, current)
+            self.assertEqual(details["channel_name"], "Example Channel")
+            self.assertEqual(details["channel_id"], attrs["channel_id"])
+            self.assertEqual(module.History.artwork_refs(details)["channel_name"], "Example Channel")
+            self.assertEqual(module.media_details(dict(attrs, history_recording_allowed=False), current), {})
+            invalid = module.media_details(dict(attrs, artist="https://example.com/private", channel_id="bad"), current)
+            self.assertNotIn("channel_name", invalid)
+            self.assertNotIn("channel_id", invalid)
+
     def test_retention_migration_and_privacy(self):
         with tempfile.TemporaryDirectory() as folder:
             history = module.History(Path(folder) / "history.sqlite", "UTC", 365, True)
