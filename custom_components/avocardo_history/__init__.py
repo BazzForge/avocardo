@@ -18,6 +18,7 @@ from .config_flow import approved_mapping, device_aliases
 from .dashboard_install import reconcile_dashboard
 from .read_api import dashboard_overview, live_video_title
 from .video_titles import VideoTitles
+from .movie_metadata import MovieMetadata
 from .mqtt_overview import HistoryQueries
 from homeassistant.components import websocket_api
 from homeassistant.components.http import StaticPathConfig
@@ -48,6 +49,7 @@ class Runtime:
         self.queries = HistoryQueries(hass, self.history)
         self.youtube_history_thumbnails = config.get("youtube_history_thumbnails",False) is True
         self.video_titles = VideoTitles(config.get("youtube_title_api_key",""), config.get("youtube_title_recovery",False))
+        self.movie_metadata = MovieMetadata(self.history, config.get("tmdb_api_key", ""), config.get("tmdb_metadata_recovery", False))
         self.queries.runtime = self
 
     @callback
@@ -152,6 +154,15 @@ async def async_setup_entry(hass, entry):
     runtime.task = entry.async_create_background_task(hass,runtime.run(),"AvoCARDo history writer")
     runtime.stops = [async_track_state_change_event(hass,list(runtime.devices),runtime.changed),
                      async_track_time_interval(hass,runtime.tick,timedelta(seconds=60))]
+    async def recover_movies():
+        while not runtime.stopping:
+            try:
+                await hass.async_add_executor_job(runtime.movie_metadata.recover)
+            except Exception:
+                _LOGGER.warning("AvoCARDo film metadata recovery unavailable")
+            await asyncio.sleep(3600)
+    if runtime.movie_metadata.enabled:
+        entry.async_create_background_task(hass, recover_movies(), "AvoCARDo film metadata recovery")
     # History and its dashboard must still load on systems without an MQTT broker.
     # Subscribe when the configured MQTT client becomes available; retry from the
     # native connection signal without spawning periodic network polling.
