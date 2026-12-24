@@ -102,6 +102,13 @@ def media_details(attrs, current):
     if current.kind == "video" and current.app == "SmartTube":
         video_id = smarttube_history_id(attrs)
         result = {"history_video_id":video_id} if video_id and source == "Android media session" and attrs.get("history_recording_allowed") is True else {}
+        if source == "Android media session" and attrs.get("history_recording_allowed") is True:
+            channel = clean(attrs.get("channel_name") or attrs.get("artist"), 240)
+            if channel and channel.casefold() not in ("unknown", "unavailable", "none", "ok") and not re.search(r"https?://|content://|file://|bearer\s|x-plex-token", channel, re.I):
+                result["channel_name"] = channel
+            channel_id = clean(attrs.get("channel_id"), 40)
+            if re.fullmatch(r"UC[A-Za-z0-9_-]{22}", channel_id):
+                result["channel_id"] = channel_id
         # Accept only a bounded local image explicitly attached to this sample.
         if (source != "Android media session" or attrs.get("history_recording_allowed") is not True
                 or attrs.get("artwork_source") not in ("Android media session", "Android media notification")):
@@ -386,7 +393,7 @@ class History:
 
     @staticmethod
     def artwork_refs(details):
-        return {key: details[key] for key in ("poster_url", "metadata_url", "history_video_id", "source", "synopsis", "director", "cast", "release_date", "rating", "genres", "series_name", "season_number", "episode_number") if key in details}
+        return {key: details[key] for key in ("poster_url", "metadata_url", "history_video_id", "source", "synopsis", "director", "cast", "release_date", "rating", "genres", "series_name", "season_number", "episode_number", "channel_name", "channel_id") if key in details}
 
     @staticmethod
     def write_details(db, current, details):
