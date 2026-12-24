@@ -310,6 +310,7 @@ class History:
               title TEXT, seconds REAL NOT NULL, last_seen REAL NOT NULL,
               PRIMARY KEY(day, device, app, media_key, session))""")
             db.execute("CREATE INDEX IF NOT EXISTS daily_seen ON daily(last_seen)")
+            db.execute("CREATE INDEX IF NOT EXISTS daily_media_key ON daily(media_key)")
             db.execute("""CREATE TABLE IF NOT EXISTS video_hourly (
                 day TEXT NOT NULL, device TEXT NOT NULL, app TEXT NOT NULL,
                 media_key TEXT NOT NULL, session TEXT NOT NULL, kind TEXT NOT NULL,
@@ -339,7 +340,7 @@ class History:
         db.execute("DELETE FROM media_genres WHERE media_key NOT IN (SELECT media_key FROM daily) AND last_seen < ?", (now-MAX_GAP*2,))
         # Discard extra metadata when its media leaves the unfiltered recent
         # feed. A date/filter selection never deletes playback or metadata.
-        db.execute("DELETE FROM artwork_refs WHERE media_key NOT IN (SELECT media_key FROM daily WHERE title IS NOT NULL)")
+        db.execute("DELETE FROM artwork_refs WHERE NOT EXISTS (SELECT 1 FROM daily WHERE daily.media_key=artwork_refs.media_key AND daily.title IS NOT NULL)")
         self.prune_details(db)
 
     def prune_details(self, db):
