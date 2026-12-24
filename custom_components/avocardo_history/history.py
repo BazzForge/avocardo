@@ -125,6 +125,17 @@ def media_details(attrs, current):
         if not small_landscape_jpeg(image):
             return result
         return {**result,"source": "Local SmartTube artwork", "thumbnail_jpeg": base64.b64encode(image).decode("ascii")}
+    if current.kind == "video" and current.app == "YouTube":
+        if source != "Android media session" or attrs.get("history_recording_allowed") is not True:
+            return {}
+        result = {}
+        channel = clean(attrs.get("channel_name") or attrs.get("artist"), 240)
+        if channel and channel.casefold() not in ("unknown", "unavailable", "none", "ok") and not re.search(r"https?://|content://|file://|bearer\s|x-plex-token", channel, re.I):
+            result["channel_name"] = channel
+        channel_id = clean(attrs.get("channel_id"), 40)
+        if re.fullmatch(r"UC[A-Za-z0-9_-]{22}", channel_id):
+            result["channel_id"] = channel_id
+        return result
     if current.kind not in ("film", "episode") or attrs.get("metadata_status") != "matched" or source not in ("TMDB", "TVmaze", "Plex server"):
         return {}
     result = {"source": source}
