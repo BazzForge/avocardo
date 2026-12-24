@@ -134,6 +134,14 @@ def media_details(attrs, current):
     link = clean(attrs.get("metadata_url"), 300)
     if source in DETAIL_LINKS and DETAIL_LINKS[source].fullmatch(link):
         result["metadata_url"] = link
+    if current.kind == "episode":
+        series = clean(attrs.get("series_name"), 240)
+        if series and not re.search(r"https?://|content://|file://|bearer\\s|x-plex-token", series, re.I):
+            result["series_name"] = series
+        for field in ("season_number", "episode_number"):
+            value = number(attrs.get(field))
+            if value is not None and 0 <= value <= 10000 and value.is_integer():
+                result[field] = int(value)
     if current.genres:
         result["genres"] = list(current.genres)
     return result if len(result)>1 else {}
@@ -321,9 +329,15 @@ class History:
             db.execute("CREATE TABLE IF NOT EXISTS recent_details (media_key TEXT PRIMARY KEY, details TEXT NOT NULL, last_seen REAL NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS artwork_refs (media_key TEXT PRIMARY KEY, details TEXT NOT NULL)")
             for key, raw in db.execute("SELECT media_key,details FROM recent_details"):
-                refs = History.artwork_refs(json.loads(raw))
-                if refs:
-                    db.execute("INSERT OR IGNORE INTO artwork_refs VALUES (?,?)", (key,json.dumps(refs)))
+                try:
+                    refs = History.artwork_refs(json.loads(raw))
+                    row = db.execute("SELECT details FROM artwork_refs WHERE media_key=?", (key,)).fetchone()
+                    merged = json.loads(row[0]) if row else {}
+                    merged.update(refs)
+                    if merged:
+                        db.execute("INSERT OR REPLACE INTO artwork_refs VALUES (?,?)", (key,json.dumps(merged)))
+                except (ValueError, TypeError, KeyError):
+                    continue
             db.execute("INSERT OR IGNORE INTO meta VALUES ('secret', ?)", (os.urandom(32).hex(),))
             self.secret = bytes.fromhex(db.execute("SELECT value FROM meta WHERE key='secret'").fetchone()[0])
             if not self.titles:
@@ -372,7 +386,7 @@ class History:
 
     @staticmethod
     def artwork_refs(details):
-        return {key: details[key] for key in ("poster_url", "metadata_url", "history_video_id") if key in details}
+        return {key: details[key] for key in ("poster_url", "metadata_url", "history_video_id", "source", "synopsis", "director", "cast", "release_date", "rating", "genres", "series_name", "season_number", "episode_number") if key in details}
 
     @staticmethod
     def write_details(db, current, details):
