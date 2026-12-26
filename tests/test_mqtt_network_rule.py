@@ -16,7 +16,7 @@ class MqttNetworkRuleWiring(unittest.TestCase):
     def test_route_rechecked_for_new_connections_and_publications(self):
         self.assertIn("if(!routeAllowed())throw new java.io.IOException",self.bridge)
         self.assertIn("&&routeAllowed()&&expected!=null",self.bridge)
-        self.assertIn("disconnect(false);if(pauseForNetwork())return;connect(uri,user,pass)",self.bridge)
+        self.assertIn("disconnect(false);if(retiringClient!=null||pauseForNetwork())return;connect(uri,user,pass)",self.bridge)
         self.assertIn("retiring.disconnectForcibly(0,1000,false)",self.bridge)
     def test_recovery_does_not_recreate_identity_or_clear_history(self):
         self.assertIn("networkRulePaused=false;networkRuleResumes.incrementAndGet()",self.bridge)
