@@ -1,4 +1,8 @@
 {
+  "0.9.41": [
+    "Retain a failed-to-close MQTT client for backoff-based retirement on the existing worker before making a replacement connection. No additional periodic timer or disconnect packet is used for retirement.",
+    "Report MQTT retirement pending, cleanup retries and recoveries, and the sanitized last failure category and timestamp. Preserve network restrictions, idle sleep recovery, discovery and heartbeat settings."
+  ],
   "0.9.40": [
     "Avoid clearing already-confirmed blank retained artwork when a capture goes stale; do not resend the same placeholders on recovery. Real artwork and uncertain retained slots are still cleared.",
     "After suspension, a connected, previously confirmed empty idle handset may wait up to two seconds on the worker for a fresh capture before advertising offline. Active, unknown and TV captures retain immediate stale protection.",
