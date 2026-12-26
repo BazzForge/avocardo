@@ -85,6 +85,8 @@ final class MqttBridge {
     private volatile MediaListener.Snapshot snapshot;
     private volatile boolean enabled=false;
     private volatile MqttClient client,retiringClient;
+    private int retiredCleanupFailures;
+    private long retiredCleanupDue;
     private final DiscoveryRecovery discoveryRecovery=new DiscoveryRecovery();
     private volatile boolean locatorSubscribed;
     private volatile boolean availabilityOnline;
@@ -127,6 +129,9 @@ final class MqttBridge {
     private static final java.util.concurrent.atomic.AtomicLong standbyHistoryDeferrals=new java.util.concurrent.atomic.AtomicLong();
     private static final java.util.concurrent.atomic.AtomicLong forcedClientCloses=new java.util.concurrent.atomic.AtomicLong();
     private static final java.util.concurrent.atomic.AtomicLong clientCleanupFailures=new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong cleanupRetries=new java.util.concurrent.atomic.AtomicLong(),cleanupRecoveries=new java.util.concurrent.atomic.AtomicLong();
+    private static volatile String lastCleanupFailure="None";
+    private static volatile long lastCleanupFailureWall;
     private long lastPublish=0;
     // No exception messages, stack traces, endpoints, credentials or device IDs.
     // Standard exception categories and Paho numeric codes survive recovery.
@@ -251,9 +256,12 @@ final class MqttBridge {
                 .put("standby_history_deferrals",standbyHistoryDeferrals.get())
                 .put("network_rule_pauses",networkRulePauses.get()).put("network_rule_resumes",networkRuleResumes.get())
                 .put("network_rule_status",networkRuleStatus())
-                .put("forced_client_closes",forcedClientCloses.get()).put("client_cleanup_failures",clientCleanupFailures.get());
+                .put("forced_client_closes",forcedClientCloses.get()).put("client_cleanup_failures",clientCleanupFailures.get())
+                .put("client_cleanup_retries",cleanupRetries.get()).put("client_cleanup_recoveries",cleanupRecoveries.get())
+                .put("last_client_cleanup_failure",lastCleanupFailure).put("last_client_cleanup_failure_utc_ms",lastCleanupFailureWall);
             MqttBridge a=active;MqttClient c=a==null?null:a.client;
-            o.put("transport_connected",c!=null&&c.isConnected()).put("availability_online",a!=null&&a.availabilityOnline);
+            o.put("transport_connected",c!=null&&c.isConnected()).put("availability_online",a!=null&&a.availabilityOnline)
+                .put("client_retirement_pending",a!=null&&a.retiringClient!=null);
         }catch(Exception ignored){}
         return o;
     }
@@ -337,7 +345,7 @@ final class MqttBridge {
         historyWorker.shutdownNow();
         if(active==this)active=null;
         if(callbackRegistered){try{connectivity.unregisterNetworkCallback(networkCallback);}catch(Exception ignored){}callbackRegistered=false;networkCallbackActive=false;}
-        worker.execute(()->{try{disconnect(true);}finally{networkAccess.stop();lastArtwork=null;lastPlexShow=null;lastPlexSeason=null;lastState="";lastSemantic="";encodedSnapshot=null;encodedState="";encodedSemantic="";configuration=null;((SecureSettings)prefs).clearMqttCredentials();journal.close();}});worker.shutdown();
+        worker.execute(()->{try{disconnect(true);retryRetiring(true);}finally{networkAccess.stop();lastArtwork=null;lastPlexShow=null;lastPlexSeason=null;lastState="";lastSemantic="";encodedSnapshot=null;encodedState="";encodedSemantic="";configuration=null;((SecureSettings)prefs).clearMqttCredentials();journal.close();}});worker.shutdown();
     }
     // Household reads reuse the active authenticated MQTT connection.
     static JSONObject readHousehold(java.util.Map<String,String> query)throws Exception{
@@ -514,6 +522,7 @@ final class MqttBridge {
         });}catch(RejectedExecutionException ignored){}
     }
     private void connect(String uri,String username,String password)throws Exception{
+        if(retiringClient!=null)throw new java.io.IOException("Previous MQTT client retirement pending");
         if(!routeAllowed())throw new java.io.IOException("MQTT network restriction");
         connectAttempts.incrementAndGet();
         availabilityOnline=false;staleAdvertised=false;
@@ -584,6 +593,7 @@ final class MqttBridge {
         if(closed.get())return;
         workerCycles.incrementAndGet();
         try{
+            retryRetiring(false);
             if(!((SecureSettings)prefs).ready()){
                 disconnect(false);networkAccess.stop();
                 MediaListener.mqttStatus=((SecureSettings)prefs).retryPending()
@@ -624,6 +634,9 @@ final class MqttBridge {
                     noNetworkPreviously=false;nextRetry=0;failures=0;standbyRecovery.releaseHold();
                 }
             }else noNetworkPreviously=false;
+            // Keep journal observation and network policy independent of retirement.
+            // A client whose close was rejected must not be replaced yet.
+            if(retiringClient!=null){MediaListener.mqttStatus="Waiting for previous MQTT client cleanup";return;}
             List<String> config=connectionSettings(prefs,enabled);
             if(config==null){
                 disconnect(true);configuration=null;discoveryRecovery.reset();standbyRecovery.reset();failures=0;nextRetry=0;waitingForCapture.set(false);lastCaptureRefresh=-1;staleEpisodeActive=false;
@@ -633,6 +646,7 @@ final class MqttBridge {
             String uri=config.get(0),user=config.get(1),pass=config.get(2);
             if(!ConnectionChecks.validBroker(uri)){disconnect(true);MediaListener.mqttStatus="Use a valid ssl:// or tcp:// broker address with port";return;}
             if(!config.equals(configuration)){disconnect(true);configuration=config;discoveryRecovery.reset();standbyRecovery.reset();failures=0;nextRetry=0;lastHistoryDownload=-1;historyRefreshPending=true;}
+            if(retiringClient!=null){MediaListener.mqttStatus="Waiting for previous MQTT client cleanup";return;}
             MediaListener.Snapshot s=snapshot;
             long now=android.os.SystemClock.elapsedRealtime();
             if(s==null||!MonitoringPolicy.freshCapture(s.state.has("captured_at_ms"),s.capturedElapsed,now)){awaitFreshCapture(now,s);return;}
@@ -659,7 +673,7 @@ final class MqttBridge {
                 // Revalidate with the current key and consent/configuration.
                 ((SecureSettings)prefs).clearMqttCredentials();
                 if(!config.equals(connectionSettings(prefs,enabled))){disconnect(true);return;}
-                disconnect(false);if(pauseForNetwork())return;connect(uri,user,pass);
+                disconnect(false);if(retiringClient!=null||pauseForNetwork())return;connect(uri,user,pass);
             }
             if(!publishingAllowed(config)){if(!pauseForNetwork())disconnect(true);return;}
             // HA discovery is retained. A short-lived transport reconnect to the
@@ -733,11 +747,35 @@ final class MqttBridge {
         retiringClient=retiring;
         try{if(retiring.isConnected()&&!routeAllowed()){retiring.disconnectForcibly(0,1000,false);}else if(retiring.isConnected()){send(base+"/availability","offline",true);if(clear){send(base+"/state","{}",true);send(base+"/artwork",MediaListener.placeholder(),true);send(base+"/plex_show_artwork",MediaListener.placeholder(),true);send(base+"/plex_season_artwork",MediaListener.placeholder(),true);}retiring.disconnect(1000);}}catch(Exception ignored){try{if(routeAllowed())retiring.disconnectForcibly();else retiring.disconnectForcibly(0,1000,false);}catch(Exception ignored2){}}
         finally{
+            client=null;
+            retiredCleanupFailures=0;retiredCleanupDue=0;
+            retryRetiring(true);
+        }
+    }
+    // Paho 1.2.5 may reject both close forms while CONNECTING. Do not
+    // discard that client or create a simultaneous replacement on this bridge.
+    // A retry is only attempted by the existing worker; no reconnect or
+    // DISCONNECT packet is sent by retirement, including off the approved route.
+    private void retryRetiring(boolean immediately){
+        MqttClient retiring=retiringClient;
+        if(retiring==null)return;
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(!immediately&&now<retiredCleanupDue)return;
+        if(retiredCleanupFailures>0)cleanupRetries.incrementAndGet();
+        try{
             try{retiring.close();}
             catch(Exception normalCloseFailed){
-                try{retiring.close(true);forcedClientCloses.incrementAndGet();}
-                catch(Exception forceCloseFailed){clientCleanupFailures.incrementAndGet();}
-            }finally{client=null;retiringClient=null;}
+                // A timed-out connect can finish after the original failure.
+                if(retiring.isConnected())retiring.disconnectForcibly(0,1000,false);
+                retiring.close(true);forcedClientCloses.incrementAndGet();
+            }
+            if(retiredCleanupFailures>0)cleanupRecoveries.incrementAndGet();
+            retiringClient=null;retiredCleanupFailures=0;retiredCleanupDue=0;
+        }catch(Exception failure){
+            clientCleanupFailures.incrementAndGet();
+            lastCleanupFailure=safeFailure(failure);lastCleanupFailureWall=System.currentTimeMillis();
+            retiredCleanupFailures=Math.min(100,retiredCleanupFailures+1);
+            retiredCleanupDue=android.os.SystemClock.elapsedRealtime()+MonitoringPolicy.retiredClientRetryDelay(retiredCleanupFailures);
         }
     }
 }
