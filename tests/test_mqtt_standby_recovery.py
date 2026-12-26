@@ -31,6 +31,18 @@ class StandbyMqttWiring(unittest.TestCase):
         self.assertIn("retiring.close(true);forcedClientCloses.incrementAndGet()",self.bridge)
         self.assertIn("clientCleanupFailures.incrementAndGet()",self.bridge)
 
+    def test_failed_retirement_is_retried_without_new_socket_or_packet(self):
+        retire=self.bridge.split('private void retryRetiring(boolean immediately)',1)[1]
+        self.assertIn('if(!immediately&&now<retiredCleanupDue)return;',retire)
+        self.assertIn('retiring.disconnectForcibly(0,1000,false)',retire)
+        self.assertIn('MonitoringPolicy.retiredClientRetryDelay(retiredCleanupFailures)',retire)
+        self.assertLess(retire.index('retiring.close(true)'),retire.index('retiringClient=null'))
+        self.assertNotIn('retiringClient=null',retire.split('}catch(Exception failure){',1)[1])
+        cycle=self.bridge.split('private void cycle()',1)[1]
+        self.assertLess(cycle.index('retryRetiring(false)'),cycle.index('journal.observe('))
+        self.assertLess(cycle.index('journal.observe('),cycle.index('if(retiringClient!=null){MediaListener.mqttStatus='))
+        self.assertLess(cycle.index('if(retiringClient!=null||pauseForNetwork())return;'),cycle.index('connect(uri,user,pass)'))
+
     def test_single_fallback_chain_and_existing_immediate_events(self):
         self.assertEqual(self.bridge.count("worker.schedule(this::scheduledCycle"),1)
         self.assertEqual(self.bridge.count("worker.execute(this::scheduledCycle"),1)
