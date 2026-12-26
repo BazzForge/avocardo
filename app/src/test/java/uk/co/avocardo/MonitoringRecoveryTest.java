@@ -74,6 +74,11 @@ public class MonitoringRecoveryTest {
   assertTrue(MonitoringPolicy.needsPlaceholder(true,new byte[]{1}));
   assertTrue(MonitoringPolicy.needsPlaceholder(false,new byte[]{1}));
  }
+ @Test public void retiredClientRetryBackoffIsBounded(){
+  long[] expected={3000,6000,12000,24000,30000,30000};
+  for(int i=0;i<expected.length;i++)assertEquals(expected[i],MonitoringPolicy.retiredClientRetryDelay(i+1));
+  assertEquals(30000L,MonitoringPolicy.retiredClientRetryDelay(100));
+ }
  @Test public void retryHasCooldown(){
   assertTrue(MonitoringPolicy.due(100,-1,MonitoringPolicy.REBIND_MIN_MS));
   assertFalse(MonitoringPolicy.due(59999,0,MonitoringPolicy.REBIND_MIN_MS));
