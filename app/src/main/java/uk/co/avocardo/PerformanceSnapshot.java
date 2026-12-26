@@ -132,6 +132,11 @@ final class PerformanceSnapshot {
         line(out,"MQTT standby history refreshes deferred (process lifetime)",mqtt.optLong("standby_history_deferrals",-1));
         line(out,"MQTT forced client closes (process lifetime)",mqtt.optLong("forced_client_closes",-1));
         line(out,"MQTT client cleanup failures (process lifetime)",mqtt.optLong("client_cleanup_failures",-1));
+        line(out,"MQTT client cleanup retries (process lifetime)",mqtt.optLong("client_cleanup_retries",-1));
+        line(out,"MQTT client cleanup recoveries (process lifetime)",mqtt.optLong("client_cleanup_recoveries",-1));
+        line(out,"MQTT retirement pending",mqtt.optBoolean("client_retirement_pending")?"Yes":"No");
+        line(out,"MQTT last client cleanup failure (retained)",mqtt.optString("last_client_cleanup_failure","Unavailable"));
+        line(out,"MQTT last client cleanup failure UTC epoch ms",mqtt.optLong("last_client_cleanup_failure_utc_ms",0));
         try{
             ConnectivityManager network=context.getSystemService(ConnectivityManager.class);
             line(out,"Default network present",network==null?"Unavailable":flag(network.getActiveNetwork()!=null));
