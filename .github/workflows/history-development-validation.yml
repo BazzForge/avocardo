@@ -214,7 +214,19 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk" > "$RUNNER_TEMP/tv-badging.txt"
           grep -F "leanback-launchable-activity: name='uk.co.avocardo.MainActivity'" "$RUNNER_TEMP/tv-badging.txt"
           grep -F "launchable-activity: name='uk.co.avocardo.MainActivity'" "$RUNNER_TEMP/tv-badging.txt" | grep '^launchable-activity:'
-          grep -Fx "sdkVersion:'26'" "$RUNNER_TEMP/tv-badging.txt"
+          # AAPT2's badging field names/format can vary; use the compiled manifest
+          # value via the SDK CLI when the text form does not match.
+          cat "$RUNNER_TEMP/tv-badging.txt"
+          if ! grep -E "^(sdkVersion|minSdkVersion):[[:space:]]*'26'[[:space:]]*$" "$RUNNER_TEMP/tv-badging.txt"; then
+            analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+            if [ ! -x "$analyzer" ]; then
+              analyzer="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/apkanalyzer' -type f -print -quit)"
+            fi
+            test -x "$analyzer"
+            min_sdk="$("$analyzer" manifest min-sdk "$apk")"
+            echo "Compiled manifest minimum SDK: $min_sdk"
+            test "$min_sdk" = 26
+          fi
           if grep -Eq "^uses-feature: name='android[.]hardware[.](touchscreen|camera|camera[.]autofocus|camera[.]any|location|location[.]gps|location[.]network|wifi)'" "$RUNNER_TEMP/tv-badging.txt"; then
             echo "AvoCARDo must not require phone-only hardware on Android TV"
             exit 1
