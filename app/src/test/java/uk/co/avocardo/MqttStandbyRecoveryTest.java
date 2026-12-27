@@ -96,6 +96,12 @@ public class MqttStandbyRecoveryTest {
         assertEquals(2000L,MqttStandbyRecovery.fallbackDelay(false,true,false,0,true,0,2000,0));
         assertEquals(10000L,MqttStandbyRecovery.fallbackDelay(true,false,false,0,true,0,0,0));
     }
+    @Test public void blankIdlePacingUsesNewHeartbeatButKeepsFreshnessAndRetry(){
+        assertEquals(10000L,MqttStandbyRecovery.fallbackDelay(false,true,false,0,true,60000,0,0,true));
+        assertEquals(2000L,MqttStandbyRecovery.fallbackDelay(false,true,false,0,true,88000,0,0,true));
+        assertEquals(2000L,MqttStandbyRecovery.fallbackDelay(false,true,false,43000,true,60000,0,0,true));
+        assertEquals(1000L,MqttStandbyRecovery.fallbackDelay(false,true,false,0,true,60000,0,0,false));
+    }
     @Test public void keepaliveAndPlaybackFreshnessUnchanged(){
         assertEquals(120,MonitoringPolicy.MQTT_KEEPALIVE_SECONDS);
         assertEquals(45000L,MonitoringPolicy.CAPTURE_MAX_AGE_MS);

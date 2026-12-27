@@ -8,17 +8,21 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class DiscoveryRecovery {
     private final AtomicBoolean birthPending=new AtomicBoolean(false);
     private long completedAt=-1;
+    private boolean subscribed,observedBirth;
+    void subscription(boolean accepted){subscribed=accepted;}
     void signalBirth(){birthPending.set(true);}
     boolean due(long now){
-        return MonitoringPolicy.discoveryDue(now,completedAt)
+        return MonitoringPolicy.discoveryDue(now,completedAt,subscribed,observedBirth)
             ||MonitoringPolicy.discoveryBirthDue(birthPending.get(),now,completedAt);
     }
     boolean begin(){
         // Invalidating first makes the next existing MQTT cycle retry if a send
         // throws. Clear the old birth signal, not a later callback during sends.
         completedAt=-1;
-        return birthPending.getAndSet(false);
+        boolean birth=birthPending.getAndSet(false);
+        if(birth)observedBirth=true;
+        return birth;
     }
     void completed(long now){completedAt=now;}
-    void reset(){completedAt=-1;birthPending.set(false);}
+    void reset(){completedAt=-1;subscribed=false;observedBirth=false;birthPending.set(false);}
 }

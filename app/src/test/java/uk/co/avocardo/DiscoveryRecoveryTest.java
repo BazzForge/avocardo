@@ -24,6 +24,16 @@ public class DiscoveryRecoveryTest {
   discovery.completed(32000);
   assertFalse(discovery.due(62000));
  }
+ @Test public void fallbackLengthensOnlyWithSubscriptionAndObservedBirth(){
+  DiscoveryRecovery d=new DiscoveryRecovery();d.begin();d.completed(0);
+  assertTrue(d.due(1800000));d.subscription(true);
+  assertFalse(d.due(1800000));assertTrue(d.due(3600000));
+  d.signalBirth();assertTrue(d.due(30000));assertTrue(d.begin());d.completed(30000);
+  assertFalse(d.due(3630000));assertTrue(d.due(7230000));
+  d.subscription(false);assertTrue(d.due(1830000));
+  d.reset();d.subscription(true);assertTrue(d.due(0));d.begin();d.completed(0);
+  assertTrue(d.due(3600000));
+ }
  @Test public void destinationChangeRequiresCompleteDiscoveryAgain(){
   DiscoveryRecovery discovery=new DiscoveryRecovery();
   discovery.begin();discovery.completed(5000);

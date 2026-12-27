@@ -43,7 +43,29 @@ Select Install AvoCARDo History dashboard if wanted, then finish setup. It creat
 
 If dashboard installation fails, check the integration logs and follow the [manual dashboard instructions](../home-assistant-history/README.md). History recording may still work independently of dashboard installation. Do not repeatedly remove the integration to retry.
 
-## 5. Upgrade safely
+## 5. Reduce Home Assistant Recorder database growth (optional)
+
+AvoCARDo uses live MQTT sensors for playback and the Player card. The state sensor can carry a fresh timestamp and many attributes, and progress/position changes frequently. Home Assistant Recorder may store each of these changes in its main database. AvoCARDo History independently listens to live state changes and stores viewing totals in its own SQLite database; it does not require Recorder history for these sensors.
+
+If you do not need Home Assistant's built-in historical graphs for these specific sensors, merge their actual entity IDs into the existing `recorder.exclude.entities` list in your configuration or package. Do not disable the entities, remove the MQTT integration, or replace an existing exclude list. Use Settings → Devices & services → MQTT to find your actual IDs (older installations may use `media_bridge` instead of `avocardo`). Example for a single device; substitute the prefix for each device:
+
+```yaml
+recorder:
+  exclude:
+    entities:
+      - sensor.shield_android_tv_avocardo_state
+      - sensor.shield_android_tv_avocardo_position_ms
+      - sensor.shield_android_tv_avocardo_remaining_ms
+      - sensor.shield_android_tv_avocardo_progress_pct
+      - sensor.shield_android_tv_avocardo_buffered_position_ms
+      - sensor.shield_android_tv_avocardo_tivimate_programme_position_ms
+      - sensor.shield_android_tv_avocardo_tivimate_programme_remaining_ms
+      - sensor.shield_android_tv_avocardo_tivimate_programme_progress_pct
+```
+
+Only include the specific high-frequency entities you own and do not need in Recorder. Live dashboards, controls, MQTT availability and AvoCARDo's separate History remain available. Other consumers of Home Assistant's Recorder history for these entities will no longer see new historical samples. Validate configuration, restart Home Assistant when convenient, and compare main database growth over a matched period. This changes future recording only; it does not purge or shrink existing records. Do not delete the AvoCARDo History database. The APK does not edit Home Assistant configuration automatically.
+
+## 6. Upgrade safely
 
 Back up the configuration, database and customised dashboards. Replace only the matching existing files from the new named source ZIP. Restart Home Assistant for integration changes. Update the existing resource in place if necessary; do not register duplicates. Refresh the browser or app and check the footer/version. Keep the existing History config entry and database. An Android APK update alone does not update Home Assistant files.
 

@@ -49,6 +49,16 @@ public class MonitoringRecoveryTest {
   assertEquals(45000L,MonitoringPolicy.CAPTURE_MAX_AGE_MS);
   assertFalse(MonitoringPolicy.freshCapture(true,0,45001));
  }
+ @Test public void blankIdleHeartbeatNeverDelaysTransitionsRecoveryOrActiveProgress(){
+  assertFalse(MonitoringPolicy.publishState(false,true,false,false,89999,0,true));
+  assertTrue(MonitoringPolicy.publishState(false,true,false,false,90000,0,true));
+  assertTrue(MonitoringPolicy.publishState(false,true,false,false,60000,0,false));
+  assertTrue(MonitoringPolicy.publishState(true,true,false,false,1,0,true));
+  assertTrue(MonitoringPolicy.publishState(false,false,false,false,1,0,true));
+  assertTrue(MonitoringPolicy.publishState(false,true,true,false,1,0,true));
+  assertTrue(MonitoringPolicy.publishState(false,true,false,true,10000,0,false));
+  assertEquals(45000L,MonitoringPolicy.CAPTURE_MAX_AGE_MS);
+ }
  @Test public void staleDiagnosticsDistinguishSuspendedTimeFromAwakeDelay(){
   assertTrue(MonitoringPolicy.staleAfterSuspend(true,1000,500,61000,1500));
   assertFalse(MonitoringPolicy.staleAfterSuspend(true,1000,500,61000,60500));

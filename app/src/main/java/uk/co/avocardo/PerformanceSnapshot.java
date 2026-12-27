@@ -33,6 +33,7 @@ final class PerformanceSnapshot {
         line(out,"Protected credential decrypt attempts (process lifetime)",secure.decryptAttempts());
         line(out,"MQTT credential cache hits (process lifetime)",secure.mqttCredentialCacheHits());
         line(out,"MQTT credential cache misses (process lifetime)",secure.mqttCredentialCacheMisses());
+        line(out,"MQTT credential validation fast paths (process lifetime)",secure.mqttValidationFastPaths());
         line(out,"Secure credential storage",secure.secureStorageStatus());
         line(out,"Secure storage retry attempts (process lifetime)",secure.secureRetryAttempts());
         line(out,"Secure storage recoveries (process lifetime)",secure.secureRecoveries());

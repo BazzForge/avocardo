@@ -59,9 +59,13 @@ final class MqttStandbyRecovery {
      * Freshness, heartbeat and retry deadlines still bound the delay. */
     static long fallbackDelay(boolean standby,boolean healthyInteractiveIdle,boolean journalEnabled,long age,
                               boolean online,long sincePublish,long retryRemaining,long holdRemaining){
+        return fallbackDelay(standby,healthyInteractiveIdle,journalEnabled,age,online,sincePublish,retryRemaining,holdRemaining,false);
+    }
+    static long fallbackDelay(boolean standby,boolean healthyInteractiveIdle,boolean journalEnabled,long age,
+                              boolean online,long sincePublish,long retryRemaining,long holdRemaining,boolean blankIdle){
         if((!standby&&(!healthyInteractiveIdle||!online))||journalEnabled||age<0||age>=MonitoringPolicy.CAPTURE_MAX_AGE_MS)return 3000L;
         long delay=Math.min(10000L,MonitoringPolicy.CAPTURE_MAX_AGE_MS-age);
-        if(online)delay=Math.min(delay,MonitoringPolicy.IDLE_HEARTBEAT_MS-sincePublish);
+        if(online)delay=Math.min(delay,MonitoringPolicy.heartbeatInterval(blankIdle)-sincePublish);
         if(retryRemaining>0)delay=Math.min(delay,retryRemaining);
         if(holdRemaining>0)delay=Math.min(delay,holdRemaining);
         return Math.max(1000L,delay);

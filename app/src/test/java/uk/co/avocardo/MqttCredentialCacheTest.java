@@ -71,6 +71,18 @@ public class MqttCredentialCacheTest {
         assertEquals(0L,cache.hits());
     }
 
+    @Test public void validationNeverExtendsAgeOrAcceptsChangedCiphertext()throws Exception{
+        MqttCredentialCache cache=new MqttCredentialCache();
+        cache.read("broker","cipher","",100,(n,c)->" tcp://host:1883 ");
+        assertTrue(cache.matches("broker","cipher","tcp://host:1883",101));
+        assertFalse(cache.matches("broker","changed","tcp://host:1883",101));
+        assertFalse(cache.matches("broker","cipher","tcp://other:1883",101));
+        assertFalse(cache.matches("broker","cipher","tcp://host:1883",100+MqttCredentialCache.MAX_AGE_MS));
+        assertFalse(cache.matches("broker","cipher","tcp://host:1883",99));
+        assertTrue(cache.matches("username",null,"",101));
+        assertFalse(cache.matches("username",null,"user",101));
+        cache.clear();assertFalse(cache.matches("broker","cipher","tcp://host:1883",102));
+    }
     @Test public void otherProtectedValuesCannotEnterCache()throws Exception{
         MqttCredentialCache cache=new MqttCredentialCache();
         assertFalse(MqttCredentialCache.supports("tmdb_token"));

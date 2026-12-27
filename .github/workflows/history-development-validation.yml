@@ -10,6 +10,7 @@ on:
       - validation/v0.9.39-idle
       - validation/v0.9.40-network
       - validation/v0.9.41-cleanup
+      - validation/v0.9.42-efficiency
   pull_request:
     branches:
       - main

@@ -195,7 +195,7 @@ final class MqttBridge {
                 boolean healthyIdle=handheld&&power!=null&&power.isInteractive()&&emptyIdle(s)
                     &&callbackRegistered&&current!=null&&current.isConnected()&&availabilityOnline;
                 delay=MqttStandbyRecovery.fallbackDelay(standby,healthyIdle,prefs.getBoolean("offline_journal_enabled",false),
-                    now-s.capturedElapsed,availabilityOnline,now-lastPublish,Math.max(0,nextRetry-now),standbyRecovery.remaining(now));
+                    now-s.capturedElapsed,availabilityOnline,now-lastPublish,Math.max(0,nextRetry-now),standbyRecovery.remaining(now),blankIdle(s));
             }
         }catch(RuntimeException unavailable){delay=3000L;}
         // Only a standby-to-foreground transition needs the extra immediate
@@ -280,6 +280,9 @@ final class MqttBridge {
         return MqttStandbyRecovery.emptyIdle(s.optString("state"),s.optInt("session_count",-1))
             &&s.optString("app","").isEmpty()&&s.optString("title","").isEmpty()
             &&!s.optBoolean("artwork_available")&&!s.optBoolean("plex_show_artwork_available")&&!s.optBoolean("plex_season_artwork_available");
+    }
+    private static boolean blankIdle(MediaListener.Snapshot s){
+        return s!=null&&explicitlyBlankIdle(s.state)&&s.artwork==null&&s.plexShowArtwork==null&&s.plexSeasonArtwork==null;
     }
     private boolean knownBlankIdle(MediaListener.Snapshot stale){
         if(stale==null||!artworkSent||lastArtwork!=null||lastPlexShow!=null||lastPlexSeason!=null
@@ -550,7 +553,8 @@ final class MqttBridge {
         client.connect(options);standbyRecovery.connected(android.os.SystemClock.uptimeMillis());connectionCount++;historyRefreshPending=true;artworkSent=false;lastState="";lastSemantic="";lastPublish=0;
         // Optional standard HA birth topic. Custom birth topics or restricted
         // broker ACLs retain the periodic discovery fallback.
-        try{client.subscribe("homeassistant/status",1);}catch(MqttException ignored){}
+        try{client.subscribe("homeassistant/status",1);discoveryRecovery.subscription(true);}
+        catch(MqttException ignored){discoveryRecovery.subscription(false);}
     }
     // Do not decrypt connection credentials while publication is disabled.
     // Offline journal observation is independent and remains before this gate.
@@ -570,7 +574,9 @@ final class MqttBridge {
         synchronized(prefs){
             return !closed.get()&&enabled&&id.equals(prefs.getString("device_id",null))
                 &&prefs.getBoolean("mqtt_enabled",false)&&prefs.getBoolean("monitor",true)
-                &&routeAllowed()&&expected!=null&&expected.equals(connectionSettings(prefs,enabled));
+                &&routeAllowed()&&expected!=null
+                &&(prefs instanceof SecureSettings&&((SecureSettings)prefs).cachedMqttSettingsMatch(expected)
+                    ||expected.equals(connectionSettings(prefs,enabled)));
         }
     }
     // Never require validated Internet: local MQTT on Ethernet, Wi-Fi or VPN
@@ -679,7 +685,9 @@ final class MqttBridge {
             // HA discovery is retained. A short-lived transport reconnect to the
             // same configured destination does not require resending every entity.
             // First connection, changed configuration, incomplete discovery,
-            // a fresh HA birth or a 30-minute fallback refresh the retained set.
+            // a fresh HA birth or a bounded fallback refresh the retained set. The
+            // fallback is 30 min without a subscription, 60 min with one, and
+            // 120 min only after observing a real non-retained HA birth.
             long discoveryNow=android.os.SystemClock.elapsedRealtime();
             boolean refreshDiscovery=discoveryRecovery.due(discoveryNow);
             if(refreshDiscovery){
@@ -723,7 +731,7 @@ final class MqttBridge {
             if(showChanged){send(base+"/plex_show_artwork",s.plexShowArtwork==null?MediaListener.placeholder():s.plexShowArtwork,true);lastPlexShow=s.plexShowArtwork;}
             if(seasonChanged){send(base+"/plex_season_artwork",s.plexSeasonArtwork==null?MediaListener.placeholder():s.plexSeasonArtwork,true);lastPlexSeason=s.plexSeasonArtwork;}
             if(mainChanged){send(base+"/artwork",s.artwork==null?MediaListener.placeholder():s.artwork,true);lastArtwork=s.artwork;artworkSent=true;}
-            if(guard||MonitoringPolicy.publishState(fresh,availabilityOnline,!signature.equals(lastSemantic),!canonical.equals(lastState),now,lastPublish)){
+            if(guard||MonitoringPolicy.publishState(fresh,availabilityOnline,!signature.equals(lastSemantic),!canonical.equals(lastState),now,lastPublish,blankIdle(s))){
                 JSONObject outbound=new JSONObject(s.state.toString());if(!thumbnail.isEmpty())outbound.put("history_thumbnail_jpeg",thumbnail);
                 send(base+"/state",outbound.toString(),true);statePublishes.incrementAndGet();lastState=canonical;lastSemantic=signature;lastPublish=now;lastSentWall=System.currentTimeMillis();
             }
@@ -736,6 +744,7 @@ final class MqttBridge {
     }
     private void disconnect(boolean clear){
         cancelIdleResume();
+        discoveryRecovery.subscription(false);
         availabilityOnline=false;staleAdvertised=false;
         locatorSubscribed=false;locatorDiscovered=null;
         locatorHandler.removeCallbacksAndMessages(null);

@@ -2,7 +2,7 @@ package uk.co.avocardo;
 
 /** Pure timing and lifecycle policy. No Android or network side effects. */
 final class MonitoringPolicy {
-    static final long CAPTURE_MAX_AGE_MS=45000L, IDLE_HEARTBEAT_MS=60000L, WATCHDOG_MS=15000L, REBIND_MIN_MS=60000L;
+    static final long CAPTURE_MAX_AGE_MS=45000L, IDLE_HEARTBEAT_MS=60000L, EMPTY_IDLE_HEARTBEAT_MS=90000L, WATCHDOG_MS=15000L, REBIND_MIN_MS=60000L;
     static final long ACTIVE_CAPTURE_MS=3000L, EMPTY_CAPTURE_MS=10000L;
     // Android may defer timer execution while the display is off. Allow
     // ordinary scheduling jitter without requesting a wake lock or exemption.
@@ -64,8 +64,11 @@ final class MonitoringPolicy {
     // Preserve a working transport across route notifications. A disconnected
     // client may retry early on a usable route, with the existing cooldown.
     static boolean retryForRoute(boolean connected){return !connected;}
-    static final long DISCOVERY_REFRESH_MS=1800000L, DISCOVERY_BIRTH_MIN_MS=30000L;
-    static boolean discoveryDue(long now,long completed){return due(now,completed,DISCOVERY_REFRESH_MS);}
+    static final long DISCOVERY_REFRESH_MS=1800000L, DISCOVERY_SUBSCRIBED_REFRESH_MS=3600000L, DISCOVERY_VERIFIED_BIRTH_REFRESH_MS=7200000L, DISCOVERY_BIRTH_MIN_MS=30000L;
+    static boolean discoveryDue(long now,long completed){return discoveryDue(now,completed,false,false);}
+    static boolean discoveryDue(long now,long completed,boolean subscribed,boolean observedBirth){
+        return due(now,completed,!subscribed?DISCOVERY_REFRESH_MS:observedBirth?DISCOVERY_VERIFIED_BIRTH_REFRESH_MS:DISCOVERY_SUBSCRIBED_REFRESH_MS);
+    }
     static boolean discoveryBirthDue(boolean pending,long now,long completed){return pending&&due(now,completed,DISCOVERY_BIRTH_MIN_MS);}
     static boolean haBirth(String topic,byte[] payload,boolean retained){return !retained&&"homeassistant/status".equals(topic)&&java.util.Arrays.equals(payload,new byte[]{'o','n','l','i','n','e'});}
     // Retry only on the existing bridge worker, with a bounded backoff.
@@ -75,8 +78,15 @@ final class MonitoringPolicy {
     }
     static boolean publishState(boolean freshConnection,boolean available,boolean semanticChanged,
                                 boolean progressChanged,long now,long lastPublish){
+        return publishState(freshConnection,available,semanticChanged,progressChanged,now,lastPublish,false);
+    }
+    // Only explicitly empty, artwork-free idle uses the longer heartbeat. The
+    // Player's 180-second freshness bound leaves room for capture age/jitter.
+    static long heartbeatInterval(boolean blankIdle){return blankIdle?EMPTY_IDLE_HEARTBEAT_MS:IDLE_HEARTBEAT_MS;}
+    static boolean publishState(boolean freshConnection,boolean available,boolean semanticChanged,
+                                boolean progressChanged,long now,long lastPublish,boolean blankIdle){
         return freshConnection||!available||semanticChanged
-            ||progressChanged&&due(now,lastPublish,10000L)||heartbeatDue(now,lastPublish);
+            ||progressChanged&&due(now,lastPublish,10000L)||due(now,lastPublish,heartbeatInterval(blankIdle));
     }
     static final long ROUTE_RECOVERY_MIN_MS=5000L;
     // Bound refresh requests when notification access is missing or the device

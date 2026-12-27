@@ -31,7 +31,7 @@ final class SecureSettings implements SharedPreferences {
     private SecretKey key;
     private final MqttCredentialCache mqttCredentials=new MqttCredentialCache();
     private final KeystoreRetryState recovery=new KeystoreRetryState();
-    private long decryptAttempts;
+    private long decryptAttempts,mqttValidationFastPaths;
     static synchronized SecureSettings open(Context c){
         if(instance==null)instance=new SecureSettings(c.getApplicationContext().getSharedPreferences("settings",Context.MODE_PRIVATE),new AndroidKeys());
         return instance;
@@ -84,6 +84,21 @@ final class SecureSettings implements SharedPreferences {
     synchronized long decryptAttempts(){return decryptAttempts;}
     synchronized long mqttCredentialCacheHits(){return mqttCredentials.hits();}
     synchronized long mqttCredentialCacheMisses(){return mqttCredentials.misses();}
+    synchronized long mqttValidationFastPaths(){return mqttValidationFastPaths;}
+    // Under the same store lock, verify all current ciphertexts, expiry, and
+    // the expected destination without allocating another plaintext config list.
+    // A miss always falls back to connectionSettings; no authentication bypass.
+    synchronized boolean cachedMqttSettingsMatch(List<String> expected){
+        if(expected==null||expected.size()!=4||!ready()||!getBoolean("mqtt_enabled",false)||!getBoolean("monitor",true))return false;
+        try{
+            if(!expected.get(3).equals(raw.getString("device_name","")))return false;
+            long now=elapsed.getAsLong();
+            if(!mqttCredentials.matches("broker",raw.getString(PREFIX+"broker",null),expected.get(0),now)
+                ||!mqttCredentials.matches("username",raw.getString(PREFIX+"username",null),expected.get(1),now)
+                ||!mqttCredentials.matches("password",raw.getString(PREFIX+"password",null),expected.get(2),now))return false;
+            mqttValidationFastPaths++;return true;
+        }catch(RuntimeException malformed){return false;} // ordinary read handles storage failure
+    }
     synchronized boolean retryPending(){return recovery.pending();}
     synchronized boolean readyOrRetrying(){return ready()||recovery.pending();}
     synchronized long secureRetryAttempts(){return recovery.attempts();}

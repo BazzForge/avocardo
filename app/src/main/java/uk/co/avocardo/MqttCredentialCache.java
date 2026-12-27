@@ -38,6 +38,16 @@ final class MqttCredentialCache {
             return value;
         }catch(Exception failed){clear();throw failed;}
     }
+    // A fast validation is not a read: never renew the age or return plaintext.
+    // On any mismatch the caller must use the ordinary authenticated read path.
+    boolean matches(String name,String ciphertext,String expected,long now){
+        if(!supports(name))throw new IllegalArgumentException("Not an MQTT credential");
+        if(ciphertext==null)return "".equals(expected)&&!entries.containsKey(name);
+        Entry entry=entries.get(name);
+        return entry!=null&&entry.ciphertext.equals(ciphertext)&&now>=entry.decodedAt
+            &&now-entry.decodedAt<MAX_AGE_MS
+            &&expected.equals("broker".equals(name)?entry.plaintext.trim():entry.plaintext);
+    }
     void clear(){entries.clear();}
     long hits(){return hits;}
     long misses(){return misses;}
