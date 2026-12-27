@@ -1,6 +1,6 @@
 {
   "0.9.42": [
-    "Reduce repeated retained MQTT discovery: keep a 30-minute fallback without a subscription, extend to 60 minutes with a successful subscription and 120 minutes after a verified Home Assistant birth. First discovery, destination changes, incomplete sends and HA birth recovery keep their existing priority.",
+    "Reduce repeated retained MQTT discovery: keep a 30-minute fallback without a subscription, extend to 60 minutes with a successful subscription and 120 minutes after a verified Home Assistant birth. First discovery, destination changes, incomplete sends and HA birth retain priority.",
     "Publish an unchanged explicitly blank idle state every 90 seconds instead of 60. Active playback, semantic changes, progress, fresh connections, stale capture handling and the 120-second MQTT keepalive retain their previous limits.",
     "Avoid allocating a fresh plaintext settings list on repeated MQTT revalidation when all three current ciphertexts, expected values and cache age match. Report fast validations separately; expired or changed credentials still take the authenticated read path.",
     "Document optional Home Assistant Recorder exclusions for high-frequency playback and guide progress sensors without disabling live entities or AvoCARDo History. No history deletion or automatic Recorder configuration changes."
