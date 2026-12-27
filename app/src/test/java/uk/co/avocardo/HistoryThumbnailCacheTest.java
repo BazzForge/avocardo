@@ -38,6 +38,24 @@ public class HistoryThumbnailCacheTest {
         assertTrue(cache.put(other,A,JPEG));cache.clear();assertEquals(0,cache.size());
         assertFalse(cache.put(other,A,JPEG));
     }
+    @Test public void expiryDeadlineTracksOnlyRemainingEntries(){
+        AtomicLong time=new AtomicLong(100);
+        HistoryThumbnailCache cache=new HistoryThumbnailCache(time::get);
+        assertEquals(-1,cache.nextExpiryDelay(time.get()));
+        long token=cache.select("home",Arrays.asList(A,B));
+        assertTrue(cache.put(token,A,JPEG));
+        assertEquals(HistoryThumbnailCache.TTL_MS,cache.nextExpiryDelay(time.get()));
+        time.addAndGet(200);
+        assertTrue(cache.put(token,B,JPEG));
+        assertEquals(HistoryThumbnailCache.TTL_MS-200,cache.nextExpiryDelay(time.get()));
+        assertEquals(JPEG,cache.get(token,A));
+        assertEquals(HistoryThumbnailCache.TTL_MS-200,cache.nextExpiryDelay(time.get()));
+        time.addAndGet(HistoryThumbnailCache.TTL_MS-200);
+        cache.expire();
+        assertEquals(200,cache.nextExpiryDelay(time.get()));
+        cache.clear();
+        assertEquals(-1,cache.nextExpiryDelay(time.get()));
+    }
     @Test public void boundsMembershipAndPayload(){
         HistoryThumbnailCache cache=new HistoryThumbnailCache(()->0L);
         java.util.List<String> ids=new java.util.ArrayList<>();

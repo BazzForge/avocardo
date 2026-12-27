@@ -14,12 +14,21 @@ import java.util.regex.*;
 
 final class MetadataEnricher {
     private final SharedPreferences prefs;
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=IdleWorker.serial("avocardo-metadata");
     private final WeightedCache<String,Result> cache=new WeightedCache<>(32,4L*1024*1024,r->r.weight);
     private String config="";
     private int generation=0;
     private String pending="";
     private boolean closed=false;
+    private long lastPrune=-1;
+    // Piggyback expiry on existing captures. Never schedule a separate wakeup.
+    synchronized void maintain(boolean enabled){
+        if(!enabled){if(!config.isEmpty()||cache.size()>0){generation++;config="";cache.clear();}lastPrune=-1;return;}
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(!MonitoringPolicy.due(now,lastPrune,60000L))return;
+        lastPrune=now;
+        long wall=System.currentTimeMillis();cache.removeIf(r->r.expires<=wall);
+    }
     private static final Pattern SEASON=Pattern.compile("(?i)^season\\s+(\\d{1,3})$");
     private static final Pattern PLEX_ID=Pattern.compile("(?:^|/)library/metadata/([0-9]{1,12})(?=$|[/?#])");
     static final class Result {

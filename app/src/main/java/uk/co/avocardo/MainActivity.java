@@ -10,10 +10,14 @@ import android.text.InputType;
 import android.view.*;
 import android.widget.*;
 import org.json.JSONObject;
+import org.json.JSONArray;
 
 public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private int revealedSecretFields;
+    private static final int NETWORK_WIFI_PERMISSION=82,NETWORK_BACKGROUND_PERMISSION=83;
+    private EditText homeWifiField;
+    private TextView networkRuleInfo;
     private void credentialSaveFailed(){new android.app.AlertDialog.Builder(this).setTitle("Couldn’t save your settings").setMessage("Your settings haven’t been saved. Reopen AvoCARDo and try again. Keep MQTT switched off until saving works.").setPositiveButton("OK",null).show();}
     /** Keep private settings out of view-state, autofill and optional IME learning. */
     private static void protectPrivateField(EditText field){
@@ -28,7 +32,8 @@ public class MainActivity extends Activity {
     private Button menuButton,welcomeRefresh;
     private FrameLayout navigationBody;
     private LinearLayout drawerOverlay,drawerPanel,drawerRows;
-    private boolean drawerOpen;
+    private boolean drawerOpen,tvDrawerRightHeld;
+    private final java.util.Map<String,View> tvPageFocus=new java.util.HashMap<>();
     private final java.util.LinkedHashMap<String,Button> drawerItems=new java.util.LinkedHashMap<>();
     private static final String[] DRAWER_ORDER={"Welcome","History","Monitoring","Media sources","Offline recording","MQTT connection","Backup and restore","Diagnostics & updates","About and licences","Appearance & accessibility","Privacy"};
     private static final String[] DRAWER_ICONS={"⌂","▥","◉","▤","⇄","↔","▣","≡","ⓘ","Aa","◇"};
@@ -87,7 +92,7 @@ public class MainActivity extends Activity {
             item.setContentDescription(name);item.setMinimumHeight(dp(48));item.setFocusable(true);
             LinearLayout.LayoutParams row=new LinearLayout.LayoutParams(-1,-2);row.bottomMargin=dp(4);
             drawerRows.addView(item,row);drawerItems.put(name,item);
-            item.setOnClickListener(v->{closeDrawer();showPage(name);if(tvLayout&&!"History".equals(name))focusPageStart();});
+            item.setOnClickListener(v->{closeDrawer(false,false);showPage(name);if(tvLayout&&!"History".equals(name))restoreTvPageFocus(true);});
             styleDrawerRow(item,name.equals(currentPage));
         }
         View supportDivider=new View(this);supportDivider.setBackgroundColor(Appearance.border(this));
@@ -105,13 +110,15 @@ public class MainActivity extends Activity {
         previous.setNextFocusDownId(support.getId());support.setNextFocusUpId(previous.getId());support.setNextFocusDownId(support.getId());
         navigationBody.addView(drawerOverlay,new FrameLayout.LayoutParams(-1,-1));
     }
-    private void closeDrawer(){
+    private void closeDrawer(){closeDrawer(true,false);}
+    private void closeDrawer(boolean restoreFocus,boolean fallback){
         if(!drawerOpen)return;
         drawerOpen=false;drawerOverlay.setVisibility(View.GONE);
         pageScroll.setVisibility(View.VISIBLE);pageScroll.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         if(tvLayout){welcomeRefresh.setFocusable(true);welcomeRefresh.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);}
         menuButton.setText("☰");menuButton.setContentDescription("Open navigation menu");menuButton.setNextFocusDownId(View.NO_ID);
         menuButton.requestFocus();
+        if(tvLayout&&restoreFocus)restoreTvPageFocus(fallback);
         if(uiResumed)restartUiRefresh();
     }
     private View nowPlayingCard;
@@ -133,6 +140,27 @@ public class MainActivity extends Activity {
     }
 
     private HistoryPage historyPage;
+    private LinearLayout tmdbLogoHost;
+    private boolean tmdbLogoLoaded;
+    private void prepareLazyPage(String name,LinearLayout selected){
+        if("History settings".equals(name)&&historyPage==null){
+            historyPage=new HistoryPage(this,visibleSection(selected,null));
+            normalizeActionSpacing(selected);styleTvControls(selected);
+        }
+        if("About and licences".equals(name)&&tmdbLogoHost!=null&&!tmdbLogoLoaded){
+            tmdbLogoLoaded=true;addTmdbLogo(tmdbLogoHost);
+        }
+    }
+    private void releaseTmdbLogo(){
+        if(tmdbLogoHost!=null&&tmdbLogoLoaded){
+            if(tmdbLogo!=null){tmdbLogoHost.removeView(tmdbLogo);tmdbLogo.destroy();tmdbLogo=null;}
+            tmdbLogoHost.removeAllViews();tmdbLogoLoaded=false;
+        }
+    }
+    private void releasePlayerArtwork(){
+        if(image==null)return;
+        if(priorArt!=null||image.getDrawable()!=null){++artworkGeneration;priorArt=null;image.setImageDrawable(null);image.setVisibility(View.GONE);}
+    }
 
     private void showPage(String name){
         if("History".equals(name)){
@@ -148,6 +176,9 @@ public class MainActivity extends Activity {
         LinearLayout selected=pages.get(name);
         if(selected==null)return;
         dismissFieldKeyboard();
+        prepareLazyPage(name,selected);
+        if(!"About and licences".equals(name))releaseTmdbLogo();
+        if(!"Welcome".equals(name))releasePlayerArtwork();
         if(historyPage!=null&&!"History settings".equals(name))historyPage.hide();
         String previous=currentPage;currentPage=name;
         if(!previous.equals(name)){Button old=drawerItems.get(previous),next=drawerItems.get(name);if(old!=null)styleDrawerRow(old,false);if(next!=null)styleDrawerRow(next,true);}
@@ -176,7 +207,7 @@ public class MainActivity extends Activity {
     private void showMenu(){
         if(drawerOpen){closeDrawer();return;}
         dismissFieldKeyboard();
-        drawerOpen=true;handler.removeCallbacks(update);
+        drawerOpen=true;handler.removeCallbacks(update);syncTechnicalDiagnostics();
         if(tvLayout){welcomeRefresh.setFocusable(false);welcomeRefresh.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
         // Hide the current page from focus and accessibility while the drawer is open.
         pageScroll.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
@@ -189,6 +220,25 @@ public class MainActivity extends Activity {
         Button target=selected!=null?selected:first;
         target.requestFocus();
         if(tvLayout)revealTvFocus(target);
+    }
+    private static boolean inside(View child,View parent){
+        if(child==null||parent==null)return false;
+        for(View v=child;v!=null;){
+            if(v==parent)return true;
+            android.view.ViewParent next=v.getParent();
+            v=next instanceof View?(View)next:null;
+        }
+        return false;
+    }
+    private boolean restoreTvPageFocus(boolean fallback){
+        if(drawerOpen)return false;
+        View remembered=tvPageFocus.get(currentPage);
+        if(remembered!=null&&inside(remembered,pages.get(currentPage))&&remembered.isShown()
+            &&remembered.isEnabled()&&remembered.isFocusable()&&remembered.requestFocus()){
+            revealTvFocus(remembered);return true;
+        }
+        tvPageFocus.remove(currentPage);
+        return fallback&&focusPageStart();
     }
     /** TV only: enter the visible page instead of letting geometry select a distant action. */
     private View firstTvAction(View view){
@@ -210,14 +260,19 @@ public class MainActivity extends Activity {
         revealTvFocus(first);return true;
     }
     @Override public boolean dispatchKeyEvent(KeyEvent event){
+        if(tvLayout&&event.getKeyCode()==KeyEvent.KEYCODE_DPAD_RIGHT&&tvDrawerRightHeld){
+            if(event.getAction()==KeyEvent.ACTION_UP){tvDrawerRightHeld=false;return true;}
+            if(event.getRepeatCount()>0)return true;
+            tvDrawerRightHeld=false;
+        }
         if(tvLayout&&menuButton!=null&&event.getAction()==KeyEvent.ACTION_DOWN){
             int key=event.getKeyCode();View focused=getCurrentFocus();
             if(drawerOpen){
                 // Keep horizontal movement inside the single-column drawer. Right returns to the page.
-                if(key==KeyEvent.KEYCODE_DPAD_RIGHT){if(event.getRepeatCount()==0){closeDrawer();focusPageStart();}return true;}
+                if(key==KeyEvent.KEYCODE_DPAD_RIGHT){if(event.getRepeatCount()==0){tvDrawerRightHeld=true;closeDrawer(true,true);}return true;}
                 if(key==KeyEvent.KEYCODE_DPAD_LEFT)return true;
             }else if(key==KeyEvent.KEYCODE_DPAD_DOWN&&(focused==menuButton||focused==welcomeRefresh)){
-                if(focusPageStart())return true;
+                if(restoreTvPageFocus(true))return true;
             }else if(key==KeyEvent.KEYCODE_DPAD_UP&&focused!=null&&focused==firstTvAction(pages.get(currentPage))&&!(focused instanceof EditText)){
                 if(menuButton.requestFocus())return true;
             }
@@ -226,7 +281,7 @@ public class MainActivity extends Activity {
     }
     @Override public void onBackPressed(){
         if(drawerOpen){closeDrawer();return;}
-        if(!"Welcome".equals(currentPage)){showPage("Welcome");return;}
+        if(!"Welcome".equals(currentPage)){showPage("Welcome");if(tvLayout)restoreTvPageFocus(false);return;}
         super.onBackPressed();
     }
     private void updateNowPlayingVisibility(){
@@ -237,6 +292,7 @@ public class MainActivity extends Activity {
             &&"playing".equals(state.optString("state"))&&!state.optString("app").isEmpty()
             &&MonitoringPolicy.freshCapture(state.has("captured_at_ms"),snapshot.capturedElapsed,android.os.SystemClock.elapsedRealtime());
         nowPlayingCard.setVisibility(playing?View.VISIBLE:View.GONE);
+        if(!playing)releasePlayerArtwork();
     }
     private void updateDashboard(){
         updateNowPlayingVisibility();
@@ -287,23 +343,24 @@ public class MainActivity extends Activity {
     private TextView details;
     private Switch monitorSwitch;
     private static final int SETUP_GUIDE=78, EXPORT_SETTINGS=71, IMPORT_SETTINGS=72, VERIFY_SETTINGS=73, IMPORT_GUIDE=74, TRANSFER_SETTINGS=75, SCAN_PAIRING=76, QR_CAMERA_PERMISSION=77, HISTORY_DASHBOARD=80;
-    private final java.util.concurrent.ExecutorService backupWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.ExecutorService backupWorker=IdleWorker.serial("avocardo-ui-backupWorker");
     private boolean backupBusy=false;
     private PendingBackup pendingBackup;
-    private final java.util.concurrent.ExecutorService lanWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.ExecutorService lanWorker=IdleWorker.serial("avocardo-ui-lanWorker");
     private LanTransfer.Session lanReceiver;
     private LanTransfer.Sender lanSender;
     private android.app.Dialog lanDialog;
     private long lanGeneration=0;
-    private final java.util.concurrent.ExecutorService connectionWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
-    private final java.util.concurrent.ExecutorService apkWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.ExecutorService connectionWorker=IdleWorker.serial("avocardo-ui-connectionWorker");
+    private final java.util.concurrent.ExecutorService apkWorker=IdleWorker.serial("avocardo-ui-apkWorker");
     private TextView permissionHealth,offlineDetail;
     private final Handler handler=new Handler(Looper.getMainLooper());
-    private boolean showRaw=false;
+    private boolean showRaw=false,fullReportPending=false;
+    private final Object technicalOwner=new Object();
     private byte[] priorArt;
     private long artworkGeneration;
-    private final java.util.concurrent.ExecutorService artworkWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
-    private final java.util.concurrent.ExecutorService videoDisplayWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.ExecutorService artworkWorker=IdleWorker.serial("avocardo-ui-artworkWorker");
+    private final java.util.concurrent.ExecutorService videoDisplayWorker=IdleWorker.serial("avocardo-ui-videoDisplayWorker");
     private String videoDisplayId="",videoDisplayRoute="",videoDisplayTitle="";
     private long videoDisplayExpires=0;
     private boolean videoDisplayPending;
@@ -527,7 +584,7 @@ public class MainActivity extends Activity {
         if(Build.VERSION.SDK_INT>=35)shell.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());v.setPadding(bars.left,bars.top,bars.right,bars.bottom);return WindowInsets.CONSUMED;});
         root.addView(label("Welcome",25,WHITE));
         LinearLayout welcomeVersionRow=new LinearLayout(this);welcomeVersionRow.setGravity(Gravity.CENTER_VERTICAL);
-        welcomeVersionRow.addView(label("v"+BuildConfig.VERSION_NAME+"  /  "+Build.MODEL,14,MUTED),new LinearLayout.LayoutParams(0,-2,1));
+        welcomeVersionRow.addView(label(InstalledVersion.display()+"  /  "+Build.MODEL,14,MUTED),new LinearLayout.LayoutParams(0,-2,1));
         welcomeVersionRow.addView(updateButton("What’s new",false,()->showReleaseNotes(null)),new LinearLayout.LayoutParams(-2,dp(44)));
         root.addView(welcomeVersionRow);
         welcomeUpdateStatus=label("",12,MUTED);welcomeUpdateStatus.setVisibility(View.GONE);root.addView(welcomeUpdateStatus);
@@ -568,7 +625,7 @@ public class MainActivity extends Activity {
         youtubeCredit=label("YouTube content · local Android media session",12,MUTED);youtubeCredit.setVisibility(View.GONE);youtubeCredit.setFocusable(true);youtubeCredit.setOnClickListener(v->openProvider("https://www.youtube.com/"));playingCard.addView(youtubeCredit);
         nowPlayingCard=playingCard;root.removeView(playingCard);root.addView(playingCard,3);
         finishPage("Welcome");
-        historyPage=new HistoryPage(this,visibleSection(root,null));
+        // Defer creation of the history settings view tree until first navigation.
         finishPage("History settings");
         LinearLayout privacyPanel=visibleSection(root,null);
         privacyPanel.addView(label("Allow screenshots and screen recording throughout AvoCARDo, including setup, backups and pairing. Revealed passwords, pairing codes and personal settings may be captured. Only share redacted screenshots. This choice stays on this device until changed.",13,MUTED));
@@ -609,10 +666,10 @@ public class MainActivity extends Activity {
         button(monitorPanel,"Check permissions again",this::refreshHealth);
         button(monitorPanel,"Allow media access",()->{try{startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));}catch(Exception e){Toast.makeText(this,"Open system settings and search Notification access",Toast.LENGTH_LONG).show();}});
         toggle(monitorPanel,"Background monitoring", "monitor",true);
-        button(monitorPanel,"Start background monitoring",()->{if(!MediaListener.accessGranted(this)){Toast.makeText(this,"Allow media access first, then start background monitoring.",Toast.LENGTH_LONG).show();return;}if(monitorSwitch!=null)monitorSwitch.setChecked(true);prefs.edit().putBoolean("monitor",true).apply();try{android.service.notification.NotificationListenerService.requestRebind(new ComponentName(this,MediaListener.class));MonitoringService.start(this);if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},42);Toast.makeText(this,"Background monitoring requested",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Unable to start: "+e.getClass().getSimpleName(),Toast.LENGTH_LONG).show();}});
+        button(monitorPanel,"Start persistent service",()->{if(!MediaListener.accessGranted(this)){Toast.makeText(this,"Allow media access first, then start background monitoring.",Toast.LENGTH_LONG).show();return;}if(monitorSwitch!=null)monitorSwitch.setChecked(true);prefs.edit().putBoolean("monitor",true).apply();try{if(!MediaListener.listenerReady)android.service.notification.NotificationListenerService.requestRebind(new ComponentName(this,MediaListener.class));MonitoringService.start(this);if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},42);Toast.makeText(this,"Background monitoring requested",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Unable to start: "+e.getClass().getSimpleName(),Toast.LENGTH_LONG).show();}});
         button(monitorPanel,"Stop persistent service",()->MonitoringService.stop(this));
         monitorPanel.addView(label("Stopping the persistent service stops its automatic recovery. To stop all future playback capture, turn Background monitoring off. To stop sending data, turn MQTT off in Connection settings.",13,MUTED));
-        monitorPanel.addView(label("Start monitoring once to let AvoCARDo run in the background. You can stop it at any time. Android may pause network access when the device sleeps deeply.",13,MUTED));
+        monitorPanel.addView(label("Start the persistent service for more reliable background monitoring. It keeps a visible notification and can use more battery. Android may still pause network access during deep sleep.",13,MUTED));
         button(monitorPanel,"Open Android app and battery settings",()->{try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName())));}catch(Exception e){Toast.makeText(this,"Open Android Settings > Apps > AvoCARDo > Battery",Toast.LENGTH_LONG).show();}});
         finishPage("Monitoring");
         LinearLayout offline=overviewCard(root,"Offline recording");
@@ -927,10 +984,31 @@ public class MainActivity extends Activity {
         connectionButton(mqttConnection,"Test MQTT connection",()->{
             String uri=broker.getText().toString().trim(),u=user.getText().toString(),p=pass.getText().toString();
             boolean accepted=plainConsent.isChecked();
-            return ()->MqttTransportPolicy.mayTest(uri,accepted)?ConnectionChecks.mqtt(uri,u,p):
+            return ()->MqttTransportPolicy.mayTest(uri,accepted)?ConnectionChecks.mqtt(this,uri,u,p):
                 new ConnectionChecks.Result(false,"Check the broker address and acknowledge the unencrypted MQTT warning if shown.");
         });
         mqttConnection.addView(label("Test your connection before saving. The test does not send viewing data, discovery information or MQTT messages.",13,MUTED));
+        LinearLayout restriction=settingsSection(mqttPanel,"Network restrictions");
+        restriction.addView(label("Pause MQTT away from your chosen home Wi-Fi unless an allowed VPN is the app’s active network. Other media monitoring and enabled offline recording continue. This is a connection-saving preference, not a security boundary.",13,MUTED));
+        Switch restrictNetwork=new Switch(this);restrictNetwork.setText("Restrict MQTT to home Wi-Fi or VPN");restrictNetwork.setTextColor(WHITE);
+        restrictNetwork.setChecked(prefs.getBoolean(MqttNetworkPolicy.RESTRICT,false));restriction.addView(restrictNetwork);
+        homeWifiField=field(restriction,"Home Wi-Fi name",MqttNetworkPolicy.HOME,"Exact Wi-Fi name (SSID)",false);
+        button(restriction,"Use current Wi-Fi",this::chooseCurrentHomeWifi);
+        Switch permitVpn=new Switch(this);permitVpn.setText("Allow active VPN");permitVpn.setTextColor(WHITE);
+        permitVpn.setChecked(prefs.getBoolean(MqttNetworkPolicy.VPN,true));restriction.addView(permitVpn);
+        networkRuleInfo=label("",13,MUTED);restriction.addView(networkRuleInfo);
+        button(restriction,"Allow background Wi-Fi recognition",this::allowBackgroundWifiRecognition);
+        actionButton(restriction,"Save network restrictions",SoftUi.Kind.PRIMARY,()->{
+            String home=homeWifiField.getText().toString();
+            if(!home.isEmpty()&&!MqttNetworkPolicy.validName(home)){homeWifiField.setError("Enter a valid exact Wi-Fi name (1–32 UTF-8 bytes).");return;}
+            if(restrictNetwork.isChecked()&&home.isEmpty()&&!permitVpn.isChecked()){
+                homeWifiField.setError("Choose a home Wi-Fi name or allow a VPN.");return;
+            }
+            if(!prefs.edit().putBoolean(MqttNetworkPolicy.RESTRICT,restrictNetwork.isChecked()).putString(MqttNetworkPolicy.HOME,home).putBoolean(MqttNetworkPolicy.VPN,permitVpn.isChecked()).commit()){credentialSaveFailed();return;}
+            MqttBridge.networkRuleChanged();refreshNetworkRuleInfo();
+            Toast.makeText(this,"Network restrictions saved",Toast.LENGTH_SHORT).show();
+        });
+        refreshNetworkRuleInfo();
         button(mqttPanel,"Saved devices",this::showSavedDevices);
         LinearLayout mqttAdvanced=settingsSection(mqttPanel,"Advanced: device identity");
         EditText identity=field(mqttAdvanced,"MQTT device ID (advanced)","device_id","ac_ or legacy mb_ plus 16 lowercase hex digits",false);
@@ -955,10 +1033,10 @@ public class MainActivity extends Activity {
         backupPanel.addView(label("Transfers are encrypted. Choose the intended recipient to recover an identity; the receiver must approve it. MQTT stays off after ordinary restore until reviewed. EPG connection settings can be restored together with other categories. Use only trusted files and networks.",13,MUTED));
         finishPage("Backup and restore");
         LinearLayout about=root;
-        about.addView(label("AvoCARDo v"+BuildConfig.VERSION_NAME+" • Android and Android TV",14,WHITE));
+        about.addView(label("AvoCARDo "+InstalledVersion.display()+" • Android and Android TV",14,WHITE));
         about.addView(label("Original software: Apache 2.0. Third-party rights remain separate.",13,MUTED));
         about.addView(label("This product uses the TMDB API but is not endorsed or certified by TMDB.",14,WHITE));
-        addTmdbLogo(about);
+        tmdbLogoHost=new LinearLayout(this);tmdbLogoHost.setOrientation(LinearLayout.VERTICAL);about.addView(tmdbLogoHost,new LinearLayout.LayoutParams(-1,-2));
         button(about,"↗ Visit TMDB (website)",()->openProvider("https://www.themoviedb.org/"));
         about.addView(label("TVmaze data: CC BY-SA 4.0. Artwork rights remain separate.",13,MUTED));
         button(about,"↗ TVmaze API and attribution (website)",()->openProvider("https://www.tvmaze.com/api"));
@@ -968,16 +1046,45 @@ public class MainActivity extends Activity {
         button(about,"↗ Open project on GitHub (website)",()->openProvider("https://github.com/BazzForge/avocardo"));
         finishPage("About and licences");
         LinearLayout updates=visibleSection(root,"Software updates");
-        updates.addView(label("Installed version: v"+BuildConfig.VERSION_NAME,16,WHITE));
-        updates.addView(label("We check for new versions when you open the app. You decide when to download and install them.",13,MUTED));
+        updates.addView(label("Installed: "+InstalledVersion.display(),14,MUTED));
+        updateStatus=label("Check for a newer version whenever you’re ready.",16,WHITE);updates.addView(updateStatus);
+        aboutUpdateAction=updateButton("Download & install",true,this::downloadAndInstallUpdate);aboutUpdateAction.setVisibility(View.GONE);updates.addView(aboutUpdateAction);
+        aboutDownloadStatus=label("",13,MUTED);aboutDownloadStatus.setVisibility(View.GONE);updates.addView(aboutDownloadStatus);
+        // Keep the available release's actions together. Installed release
+        // notes and optional update preferences stay in the disclosure below.
+        LinearLayout updateLinks=new LinearLayout(this);updateLinks.setOrientation(LinearLayout.HORIZONTAL);
+        aboutAvailableNotes=updateButton("What’s new",false,()->{if(availableUpdate!=null)showReleaseNotes(availableUpdate);});
+        aboutAvailableNotes.setVisibility(View.GONE);
+        LinearLayout.LayoutParams notesParams=new LinearLayout.LayoutParams(0,-2,1);notesParams.rightMargin=dp(4);
+        updateLinks.addView(aboutAvailableNotes,notesParams);
+        aboutCheckButton=updateButton("Check for updates",false,()->{updateDisabledInProcess=false;checkGitHubUpdate(true);});
+        updateLinks.addView(aboutCheckButton,new LinearLayout.LayoutParams(0,-2,1));
+        updates.addView(updateLinks);
+        LinearLayout updateSettings=settingsSection(updates,"Update settings");
+        updateSettings.addView(updateButton("Installed version release notes",false,()->showReleaseNotes(null)));
+        updateSettings.addView(label("Checks on app open. Downloads and installation always require your approval.",13,MUTED));
+        Switch betaUpdates=new Switch(this);
+        betaUpdates.setText("Use beta update channel");
+        betaUpdates.setTextColor(WHITE);
+        betaUpdates.setPadding(0,dp(8),0,dp(8));
+        betaUpdates.setChecked(UpdateAlerts.betaEnabled(this));
+        updateSettings.addView(betaUpdates);
+        updateSettings.addView(label("On: only beta releases are offered. Off: only stable releases are offered. Switching channels never uninstalls or downgrades the app; a newer version must be available.",13,MUTED));
+        betaUpdates.setOnCheckedChangeListener((v,on)->{
+            UpdateAlerts.setBetaEnabled(this,on);
+            invalidateUpdateCheck();
+            gitHubCheckInterval=GitHubUpdates.CHECK_INTERVAL_MS;
+            if(updateDisabledInProcess)setUpdateMessage("Update channel changed. In-app checks are paused.");
+            else checkGitHubUpdate(true);
+        });
         Switch updateAlerts=new Switch(this);
         updateAlerts.setText("Notify me when an update is available");
         updateAlerts.setTextColor(WHITE);
         updateAlerts.setPadding(0,dp(8),0,dp(8));
         updateAlerts.setChecked(UpdateAlerts.enabled(this));
-        updates.addView(updateAlerts);
-        updateAlertStatus=label("",13,MUTED);updates.addView(updateAlertStatus);
-        updates.addView(label("Optional background checks about every 6 hours when Android allows. No Home Assistant or MQTT connection needed. Nothing is downloaded or installed automatically.",13,MUTED));
+        updateSettings.addView(updateAlerts);
+        updateAlertStatus=label("",13,MUTED);updateSettings.addView(updateAlertStatus);
+        updateSettings.addView(label("Optional background checks about every 6 hours when Android allows. No Home Assistant or MQTT connection needed. Nothing is downloaded or installed automatically.",13,MUTED));
         updateAlerts.setOnCheckedChangeListener((v,on)->{
             UpdateAlerts.setEnabled(this,on);
             if(on&&Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
@@ -987,23 +1094,17 @@ public class MainActivity extends Activity {
             }
             refreshUpdateAlerts();
         });
-        updates.addView(updateButton("Android notification settings",false,()->{
+        updateSettings.addView(updateButton("Android notification settings",false,()->{
             try{startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));}
             catch(Exception e){startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName())));}
         }));
-        updateStatus=label("Check for a newer version whenever you’re ready.",13,MUTED);updates.addView(updateStatus);
-        updates.addView(updateButton("Check for updates",true,()->{updateDisabledInProcess=false;checkGitHubUpdate(true);}));
-        updates.addView(updateButton("What’s new in v"+BuildConfig.VERSION_NAME,false,()->showReleaseNotes(null)));
-        aboutAvailableNotes=updateButton("What’s new in this update",false,()->showReleaseNotes(availableUpdate));aboutAvailableNotes.setVisibility(View.GONE);updates.addView(aboutAvailableNotes);
-        aboutUpdateAction=updateButton("Download & install",true,this::downloadAndInstallUpdate);aboutUpdateAction.setVisibility(View.GONE);updates.addView(aboutUpdateAction);
-        aboutDownloadStatus=label("",13,MUTED);aboutDownloadStatus.setVisibility(View.GONE);updates.addView(aboutDownloadStatus);
         pauseUpdatesButton=updateButton("Pause in-app checks",false,()->{
             if(updateDownloading){Toast.makeText(this,"An update is downloading",Toast.LENGTH_SHORT).show();return;}
             updateDisabledInProcess=!updateDisabledInProcess;
             if(updateDisabledInProcess){invalidateUpdateCheck();setUpdateMessage("In-app update checks are paused until you reopen the app. Background notifications have their own setting.");}
             else{setUpdateMessage("Automatic update checks are back on.");checkGitHubUpdate(true);}
             updatePauseLabel();
-        });updates.addView(pauseUpdatesButton);
+        });updateSettings.addView(pauseUpdatesButton);
         if(RemoteLocator.supported(this)){
             LinearLayout locator=visibleSection(root,"Shield remote locator · experimental");
             locator.addView(label("Use the NVIDIA remote locator. Enable Home Assistant control only on your trusted MQTT broker. Background launching may be restricted by Android.",13,MUTED));
@@ -1012,10 +1113,39 @@ public class MainActivity extends Activity {
             button(locator,"Test Find remote on this Shield",()->Toast.makeText(this,RemoteLocator.launch(this),Toast.LENGTH_LONG).show());
         }
         LinearLayout diagPanel=visibleSection(root,"Diagnostics");
+        button(diagPanel,"Performance snapshot",()->{
+            try{
+                final String report=PerformanceSnapshot.capture(this);
+                TextView preview=label(report,13,WHITE);
+                preview.setTextIsSelectable(true);
+                ScrollView performanceScroll=VisibleScrollbars.create(this);
+                performanceScroll.setPadding(dp(20),dp(8),dp(20),dp(8));
+                performanceScroll.addView(preview);
+                LinearLayout panel=new LinearLayout(this);
+                panel.setOrientation(LinearLayout.VERTICAL);
+                panel.addView(performanceScroll,new LinearLayout.LayoutParams(-1,dp(tvLayout?200:320)));
+                new android.app.AlertDialog.Builder(this).setTitle("Performance snapshot")
+                    .setView(panel).setNegativeButton("Close",null)
+                    .setPositiveButton("Copy report",(d,w)->{
+                        android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                        if(clipboard==null){Toast.makeText(this,"Clipboard unavailable",Toast.LENGTH_SHORT).show();return;}
+                        ClipData clip=ClipData.newPlainText("AvoCARDo performance snapshot",report);
+                        if(Build.VERSION.SDK_INT>=33){
+                            PersistableBundle extras=new PersistableBundle();
+                            extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE,true);
+                            clip.getDescription().setExtras(extras);
+                        }
+                        clipboard.setPrimaryClip(clip);
+                        Toast.makeText(this,"Performance report copied",Toast.LENGTH_SHORT).show();
+                    }).show();
+            }catch(RuntimeException unavailable){
+                Toast.makeText(this,"Performance snapshot unavailable",Toast.LENGTH_SHORT).show();
+            }
+        });
         LinearLayout technicalPanel=settingsSection(diagPanel,"Technical readings");
         details=label("",14,MUTED);details.setTextIsSelectable(true);technicalPanel.addView(details);
         button(diagPanel,"Clear recent troubleshooting logs",()->{MediaListener.clearDiagnosticHistory();Toast.makeText(this,"Troubleshooting logs cleared. Live information is unchanged.",Toast.LENGTH_SHORT).show();});
-        button(diagPanel,"Show or hide technical media data",()->{showRaw=!showRaw;refresh();});raw=label("",12,MUTED);raw.setTextIsSelectable(true);raw.setVisibility(View.GONE);diagPanel.addView(raw);
+        button(diagPanel,"Show or hide technical media data",()->{showRaw=!showRaw;syncTechnicalDiagnostics();refresh();});raw=label("",12,MUTED);raw.setTextIsSelectable(true);raw.setVisibility(View.GONE);diagPanel.addView(raw);
         diagPanel.addView(label("The standard report contains app version, Android version and technical health checks only. It excludes media titles, viewing history, server addresses, device identifiers and credentials.",13,MUTED));
         button(diagPanel,"Share safe diagnostic report",()->previewDiagnostics(false,false));
         button(diagPanel,"Copy safe diagnostic report",()->previewDiagnostics(false,true));
@@ -1024,10 +1154,15 @@ public class MainActivity extends Activity {
         button(privateDiagnostics,"Review full diagnostic report",()->previewDiagnostics(true,false));
         root.addView(label("Selected media sessions and optional TiviMate observations are captured. No screen recording or notification messages are read. TiviMate estimates are not confirmed playback.",13,MUTED));
         finishPage("Diagnostics & updates");
-        // All pages are built once. Hiding a page does not destroy fields, unsaved edits or listeners.
+        // Keep editable settings and unsaved fields. History settings and the About logo load on demand.
         normalizeActionSpacing(root);
         buildDrawer();
         styleTvControls(shell);
+        if(tvLayout)shell.getViewTreeObserver().addOnGlobalFocusChangeListener((old,next)->{
+            if(!drawerOpen&&next!=null&&inside(next,pages.get(currentPage))&&next.isFocusable()&&next.isEnabled()){
+                tvPageFocus.put(currentPage,next);revealTvFocus(next);
+            }
+        });
         String destination=UpdateAlerts.OPEN_UPDATES.equals(getIntent().getAction())?"Diagnostics & updates":saved==null?"Welcome":saved.getString(STATE_PAGE,"Welcome");
         if("Diagnostics".equals(destination))destination="Diagnostics & updates"; // Restore pre-upgrade saved navigation.
         showNativePage(pages.containsKey(destination)?destination:"Welcome");
@@ -1045,11 +1180,33 @@ public class MainActivity extends Activity {
             MediaListener.latest.state);
     }
     private void previewDiagnostics(boolean full,boolean copy){
+        if(full){
+            // A full private report requests exactly one fresh detailed sample.
+            // Repeated taps cannot queue multiple captures or dialogs.
+            if(fullReportPending)return;
+            fullReportPending=true;
+            try{
+                if(MediaListener.requestTechnicalReport(technicalOwner,report->{
+                    fullReportPending=false;
+                    if(!technicalPageVisible())return;
+                    if(report==null){Toast.makeText(this,"Couldn’t prepare the report. Try again.",Toast.LENGTH_LONG).show();return;}
+                    showDiagnosticReport(true,copy,report);
+                })){
+                    if(fullReportPending)Toast.makeText(this,"Preparing private diagnostic report…",Toast.LENGTH_SHORT).show();
+                    return;
+                }
+            }catch(RuntimeException ignored){}
+            fullReportPending=false;
+            Toast.makeText(this,"Couldn’t prepare the report. Try again.",Toast.LENGTH_LONG).show();return;
+        }
         final String report;
-        try{report=full?MediaListener.export():safeDiagnostics();}
+        try{report=safeDiagnostics();}
         catch(Exception failure){
             Toast.makeText(this,"Couldn’t prepare the report. Try again.",Toast.LENGTH_LONG).show();return;
         }
+        showDiagnosticReport(false,copy,report);
+    }
+    private void showDiagnosticReport(boolean full,boolean copy,String report){
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(20),dp(8),dp(20),dp(8));
         panel.addView(label(full?"Private report: review every field. It may contain personal titles, URLs and activity. Never share it publicly.":"Review the technical information below. Your media titles, history, addresses and credentials are not included.",14,MUTED));
         TextView preview=label(report,13,WHITE);preview.setTextIsSelectable(true);
@@ -1107,7 +1264,7 @@ public class MainActivity extends Activity {
     }
     private LinearLayout updateBanner;
     private TextView updateVersions,updateStatus,updateDownloadStatus,welcomeUpdateStatus,aboutDownloadStatus;
-    private Button updateAction,aboutUpdateAction,welcomeNotesButton,aboutAvailableNotes,pauseUpdatesButton;
+    private Button updateAction,aboutUpdateAction,welcomeNotesButton,aboutAvailableNotes,aboutCheckButton,pauseUpdatesButton;
     private Button updateButton(String text,boolean primary,Runnable action){
         Button b=new Button(this);b.setText(text);b.setTextSize(14);SoftUi.button(b,primary?SoftUi.Kind.PRIMARY:SoftUi.Kind.OUTLINE);b.setOnClickListener(v->action.run());
         b.setLayoutParams(actionSpacing());return b;
@@ -1128,7 +1285,7 @@ public class MainActivity extends Activity {
         if(notes==null||notes.trim().isEmpty())notes="Release notes aren’t available for this version yet.";
         TextView text=label(notes,14,WHITE);text.setPadding(dp(22),dp(12),dp(22),dp(18));text.setTextIsSelectable(true);
         ScrollView scroll=VisibleScrollbars.create(this);scroll.addView(text);
-        new android.app.AlertDialog.Builder(this).setTitle("What’s new · v"+version).setView(scroll).setPositiveButton("Close",null).show();
+        new android.app.AlertDialog.Builder(this).setTitle("What’s new · "+(candidate==null?InstalledVersion.display():candidate.displayVersion())).setView(scroll).setPositiveButton("Close",null).show();
     }
     private static final int UPDATE_ALERT_PERMISSION=81;
     private TextView updateAlertStatus;
@@ -1152,10 +1309,11 @@ public class MainActivity extends Activity {
         availableUpdate=candidate;
         if(updateBanner==null)return;
         updateBanner.setVisibility(candidate==null?View.GONE:View.VISIBLE);
-        updateVersions.setText(candidate==null?"":"Current: v"+BuildConfig.VERSION_NAME+"\nAvailable: v"+candidate.version);
+        updateVersions.setText(candidate==null?"":"Current: "+InstalledVersion.display()+"\nAvailable: "+candidate.displayVersion());
         boolean available=candidate!=null;
         welcomeNotesButton.setVisibility(available?View.VISIBLE:View.GONE);
-        if(aboutAvailableNotes!=null){aboutAvailableNotes.setVisibility(available?View.VISIBLE:View.GONE);aboutAvailableNotes.setText(available?"What’s new in v"+candidate.version:"What’s new");}
+        if(aboutAvailableNotes!=null){aboutAvailableNotes.setVisibility(available?View.VISIBLE:View.GONE);aboutAvailableNotes.setContentDescription(available?"What’s new in "+candidate.displayVersion():"What’s new");}
+        if(aboutCheckButton!=null)aboutCheckButton.setText(available?"Check again":"Check for updates");
         if(aboutUpdateAction!=null)aboutUpdateAction.setVisibility(available?View.VISIBLE:View.GONE);
         setInstallEnabled(available&&!updateDownloading&&!updateChecking);
         if(!updateDownloading)setDownloadMessage("");
@@ -1178,10 +1336,11 @@ public class MainActivity extends Activity {
         updateChecking=true;lastGitHubCheck=now;
         setUpdateMessage("Checking for updates…");setInstallEnabled(false);
         final int generation=updateGeneration;
+        final boolean includeBeta=UpdateAlerts.betaEnabled(this);
         java.lang.ref.WeakReference<MainActivity> owner=new java.lang.ref.WeakReference<>(this);
         updateRequest=connectionWorker.submit(()->{
             GitHubUpdates.Candidate result=null;String status;boolean successful=false,rateLimited=false;
-            try{result=GitHubUpdates.check(BuildConfig.VERSION_NAME,BuildConfig.VERSION_CODE);successful=true;status=result==null?"You’re up to date":"Update available: v"+result.version;}
+            try{result=GitHubUpdates.check(BuildConfig.VERSION_NAME,BuildConfig.VERSION_CODE,true,includeBeta);successful=true;status=result==null?(includeBeta?"No newer beta update":"No newer stable update"):"Update available: "+result.displayVersion();}
             catch(Exception failure){rateLimited=GitHubUpdates.rateLimited(failure);status=rateLimited?"GitHub is limiting update checks. Please try again later.":"Couldn’t check for updates. Try again when connected; automatic checks will retry sooner.";}
             final long nextInterval=GitHubUpdates.retryInterval(successful,rateLimited);
             final GitHubUpdates.Candidate candidate=result;final String message=status;
@@ -1198,7 +1357,7 @@ public class MainActivity extends Activity {
     }
     private void downloadAndInstallUpdate(){
         GitHubUpdates.Candidate candidate=availableUpdate;
-        if(candidate==null||updateDownloading||updateChecking||isDestroyed())return;
+        if(candidate==null||updateDownloading||updateChecking||isDestroyed()||!GitHubUpdates.channelMatches(UpdateAlerts.betaEnabled(this),candidate.beta))return;
         if(!getPackageManager().canRequestPackageInstalls()){
             setDownloadMessage("Allow installs from AvoCARDo in Android settings, then tap Download & install again.");
             try{startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,android.net.Uri.parse("package:"+getPackageName())));}
@@ -1216,7 +1375,7 @@ public class MainActivity extends Activity {
             final java.io.File verified=apk;
             new Handler(Looper.getMainLooper()).post(()->{
                 MainActivity a=owner.get();
-                if(a==null||a.isDestroyed()||a.updateGeneration!=generation){
+                if(a==null||a.isDestroyed()||a.updateGeneration!=generation||!GitHubUpdates.channelMatches(UpdateAlerts.betaEnabled(a),candidate.beta)){
                     if(verified!=null)verified.delete();return;
                 }
                 a.updateDownloading=false;a.updateDownloadRequest=null;a.setInstallEnabled(true);
@@ -1360,8 +1519,51 @@ public class MainActivity extends Activity {
             startActivityForResult(options.createScanIntent(this),SCAN_PAIRING);
         }catch(RuntimeException|LinkageError e){lanMessage("Scanner unavailable","Unable to start scanner ("+e.getClass().getSimpleName()+"). Use Send settings manually instead.");}
     }
+    private void refreshNetworkRuleInfo(){
+        if(networkRuleInfo!=null)networkRuleInfo.setText(
+            (prefs.getBoolean(MqttNetworkPolicy.RESTRICT,false)?"Saved restriction: on. ":"Saved restriction: off. ")+
+            MqttNetworkAccess.permissionDescription(this));
+    }
+    private void chooseCurrentHomeWifi(){
+        if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            new android.app.AlertDialog.Builder(this).setTitle("Recognise your home Wi-Fi")
+                .setMessage("Android requires precise location permission to read the connected Wi-Fi name. AvoCARDo does not request GPS coordinates, scan networks or send the name to your broker. You can enter it manually instead, or use VPN-only mode.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->requestPermissions(new String[]{
+                    android.Manifest.permission.ACCESS_COARSE_LOCATION,android.Manifest.permission.ACCESS_FINE_LOCATION},NETWORK_WIFI_PERMISSION)).show();
+            return;
+        }
+        if(!MqttNetworkAccess.foregroundPermission(this)){
+            new android.app.AlertDialog.Builder(this).setTitle("Wi-Fi name unavailable")
+                .setMessage("Turn on Android Location to read your connected Wi-Fi name, or enter it manually. Automatic Wi-Fi recognition also needs Location enabled.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Location settings",(d,w)->startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))).show();
+            return;
+        }
+        String wifi=MqttNetworkAccess.currentWifi(this);
+        if(wifi==null){lanMessage("Wi-Fi name unavailable","Connect directly to your home Wi-Fi without an active VPN, then try again, or enter the exact name manually.");return;}
+        if(homeWifiField!=null)homeWifiField.setText(wifi);
+        refreshNetworkRuleInfo();
+    }
+    private void allowBackgroundWifiRecognition(){
+        if(Build.VERSION.SDK_INT<29){chooseCurrentHomeWifi();return;}
+        if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            chooseCurrentHomeWifi();return;
+        }
+        if(MqttNetworkAccess.backgroundPermission(this)){refreshNetworkRuleInfo();return;}
+        if(!MqttNetworkAccess.foregroundPermission(this)){chooseCurrentHomeWifi();return;}
+        new android.app.AlertDialog.Builder(this).setTitle("Recognise home Wi-Fi in the background")
+            .setMessage("If you want MQTT to reconnect to home Wi-Fi while the screen is off, Android requires location access set to Allow all the time. This is optional. AvoCARDo only reads the connected Wi-Fi name; it does not request GPS coordinates or scan networks. VPN detection does not require location permission.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->{
+                if(Build.VERSION.SDK_INT==29)requestPermissions(new String[]{android.Manifest.permission.ACCESS_BACKGROUND_LOCATION},NETWORK_BACKGROUND_PERMISSION);
+                else startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName())));
+            }).show();
+    }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
         super.onRequestPermissionsResult(request,permissions,results);
+        if(request==NETWORK_WIFI_PERMISSION||request==NETWORK_BACKGROUND_PERMISSION){
+            if(request==NETWORK_WIFI_PERMISSION&&checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED)chooseCurrentHomeWifi();
+            refreshNetworkRuleInfo();
+            if(prefs.getBoolean(MqttNetworkPolicy.RESTRICT,false))MqttBridge.networkRuleChanged();
+        }
         if(request==UPDATE_ALERT_PERMISSION){refreshUpdateAlerts();if(UpdateAlerts.canPost(this)&&!updateDisabledInProcess)checkGitHubUpdate(true);}
         if(request==QR_CAMERA_PERMISSION){
             if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)scanLanQr();
@@ -1371,6 +1573,8 @@ public class MainActivity extends Activity {
     private boolean deviceImportBusy;
     private void findKnownDevices(Runnable after){
         if(deviceImportBusy)return;
+        MqttNetworkPolicy.Decision decision=MqttNetworkAccess.manual(this,prefs);
+        if(!decision.allowed){lanMessage("MQTT paused",decision.label+". Change Network restrictions or connect to an approved network.");return;}
         final String broker,user,password;
         try{
             synchronized(prefs){
@@ -1386,7 +1590,7 @@ public class MainActivity extends Activity {
             Toast.makeText(this,"Finding registered AvoCARDo devices…",Toast.LENGTH_SHORT).show();
             connectionWorker.execute(()->{
                 java.util.List<DeviceDirectory.Entry> matches=null;
-                try{matches=DeviceDiscovery.find(broker,user,password);}catch(Exception ignored){}
+                try{matches=DeviceDiscovery.find(this,broker,user,password);}catch(Exception ignored){}
                 final java.util.List<DeviceDirectory.Entry> found=matches;
                 runOnUiThread(()->{
                     deviceImportBusy=false;
@@ -1604,7 +1808,8 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(request==HISTORY_DASHBOARD){
-            if(result==HistoryDashboardActivity.RESULT_HISTORY_SETTINGS)showNativePage("History settings");
+            if(result==HistoryDashboardActivity.RESULT_HISTORY_SETTINGS){showNativePage("History settings");if(tvLayout)restoreTvPageFocus(true);}
+            else if(tvLayout)restoreTvPageFocus(false);
             return;
         }
         if(request==SETUP_GUIDE){if(result==RESULT_OK)recreate();return;}
@@ -1774,7 +1979,7 @@ public class MainActivity extends Activity {
     private JSONObject readBackup(android.net.Uri uri,char[] secret)throws Exception{
         try(java.io.InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new java.io.IOException("Cannot open backup");return SettingsBackup.decrypt(in,secret);}
     }
-    @Override protected void onDestroy(){artworkGeneration++;artworkWorker.shutdownNow();videoDisplayWorker.shutdownNow();invalidateUpdateCheck();if(historyPage!=null)historyPage.close();uiResumed=false;handler.removeCallbacksAndMessages(null);if(pendingBackup!=null){pendingBackup.close();pendingBackup=null;}stopLan();lanWorker.shutdownNow();backupWorker.shutdown();connectionWorker.shutdownNow();apkWorker.shutdownNow();if(tmdbLogo!=null){android.view.ViewParent p=tmdbLogo.getParent();if(p instanceof android.view.ViewGroup)((android.view.ViewGroup)p).removeView(tmdbLogo);tmdbLogo.destroy();tmdbLogo=null;}super.onDestroy();}
+    @Override protected void onDestroy(){artworkGeneration++;artworkWorker.shutdownNow();videoDisplayWorker.shutdownNow();invalidateUpdateCheck();if(historyPage!=null)historyPage.close();uiResumed=false;syncTechnicalDiagnostics();handler.removeCallbacksAndMessages(null);if(pendingBackup!=null){pendingBackup.close();pendingBackup=null;}stopLan();lanWorker.shutdownNow();backupWorker.shutdown();connectionWorker.shutdownNow();apkWorker.shutdownNow();if(tmdbLogo!=null){android.view.ViewParent p=tmdbLogo.getParent();if(p instanceof android.view.ViewGroup)((android.view.ViewGroup)p).removeView(tmdbLogo);tmdbLogo.destroy();tmdbLogo=null;}super.onDestroy();}
     private static String get(JSONObject s,String key){return s.isNull(key)?"—":s.optString(key,"—");}
     private static String time(JSONObject s,String key){if(s.isNull(key)||!s.has(key))return "—";long sec=s.optLong(key)/1000;return String.format(java.util.Locale.ROOT,"%02d:%02d:%02d",sec/3600,(sec/60)%60,sec%60);}
     private Button logoRefreshButton;
@@ -1972,7 +2177,7 @@ public class MainActivity extends Activity {
             }catch(RuntimeException ignored){}
             final android.graphics.Bitmap bitmap=decoded;
             runOnUiThread(()->{
-                if(isDestroyed()||generation!=artworkGeneration){if(bitmap!=null)bitmap.recycle();return;}
+                if(isDestroyed()||!uiResumed||generation!=artworkGeneration){if(bitmap!=null)bitmap.recycle();return;}
                 image.setImageBitmap(bitmap);image.setVisibility(bitmap==null?View.GONE:View.VISIBLE);
             });
         });
@@ -1982,7 +2187,12 @@ public class MainActivity extends Activity {
         StringBuilder detail=new StringBuilder();for(String k:new String[]{"plex_troubleshooting","local_history_status","plex_detection_source","plex_companion_status","plex_transition_recovery","plex_notification_check","plex_audio_media_count","plex_audio_music_count","plex_audio_movie_count","plex_reader_status","tivimate_reader_status","tivimate_mode","tivimate_vod_status","tivimate_vod_scan_nodes","tivimate_vod_scan_labels","tivimate_vod_timing_labels","tivimate_vod_title_labels","tivimate_vod_single_times","tivimate_vod_slash_labels","tivimate_vod_aligned_matches","tivimate_vod_observed_at","tivimate_vod_progress_status","tivimate_vod_motion_evidence","tivimate_vod_estimate_limit_minutes","tivimate_vod_estimate_until_end","tivimate_vod_observed_position_ms","release_year","series_year","series_country","tivimate_foreground_status","tivimate_info_bar_status","tivimate_epg_selection_status","tivimate_epg_scan_nodes","tivimate_epg_scan_labels","tivimate_programme_observation_source","tivimate_guide_status","tivimate_epg_refresh_status","tivimate_epg_refresh_hours","tivimate_epg_last_success","tivimate_guide_slot","tivimate_guide_country","tivimate_channel_logo_url","tivimate_channel_logo_status","tivimate_channel_logo_source","tivimate_channel_country","tivimate_channel_logo_country","tivimate_channel_logo_lookup_name","tivimate_channel_logo_match_scope","tivimate_guide_match_scope","tivimate_guide_world_candidates","tivimate_guide_world_verified","tivimate_guide_channel_candidates","tivimate_guide_candidates_with_listings","tivimate_guide_verified_candidates","tivimate_last_channel","tivimate_observed_at","tivimate_channel_number","tivimate_programme_title","tivimate_programme_description","tivimate_programme_start","tivimate_programme_end","tivimate_programme_start_display","tivimate_programme_end_display","tivimate_display_zone","tivimate_observation_device_zone","tivimate_programme_clock_source","tivimate_programme_start_utc","tivimate_programme_end_utc","tivimate_guide_match_diagnostics","tivimate_programme_duration_ms","tivimate_programme_position_ms","tivimate_programme_remaining_ms","tivimate_programme_progress_pct","tivimate_programme_progress_status","tivimate_programme_observed_remaining_ms","tivimate_next_programme", "tivimate_scan_nodes","tivimate_scan_labels","tivimate_scan_badges","tivimate_scan_at","channel_name","video_id","video_id_status","thumbnail_status","video_url","content_type","metadata_status","metadata_source","metadata_license","match_confidence","artwork_source","release_date","director","cast","genre","rating","synopsis","metadata_url"})if(!s.isNull(k))detail.append(k.replace('_',' ')).append(": ").append(s.optString(k)).append("\n");
         if(RemoteLocator.supported(this))detail.append("Remote locator: ").append(RemoteLocator.status).append("\n");
         setTextIfChanged(details,detail.toString());
-        raw.setVisibility(showRaw?View.VISIBLE:View.GONE);if(showRaw)try{setTextIfChanged(raw,snap.raw.toString(2));}catch(Exception ignored){}
+        raw.setVisibility(showRaw?View.VISIBLE:View.GONE);
+        if(showRaw)try{
+            JSONArray data=MediaListener.technicalMedia(technicalOwner);
+            setTextIfChanged(raw,data!=null?data.toString(2):MediaListener.listenerReady?"Waiting for fresh technical media data…":"Media listener unavailable");
+        }catch(Exception ignored){}
+        else setTextIfChanged(raw,"");
     }
     private boolean uiResumed;
     private final Runnable update=new Runnable(){public void run(){
@@ -1993,12 +2203,22 @@ public class MainActivity extends Activity {
     private static boolean isLivePage(String name){
         return "Welcome".equals(name)||"Monitoring".equals(name)||"Media sources".equals(name)||"Offline recording".equals(name)||"Diagnostics & updates".equals(name);
     }
+    private boolean technicalPageVisible(){
+        return uiResumed&&!drawerOpen&&!isDestroyed()&&"Diagnostics & updates".equals(currentPage);
+    }
+    private void syncTechnicalDiagnostics(){
+        boolean visible=technicalPageVisible();
+        MediaListener.technicalVisible(technicalOwner,visible&&showRaw);
+        if(!visible){MediaListener.cancelTechnical(technicalOwner);fullReportPending=false;}
+        if((!visible||!showRaw)&&raw!=null)setTextIfChanged(raw,"");
+    }
     private void restartUiRefresh(){
+        syncTechnicalDiagnostics();
         handler.removeCallbacks(update);
         if(!drawerOpen&&isLivePage(currentPage))handler.post(update);
     }
-    @Override protected void onResume(){super.onResume();uiResumed=true;ScreenshotPolicy.apply(this,getWindow(),revealedSecretFields>0);if(pageRoot==null)return;refreshUpdateAlerts();if(MediaListener.recoveryAllowed(this)){if(MediaListener.listenerReady)MediaListener.refreshCapture();else MediaListener.requestRecovery(this);}if(monitorSwitch!=null)monitorSwitch.setChecked(prefs.getBoolean("monitor",true));restartUiRefresh();if(historyPage!=null&&"History settings".equals(currentPage))historyPage.show();if("Welcome".equals(currentPage)||"Diagnostics & updates".equals(currentPage))checkGitHubUpdate(false);}
-    @Override protected void onPause(){if(historyPage!=null)historyPage.hide();uiResumed=false;stopLan();handler.removeCallbacks(update);super.onPause();}
+    @Override protected void onResume(){super.onResume();uiResumed=true;refreshNetworkRuleInfo();if(prefs!=null&&prefs.getBoolean(MqttNetworkPolicy.RESTRICT,false))MqttBridge.networkRuleChanged();ScreenshotPolicy.apply(this,getWindow(),revealedSecretFields>0);if(pageRoot==null)return;refreshUpdateAlerts();if(MediaListener.recoveryAllowed(this)){if(MediaListener.listenerReady)MediaListener.refreshCapture();else MediaListener.requestRecovery(this);}if(monitorSwitch!=null)monitorSwitch.setChecked(prefs.getBoolean("monitor",true));restartUiRefresh();if(historyPage!=null&&"History settings".equals(currentPage))historyPage.show();if("Welcome".equals(currentPage)||"Diagnostics & updates".equals(currentPage))checkGitHubUpdate(false);}
+    @Override protected void onPause(){if(historyPage!=null)historyPage.hide();uiResumed=false;syncTechnicalDiagnostics();releasePlayerArtwork();stopLan();handler.removeCallbacks(update);super.onPause();}
 
 }
 

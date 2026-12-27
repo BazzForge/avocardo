@@ -17,7 +17,7 @@ import org.json.JSONArray;
 /** Public catalogue only. Never requests playlists, streams, provider credentials or per-channel searches. */
 final class ChannelLogos {
     private static final int MAX=24*1024*1024, MAX_INDEX=8*1024*1024;
-    private static final ExecutorService IO=Executors.newSingleThreadExecutor();
+    private static final ExecutorService IO=IdleWorker.serial("avocardo-channel-logos");
     private static final class Catalogue {
         final Map<String,String> local,world;
         final boolean worldReady;

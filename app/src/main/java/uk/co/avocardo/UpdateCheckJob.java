@@ -14,16 +14,17 @@ public final class UpdateCheckJob extends JobService {
         if(!UpdateAlerts.enabled(this)||!UpdateAlerts.canPost(this))return false;
         if(worker!=null)worker.interrupt();
         active=params;
+        final boolean includeBeta=UpdateAlerts.betaEnabled(this);
         worker=new Thread(()->{
             GitHubUpdates.Candidate found=null;
-            try{found=GitHubUpdates.check(BuildConfig.VERSION_NAME,BuildConfig.VERSION_CODE,false);}
+            try{found=GitHubUpdates.check(BuildConfig.VERSION_NAME,BuildConfig.VERSION_CODE,false,includeBeta);}
             catch(Exception unavailable){/* Retry at the next normal OS check. */}
             if(Thread.currentThread().isInterrupted())return;
             final GitHubUpdates.Candidate candidate=found;
             main.post(()->{
                 if(active!=params)return;
                 active=null;worker=null;
-                try{UpdateAlerts.offer(this,candidate);}
+                try{if(includeBeta==UpdateAlerts.betaEnabled(this))UpdateAlerts.offer(this,candidate);}
                 finally{jobFinished(params,false);}
             });
         },"avocardo-update-check");

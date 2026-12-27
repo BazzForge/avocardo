@@ -23,6 +23,9 @@ public final class TivimateReader extends AccessibilityService {
     private static final long MAX_ESTIMATE_AGE=5*60*1000L;
     private static volatile boolean connected=false;
     static boolean readerConnected(){return connected;}
+    static boolean captureRequired(SharedPreferences p){return MonitoringPolicy.readerActive(connected,p.getBoolean(OPT_IN,false),p.getBoolean("monitor",true),p.getBoolean("monitor_tivimate",true));}
+    private static volatile long scanAttempts=0;
+    static long scanAttempts(){return scanAttempts;}
     private static volatile Observation last;
     private static volatile VodObservation vod;
     private static final long VOD_LAST_AGE=60000L;
@@ -99,9 +102,15 @@ public final class TivimateReader extends AccessibilityService {
     private void clearGuideCandidate(){guideCandidate=null;guideCandidateAt=0;activationAt=0;activationBounds=null;activationMatches=false;}
     private static void invalidateLiveContext(){hiddenLiveLayout=false;liveVisibleAt=0;liveVisiblePackage="";}
     private final Runnable foregroundPoll=new Runnable(){public void run(){
-        if(enabled())sample();
-        handler.postDelayed(this,5000);
+        if(!enabled())return;
+        sample();
+        if(enabled())handler.postDelayed(this,5000);
     }};
+    private void updateForegroundPoll(){
+        handler.removeCallbacks(foregroundPoll);
+        if(enabled())handler.postDelayed(foregroundPoll,0);
+        else {clearObservation();clearGuideCandidate();cancelScan();}
+    }
     private boolean scanPending=false;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Runnable sampleTask=()->{scanPending=false;sample();};
@@ -110,8 +119,9 @@ public final class TivimateReader extends AccessibilityService {
     private SharedPreferences prefs;
     private final SharedPreferences.OnSharedPreferenceChangeListener preferenceChanged=(p,k)->{
         if("tivimate_vod_reader_enabled".equals(k)&&!p.getBoolean(k,true)){vod=null;vodInferenceBreak="reader_disabled";}
-        if(OPT_IN.equals(k)||"monitor".equals(k)||"monitor_tivimate".equals(k)){
-            if(!enabled()){clearObservation();clearGuideCandidate();cancelScan();}
+        if(k==null||OPT_IN.equals(k)||"monitor".equals(k)||"monitor_tivimate".equals(k)){
+            updateForegroundPoll();
+            MediaListener.refreshCapture();
         }
     };
     private static final class Observation {
@@ -130,13 +140,14 @@ public final class TivimateReader extends AccessibilityService {
         UiModeManager manager=(UiModeManager)c.getSystemService(Context.UI_MODE_SERVICE);
         return manager!=null&&manager.getCurrentModeType()==Configuration.UI_MODE_TYPE_TELEVISION;
     }
-    private boolean enabled(){return prefs!=null&&prefs.getBoolean(OPT_IN,false)&&prefs.getBoolean("monitor",true)&&prefs.getBoolean("monitor_tivimate",true);}
+    private boolean enabled(){return prefs!=null&&captureRequired(prefs);}
     static void clearObservation(){invalidateLiveContext();guideVisible=false;guideSelectionStatus="awaiting_guide";guideScanNodes=guideScanLabels=0;last=null;vod=null;vodInferenceBreak="reader_reset";vodNodes=vodLabels=vodTimeLabels=vodTitleLabels=vodSingleTimes=vodSlashLabels=vodAlignedMatches=0;vodVisible=false;vodStatus="awaiting_controls";scanStatus="awaiting_info_bar";scannedNodes=readableLabels=qualityLabels=0;scanWall=0;foregroundChecked=0;tiviForeground=false;infoBarVisible=false;foregroundPackage="";}
     @Override protected void onServiceConnected(){
         super.onServiceConnected();
+        if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(preferenceChanged);
         prefs=SecureSettings.open(this);
         prefs.registerOnSharedPreferenceChangeListener(preferenceChanged);
-        connected=true;clearObservation();clearGuideCandidate();handler.removeCallbacks(foregroundPoll);handler.postDelayed(foregroundPoll,5000);
+        connected=true;clearObservation();clearGuideCandidate();updateForegroundPoll();MediaListener.refreshCapture();
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent event){
         if(!enabled()||event==null||!allowedPackage(event.getPackageName()))return;
@@ -158,6 +169,7 @@ public final class TivimateReader extends AccessibilityService {
     }
     private void sample(){
         if(!enabled())return;
+        scanAttempts++;
         lastScan=SystemClock.elapsedRealtime();
         AccessibilityNodeInfo root=null;
         try{
@@ -775,10 +787,11 @@ public final class TivimateReader extends AccessibilityService {
         }catch(Exception ignored){}
     }
     @Override public void onInterrupt(){clearObservation();clearGuideCandidate();cancelScan();}
-    @Override public boolean onUnbind(android.content.Intent intent){handler.removeCallbacks(foregroundPoll);connected=false;clearObservation();clearGuideCandidate();cancelScan();return super.onUnbind(intent);}
+    @Override public boolean onUnbind(android.content.Intent intent){handler.removeCallbacks(foregroundPoll);connected=false;clearObservation();clearGuideCandidate();cancelScan();if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(preferenceChanged);MediaListener.refreshCapture();return super.onUnbind(intent);}
     @Override public void onDestroy(){
-        handler.removeCallbacks(foregroundPoll);connected=false;clearObservation();cancelScan();
+        handler.removeCallbacks(foregroundPoll);connected=false;clearObservation();clearGuideCandidate();cancelScan();
         if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(preferenceChanged);
+        MediaListener.refreshCapture();
         super.onDestroy();
     }
 }

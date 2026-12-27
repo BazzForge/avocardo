@@ -23,7 +23,7 @@ class VisibleScrollbarsTest(unittest.TestCase):
             self.assertIn("VisibleScrollbars.create(", source)
             self.assertIsNone(re.search(r"new\s+ScrollView\s*\(", source), name)
         history = (ROOT / "HistoryDashboardActivity.java").read_text()
-        self.assertRegex(history, r"web=new WebView\(this\);\s*VisibleScrollbars.apply\(web,")
+        self.assertRegex(history, r"web=new WebView\(this\);\s*web\.setId\(historyBodyId\);\s*if\(!toolbarActions\.isEmpty\(\)\)web\.setNextFocusUpId\(toolbarActions\.get\(0\)\.getId\(\)\);\s*VisibleScrollbars\.apply\(web,")
         self.assertIn("settings.setBlockNetworkLoads(true)", history)
 
     def test_history_has_one_explicit_scrollbar_lane(self):

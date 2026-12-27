@@ -1,8 +1,113 @@
 {
+  "0.9.42": [
+    "Reduce repeated retained MQTT discovery: keep a 30-minute fallback without a subscription, extend to 60 minutes with a successful subscription and 120 minutes after a verified Home Assistant birth. First discovery, destination changes, incomplete sends and HA birth retain priority.",
+    "Publish an unchanged explicitly blank idle state every 90 seconds instead of 60. Active playback, semantic changes, progress, fresh connections, stale capture handling and the 120-second MQTT keepalive retain their previous limits.",
+    "Avoid allocating a fresh plaintext settings list on repeated MQTT revalidation when all three current ciphertexts, expected values and cache age match. Report fast validations separately; expired or changed credentials still take the authenticated read path.",
+    "Document optional Home Assistant Recorder exclusions for high-frequency playback and guide progress sensors without disabling live entities or AvoCARDo History. No history deletion or automatic Recorder configuration changes."
+  ],
+  "0.9.41": [
+    "Retain a failed-to-close MQTT client for backoff-based retirement on the existing worker before making a replacement connection. No additional periodic timer or disconnect packet is used for retirement.",
+    "Report MQTT retirement pending, cleanup retries and recoveries, and the sanitized last failure category and timestamp. Preserve network restrictions, idle sleep recovery, discovery and heartbeat settings."
+  ],
+  "0.9.40": [
+    "Avoid clearing already-confirmed blank retained artwork when a capture goes stale; do not resend the same placeholders on recovery. Real artwork and uncertain retained slots are still cleared.",
+    "After suspension, a connected, previously confirmed empty idle handset may wait up to two seconds on the worker for a fresh capture before advertising offline. Active, unknown and TV captures retain immediate stale protection.",
+    "Performance snapshots now count bridge MQTT publishes and payload bytes, artwork, discovery, availability, and idle recovery outcomes. No new periodic diagnostics, sampling or uploads."
+  ],
+  "0.9.39": [
+    "Reduce healthy connected handset idle MQTT fallback checks from six to ten seconds when offline recording is disabled. Keep active media, TV, reconnect, heartbeat and capture freshness limits unchanged.",
+    "Explicit performance snapshots now report elapsed and awake time, stale capture episodes consistent with CPU suspension, missing samples, and AvoCARDo-named worker counts. No periodic diagnostics or upload added."
+  ],
+  "0.9.38": [
+    "Reduce repeated broker credential decryptions during automatic History downloads using the existing bounded, ciphertext-aware cache. Manual History reads and credential revalidation remain unchanged.",
+    "For healthy connected idle phones with offline recording disabled, lengthen the interactive MQTT fallback from three to six seconds. Preserve active playback, TV, standby, heartbeat, retry and freshness behaviour.",
+    "Keep Beta APK code and resource shrinking enabled. Device acceptance and repeat performance measurements are required before claiming battery or memory savings."
+  ],
+  "0.9.37": [
+    "Reduce the Beta APK size using Android R8 code and resource shrinking. MQTT, media monitoring, History, backups, QR setup, existing artwork and offline licences are retained.",
+    "Compare equivalent unoptimised and optimised builds in CI, checking package capabilities and embedded assets. Actual handset and broker acceptance remains required."
+  ],
+  "0.9.36": [
+    "Optional MQTT network restrictions: choose the exact home Wi-Fi name and whether to allow the app’s active VPN route. Disabled by default; existing configurations remain unrestricted.",
+    "Pause automatic broker attempts and MQTT publishing on other networks, and resume on an approved route. Preserve existing local monitoring, enrolled offline recording, queued History, credentials and MQTT consent.",
+    "Optional Android location permission is required for home Wi-Fi recognition, including background access when the screen is off. VPN detection needs no location permission. No GPS fixes, Wi-Fi scans or SSID transmission.",
+    "Add safe network-rule status and pause/resume counters. Test MQTT connection and saved-device discovery respect the saved restriction. Hardware validation remains required."
+  ],
+  "0.9.35": [
+    "Reduce repeated MQTT reconnection work when a touchscreen device is screen-off and has a fresh, empty idle capture. A lost socket may wait 30–120 seconds before reconnecting; foreground and active playback bypass that standby hold.",
+    "Close dead MQTT clients before waiting for media capture, and count failed or forced client cleanup. Preserve the existing connection-failure backoff, secure credential validation, broker keepalive and media freshness limit.",
+    "Use a slower fallback on the existing MQTT worker only during confirmed handset standby without an enabled offline journal; playback transitions, network changes, Home Assistant startup and journal events still wake the worker.",
+    "Defer redundant automatic History batches after brief standby reconnects. Preserve manual refreshes, journal uploads, acknowledgement-triggered downloads and the normal five-minute refresh.",
+    "Add safe MQTT cycle, standby and cleanup counters. No new wake lock or battery optimisation exemption. Physical-device and broker-log tests are required before claiming battery or connection improvements."
+  ],
+  "0.9.34": [
+    "Reduce repeated Android Keystore decryptions by reusing MQTT credentials in a short-lived, in-memory cache for background work. Credentials remain encrypted on disk.",
+    "Recover from explicitly retryable Keystore failures with bounded retries; preserve existing encrypted credentials and permissions without silently resetting them.",
+    "Collect detailed media-session diagnostics only while the technical view is visible or a full report is requested. Normal playback detection, artwork, History, MQTT and safe diagnostics remain available.",
+    "Add counters for protected credential decryptions, cache activity, transient Keystore recovery and detailed diagnostic captures. No new continuous sampler, wake lock or battery exemption.",
+    "Automated regression validation; physical-device update, functioning media sources and measured battery/CPU impact still require testing."
+  ],
+  "0.9.33": [
+    "Stable and Beta update channels are now strictly separate. Changing preferences does not downgrade the installed APK.",
+    "Improve Android TV drawer focus, remember valid page selections and keep directional navigation within History dialogs.",
+    "Reduce mismatched Now Playing artwork during media transitions. Updated Now Playing cards suppress transition artwork; existing cards receive temporary artwork-unavailable flags.",
+    "Prune expired artwork cache entries and skip superseded or unconsented queued SmartTube thumbnail lookups.",
+    "Retry incomplete Home Assistant MQTT discovery using existing reconnect backoff. No extra recurring timers or battery exemptions.",
+    "Automated regression validation; Samsung endurance, Shield remote and on-device artwork/connection recovery acceptance remain pending."
+  ],
+  "0.9.32": [
+    "Compact Software updates panel: install action first, concise release notes and check buttons, with optional notification, channel and pause preferences grouped under Update settings.",
+    "Retains all 0.9.31 Beta MQTT discovery, capture recovery and poster changes for overnight testing."
+  ],
+  "0.9.31": [
+    "Reduce full MQTT discovery refreshes from every 5 minutes to every 30 minutes, with a rate-limited refresh on standard Home Assistant startup messages and immediate initial/configuration discovery.",
+    "Rate-limit stale capture requests by actual awake time and keep stale episode accounting intact across discovery. Preserve 45-second media freshness and 120-second MQTT keepalive.",
+    "Includes all 0.9.29 Beta poster and performance improvements; no new permissions, wake locks or battery exemption."
+  ],
   "0.9.30": [
     "Plex TV: choose main show poster, season poster or original episode artwork in the compatible Home Assistant Now Playing card. Show poster is the default when a matched Plex server lookup supplies it.",
     "Automatic fallback to available artwork; existing movie and non-Plex artwork unchanged.",
     "Poster-only stable-channel update based on 0.9.21. Experimental beta performance changes are not included."
+  ],
+  "0.9.29": [
+    "Add Plex main show and season posters as selectable Now Playing artwork, with episode artwork fallback and unchanged movie artwork. Requires compatible Home Assistant card and a matched Plex server lookup.",
+    "Retain bounded credential-scoped poster caching, deduplicated MQTT artwork publication, and clear stale poster topics when monitoring becomes unavailable.",
+    "Includes all 0.9.28 performance and monitoring changes."
+  ],
+  "0.9.28": [
+    "Allow more MQTT keepalive scheduling tolerance (120 seconds), preserving the 60-second application heartbeat and 45-second media freshness limit.",
+    "Give a stale listener actual awake recovery time before rebinding; check automatic EPG refresh once per minute and report watchdog activity in performance diagnostics.",
+    "Clarify persistent monitoring controls and avoid requesting a rebind when media access is already connected. No automatic battery exemption or wake lock."
+  ],
+  "0.9.27": [
+    "Retain safe MQTT transport-loss and cycle-failure categories and timestamps after recovery. Count repeated discovery runs avoided.",
+    "Skip full retained discovery on short reconnects to the same configuration, preserving the five-minute refresh and first-connection discovery.",
+    "Load History settings and the About attribution WebView only when opened, release off-screen player artwork, and retire idle UI worker threads."
+  ],
+  "0.9.26": [
+    "Display the actual installed beta version on Welcome, Diagnostics & updates, release notes and History, independently of beta update preferences.",
+    "Release six idle metadata, artwork and guide worker threads after 30 seconds without changing serial execution.",
+    "Schedule thumbnail expiry only when artwork is cached, preserving the existing ten-minute retention limit."
+  ],
+  "0.9.25": [
+    "Keep healthy MQTT connections across network route events. Stale playback is marked unavailable and cleared once; fresh capture restores publication without a reconnect.",
+    "Repeated MQTT failures use bounded exponential retry up to five minutes; usable network changes can expedite recovery. History sync and keepalive settings are retained.",
+    "Reuse encoded state between unchanged captures, retire idle automatic-history threads and expose MQTT reason counters in the on-demand performance report."
+  ],
+  "0.9.24": [
+    "Reduce idle capture work when TiviMate accessibility is not connected. Disabled readers no longer maintain a polling loop.",
+    "Plex scans less often outside its own app, while Plex events can wake detection early and foreground scans retain the existing cadence.",
+    "Performance snapshot adds process CPU time, capture attempts, reader scans and process start time for repeatable measurements. No extra sampling or upload."
+  ],
+  "0.9.23": [
+    "Receive beta updates is an optional device-local switch in Diagnostics & updates. Stable remains the default; beta releases use the same APK signature and checksum checks.",
+    "Performance snapshot now supports selectable text and copying the captured report to the clipboard. No new background monitoring.",
+    "Turning off beta updates stops offering experimental releases; it does not downgrade the installed app."
+  ],
+  "0.9.22": [
+    "Beta performance baseline for Samsung testing: added an on-demand performance snapshot in Diagnostics & updates.",
+    "Reports app memory, thread count, monitoring and network state without adding periodic diagnostic sampling.",
+    "This is an instrumentation build, not a proven battery or memory optimisation. Stable devices do not receive beta releases."
   ],
   "0.9.21": [
     "Experimental TiviMate guide selection: match focused programme and detail panel, require a matching selection event and transition into full-screen player before retaining details.",

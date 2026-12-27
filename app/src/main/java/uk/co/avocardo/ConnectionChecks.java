@@ -23,7 +23,9 @@ final class ConnectionChecks {
             return ("ssl".equals(u.getScheme())||"tcp".equals(u.getScheme()))&&u.getHost()!=null&&u.getUserInfo()==null&&u.getPort()>0&&u.getPort()<=65535&&u.getQuery()==null&&u.getFragment()==null&&(u.getPath()==null||u.getPath().isEmpty());
         }catch(Exception e){return false;}
     }
-    static Result mqtt(String uri,String user,String pass){
+    static Result mqtt(android.content.Context context,String uri,String user,String pass){
+        MqttNetworkPolicy.Decision decision=MqttNetworkAccess.manual(context,SecureSettings.open(context));
+        if(!decision.allowed)return no("MQTT paused: "+decision.label+". Change Network restrictions or connect to an approved network.");
         if(!validBroker(uri))return no("Enter your MQTT broker address and port, starting with tcp:// or ssl://.");
         MqttClient client=null;
         try{
@@ -33,6 +35,7 @@ final class ConnectionChecks {
             MqttConnectOptions opts=new MqttConnectOptions();opts.setCleanSession(true);opts.setConnectionTimeout(5);opts.setKeepAliveInterval(10);opts.setAutomaticReconnect(false);
             if(!user.isEmpty()){opts.setUserName(user);opts.setPassword(pass.toCharArray());}
             if(uri.startsWith("ssl://"))opts.setHttpsHostnameVerificationEnabled(true);
+            if(!MqttNetworkAccess.manual(context,SecureSettings.open(context)).allowed)return no("MQTT paused: network restriction.");
             client.connect(opts);
             return ok("Your broker accepted the connection. Sending playback updates and Home Assistant discovery haven’t been tested yet.");
         }catch(MqttException e){
