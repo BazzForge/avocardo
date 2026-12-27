@@ -35,10 +35,19 @@ function plexExample(pref,extra={},images=plexImages){return mediaData({states:{
 check(plexExample("show").image,"/api/image_proxy/image.test_plex_show_artwork");
 check(plexExample("season").image,"/api/image_proxy/image.test_plex_season_artwork");
 check(plexExample("episode").image,"/api/image_proxy/image.test_artwork");
+for(const preference of ["show","season","episode"]){
+ check(plexExample(preference,{artwork_transition:true}).image,"");
+ check(plexExample(preference,{artwork_transition:true}).title,"Example");
+}
+check(mediaData({states:{"sensor.test":{state:"playing",attributes:{...plexState,app:"SmartTube",video_id:"vcTWltkrEFo",video_id_status:"identified",artwork_transition:true}},...plexImages}},config({entity:"sensor.test",artwork_entity:"image.test_artwork",smarttube_thumbnail_fallback:true}),testNow).image,"");
 check(plexExample("show",{plex_show_artwork_available:false}).image,"/api/image_proxy/image.test_plex_season_artwork");
 check(plexExample("show",{plex_show_artwork_available:false,plex_season_artwork_available:false}).image,"/api/image_proxy/image.test_artwork");
 check(plexExample("show",{content_type:"film"}).image,"/api/image_proxy/image.test_artwork");
 check(plexExample("show",{app:"SmartTube"}).image,"/api/image_proxy/image.test_artwork");
+check(plexExample("show",{state:"idle"}).image,"");
+check(sameOrIdleSource({source:"Plex",title:"New programme"},{source:"TiviMate",title:"Old programme"}),false);
+check(sameOrIdleSource({source:"Plex",title:"New episode"},{source:"Plex",title:"Old episode"}),false);
+check(sameOrIdleSource({source:"",title:""},{source:"TiviMate",title:"Old programme"}),true);
 check(plexExample("show",{}, {...plexImages,"image.test_plex_show_artwork":{state:"unavailable",attributes:{entity_picture:"/api/image_proxy/image.test_plex_show_artwork"}}}).image,"/api/image_proxy/image.test_plex_season_artwork");
 check(posterRatio(config({poster:"top"}),plexExample("show")),"2/3");
 check(posterFit(settings,plexExample("show")),"contain");

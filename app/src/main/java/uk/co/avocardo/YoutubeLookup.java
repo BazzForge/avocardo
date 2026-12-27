@@ -15,7 +15,7 @@ import java.util.concurrent.Executors;
 
 /** Explicit opt-in official YouTube Data API. No scraping, guessed matches, or credentials in diagnostics. */
 final class YoutubeLookup {
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=IdleWorker.serial("avocardo-youtube-lookup");
     private final LinkedHashMap<String,Result> cache=new LinkedHashMap<>(16,.75f,true);
     private String configuration="",pending="";
     private int generation=0;

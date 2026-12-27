@@ -44,9 +44,13 @@ public class SetupActivity extends Activity {
         if(!((SecureSettings)prefs).ready()){((SecureSettings)prefs).showRecovery(this);return;}
         tv=TivimateReader.isTv(this);
         name=prefs.getString("device_name",Build.MODEL);
-        broker=prefs.getString("broker","");
-        user=prefs.getString("username","");
-        password=prefs.getString("password","");
+        try{
+            broker=prefs.getString("broker","");
+            user=prefs.getString("username","");
+            password=prefs.getString("password","");
+        }catch(SecureSettings.Unavailable error){
+            ((SecureSettings)prefs).showRecovery(this);return;
+        }
         for(int i=0;i<selected.length;i++){
             String key=KEYS[i];
             selected[i]=ProviderConsent.managed(key)?ProviderConsent.enabled(prefs,key,false):prefs.getBoolean(key,i<3);
@@ -169,7 +173,7 @@ public class SetupActivity extends Activity {
         testResult.setText(R.string.setup_checking_your_broker);testResult.setTextColor(MUTED);
         worker.execute(()->{
             ConnectionChecks.Result result;
-            try{result=ConnectionChecks.mqtt(address,username,secret);}catch(Exception e){result=new ConnectionChecks.Result(false,"Connection check failed.");}
+            try{result=ConnectionChecks.mqtt(this,address,username,secret);}catch(Exception e){result=new ConnectionChecks.Result(false,"Connection check failed.");}
             final ConnectionChecks.Result r=result;
             runOnUiThread(()->{
                 busy=false;
@@ -329,3 +333,4 @@ public class SetupActivity extends Activity {
     @Override public void onBackPressed(){if(step>0)go(SetupFlow.previous(step,homeAssistant));else confirmExit();}
     @Override protected void onDestroy(){generation++;worker.shutdownNow();password="";super.onDestroy();}
 }
+

@@ -15,7 +15,8 @@ final class FriendlyStatus {
             summary="Reconnecting\nCouldn’t connect to your MQTT broker. We’ll try again automatically.";
             java.util.regex.Matcher m=java.util.regex.Pattern.compile("backoff ([0-9]+)s").matcher(s);
             if(m.find())summary+="\nRetry interval: "+m.group(1)+" seconds";
-        }else if(s.startsWith("Offline"))summary="Offline\nWe’ll reconnect when your network is available.";
+        }else if(s.startsWith("Offline · network restriction"))summary="MQTT paused on this network\nWaiting for your approved home Wi-Fi or VPN. Local monitoring can continue.";
+        else if(s.startsWith("Offline"))summary="Offline\nWe’ll reconnect when your network is available.";
         else if(s.startsWith("Set broker")||s.startsWith("Use a valid"))summary="Connection needs setting up\nCheck your MQTT broker address in connection settings.";
         else if(s.startsWith("Secure credential"))summary="Connection settings unavailable\nReopen AvoCARDo to try again.";
         else if(s.startsWith("Waiting for fresh"))summary="Waiting for media access\nChecking for a fresh playback reading.";

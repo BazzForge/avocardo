@@ -17,6 +17,13 @@ public final class PlexReader extends AccessibilityService {
     private static final String PACKAGE="com.plexapp.android";
     private final Handler handler=new Handler(Looper.getMainLooper());
     private SharedPreferences prefs;
+    private boolean connected;
+    private boolean idleFallback,urgentPoll;
+    private long lastPoll=-1;
+    private static volatile boolean readerBound;
+    private static volatile long scanAttempts;
+    static boolean readerConnected(){return readerBound;}
+    static long scanAttempts(){return scanAttempts;}
     private static volatile Observation latest;
     private static volatile String status="not_connected";
     // Counts only: no raw accessibility labels, node IDs, or private screen content exported.
@@ -68,12 +75,27 @@ public final class PlexReader extends AccessibilityService {
         return p!=null&&p.getBoolean("monitor",true)&&p.getBoolean("monitor_plex",true)&&ProviderConsent.enabled(p,KEY,false);
     }
     static boolean requiresActiveCapture(SharedPreferences p){return enabled(p)&&latest!=null&&latest.playing;}
-    private final Runnable poll=new Runnable(){public void run(){sample();if(enabled(prefs))handler.postDelayed(this,2000);}};
+    private boolean pollingAllowed(){return connected&&enabled(prefs);}
+    private void stopPoll(){handler.removeCallbacks(poll);idleFallback=false;urgentPoll=false;}
+    private void restartPoll(){stopPoll();if(pollingAllowed())handler.post(poll);else clear("disabled");}
+    private final Runnable poll=new Runnable(){public void run(){
+        idleFallback=false;urgentPoll=false;
+        if(!pollingAllowed())return;
+        boolean wasForeground=confirmedForegroundAt>0;
+        lastPoll=SystemClock.elapsedRealtime();scanAttempts++;
+        sample();
+        boolean foreground=confirmedForegroundAt>0;
+        if(wasForeground!=foreground)MediaListener.refreshCapture();
+        if(pollingAllowed()){
+            idleFallback=!foreground;
+            handler.postDelayed(this,MonitoringPolicy.plexPollDelay(foreground));
+        }
+    }};
     private final SharedPreferences.OnSharedPreferenceChangeListener preferenceListener=(p,k)->{
         if(k==null||KEY.equals(k)||ProviderConsent.revisionKey(KEY).equals(k)||"monitor".equals(k)||"monitor_plex".equals(k)){
             confirmedForegroundAt=0;lastPlexEvent=0;lastPlexEventType=0;
             clear("settings_changed");
-            handler.removeCallbacks(poll);handler.post(poll);
+            restartPoll();
         }
     };
     private static final class Label {
@@ -81,9 +103,11 @@ public final class PlexReader extends AccessibilityService {
         Label(String t,Rect b){text=t;bounds=b;}
     }
     @Override protected void onServiceConnected(){
-        super.onServiceConnected();confirmedForegroundAt=0;foregroundObservedAt=0;lastPlexEvent=0;lastPlexEventType=0;prefs=SecureSettings.open(this);latest=null;status="awaiting_controls";
+        super.onServiceConnected();confirmedForegroundAt=0;foregroundObservedAt=0;lastPlexEvent=0;lastPlexEventType=0;
+        if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(preferenceListener);
+        prefs=SecureSettings.open(this);latest=null;status="awaiting_controls";connected=true;readerBound=true;
         prefs.registerOnSharedPreferenceChangeListener(preferenceListener);
-        handler.removeCallbacks(poll);handler.post(poll);
+        restartPoll();
     }
     private static volatile long lastPlexEvent;
     private static volatile long foregroundObservedAt;
@@ -94,12 +118,20 @@ public final class PlexReader extends AccessibilityService {
     }
     private static volatile int lastPlexEventType;
     @Override public void onAccessibilityEvent(AccessibilityEvent event){
-        if(event==null||!enabled(prefs)||!PACKAGE.contentEquals(event.getPackageName()==null?"":event.getPackageName()))return;
+        if(event==null||!pollingAllowed()||!PACKAGE.contentEquals(event.getPackageName()==null?"":event.getPackageName()))return;
         lastPlexEvent=SystemClock.elapsedRealtime();
         lastPlexEventType=event.getEventType();
+        if(MonitoringPolicy.expediteReader(pollingAllowed(),idleFallback,urgentPoll)){
+            urgentPoll=true;
+            handler.removeCallbacks(poll);
+            // Coalesce event bursts; retain the normal two-second scan cadence in Plex.
+            handler.postDelayed(poll,Math.max(150L,750L-(lastPlexEvent-lastPoll)));
+        }
     }
     @Override public void onInterrupt(){confirmedForegroundAt=0;clear("interrupted");}
-    @Override public void onDestroy(){confirmedForegroundAt=0;handler.removeCallbacksAndMessages(null);if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(preferenceListener);clear("not_connected");super.onDestroy();}
+    private void disconnectReader(){connected=false;readerBound=false;confirmedForegroundAt=0;stopPoll();if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(preferenceListener);clear("not_connected");}
+    @Override public boolean onUnbind(android.content.Intent intent){disconnectReader();return super.onUnbind(intent);}
+    @Override public void onDestroy(){disconnectReader();handler.removeCallbacksAndMessages(null);super.onDestroy();}
     private static void collect(AccessibilityNodeInfo n,Rect screen,ArrayList<Label> labels,int[] count,int[] detail,int depth){
         if(n==null||depth>20||count[0]++>=200||labels.size()>=60)return;
         if(!PACKAGE.contentEquals(n.getPackageName()==null?"":n.getPackageName())){detail[1]++;return;}
