@@ -133,9 +133,96 @@ public class MediaListener extends NotificationListenerService {
     private volatile boolean connected;
     private MediaSessionManager sessionManager;
     private boolean sessionEventsRegistered;
+    private boolean handset,screenEventsRegistered,inventoryDirty=true;
+    private List<MediaController> inventory=Collections.emptyList();
+    private long inventoryAt=-1,lastSampleUptime=-1;
+    private MediaController watchedController;
+    private MediaController.Callback watchedCallback;
+    private boolean callbackQueued;
+    private static volatile long captureCpuMs,captureAwakeMs,captureMaxCpuMs,inventoryScans,inventoryReuses,
+        callbackEvents,callbackCaptures,adaptiveIdle,adaptivePaused;
+    static long captureCpuMs(){return captureCpuMs;}
+    static long captureAwakeMs(){return captureAwakeMs;}
+    static long captureMaxCpuMs(){return captureMaxCpuMs;}
+    static long inventoryScans(){return inventoryScans;}
+    static long inventoryReuses(){return inventoryReuses;}
+    static long callbackEvents(){return callbackEvents;}
+    static long callbackCaptures(){return callbackCaptures;}
+    static long adaptiveIdle(){return adaptiveIdle;}
+    static long adaptivePaused(){return adaptivePaused;}
+    private final android.content.BroadcastReceiver screenEvents=new android.content.BroadcastReceiver(){
+        @Override public void onReceive(android.content.Context context,android.content.Intent intent){
+            inventoryDirty=true;
+            if(connected)requestCapture();
+        }
+    };
+    private boolean screenOff(){
+        try{android.os.PowerManager power=getSystemService(android.os.PowerManager.class);return power!=null&&!power.isInteractive();}
+        catch(RuntimeException unavailable){return false;}
+    }
+    private void startScreenEvents(){
+        android.content.pm.PackageManager pm=getPackageManager();
+        handset=pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN)
+            &&!pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
+            &&!pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TELEVISION);
+        if(!handset||screenEventsRegistered)return;
+        android.content.IntentFilter filter=new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_ON);
+        filter.addAction(android.content.Intent.ACTION_SCREEN_OFF);
+        try{
+            if(android.os.Build.VERSION.SDK_INT>=33)registerReceiver(screenEvents,filter,android.content.Context.RECEIVER_NOT_EXPORTED);
+            else registerReceiver(screenEvents,filter);
+            screenEventsRegistered=true;
+        }catch(RuntimeException unavailable){screenEventsRegistered=false;}
+    }
+    private final Runnable callbackRefresh=()->{
+        callbackQueued=false;
+        if(connected&&watchedCallback!=null){callbackCaptures++;requestCapture();}
+    };
+    private void mediaChanged(MediaController.Callback source,boolean destroyed){
+        if(!connected||source!=watchedCallback)return;
+        callbackEvents++;
+        if(destroyed){inventoryDirty=true;clearWatched();requestCapture();return;}
+        if(!callbackQueued){
+            callbackQueued=true;
+            if(!handler.postDelayed(callbackRefresh,HandsetCapturePolicy.callbackDelay(SystemClock.uptimeMillis(),lastSampleUptime)))callbackQueued=false;
+        }
+    }
+    private void clearWatched(){
+        MediaController old=watchedController;MediaController.Callback callback=watchedCallback;
+        watchedController=null;watchedCallback=null;
+        handler.removeCallbacks(callbackRefresh);callbackQueued=false;
+        if(old!=null&&callback!=null)try{old.unregisterCallback(callback);}catch(RuntimeException ignored){}
+    }
+    private void watch(MediaController controller){
+        if(controller!=null&&watchedController!=null&&controller.getSessionToken().equals(watchedController.getSessionToken()))return;
+        clearWatched();
+        if(controller==null)return;
+        MediaController.Callback callback=new MediaController.Callback(){
+            @Override public void onMetadataChanged(MediaMetadata metadata){mediaChanged(this,false);}
+            @Override public void onPlaybackStateChanged(PlaybackState state){mediaChanged(this,false);}
+            @Override public void onSessionDestroyed(){mediaChanged(this,true);}
+        };
+        watchedController=controller;watchedCallback=callback;
+        try{controller.registerCallback(callback,handler);}
+        catch(RuntimeException unavailable){clearWatched();inventoryDirty=true;}
+    }
+    private List<MediaController> readInventory(MediaSessionManager manager,boolean eligible){
+        long now=SystemClock.elapsedRealtime();
+        if(HandsetCapturePolicy.reuse(eligible,watchedController!=null&&inventory.size()==1&&watchedController.getSessionToken().equals(inventory.get(0).getSessionToken()),inventoryDirty,inventory.size(),now-inventoryAt)){
+            inventoryReuses++;
+            return new ArrayList<>(inventory);
+        }
+        inventoryDirty=true;inventory=Collections.emptyList();inventoryAt=-1;
+        inventoryScans++;
+        List<MediaController> found=new ArrayList<>(manager.getActiveSessions(new ComponentName(this,MediaListener.class)));
+        if(eligible&&found.size()==1&&HandsetCapturePolicy.knownProvider(app(found.get(0).getPackageName()))){
+            inventory=Collections.singletonList(found.get(0));inventoryAt=now;inventoryDirty=false;
+        }
+        return found;
+    }
     private long nextCaptureDelay=MonitoringPolicy.ACTIVE_CAPTURE_MS;
     private final MediaSessionManager.OnActiveSessionsChangedListener sessionEvents=this::sessionsChanged;
-    private void sessionsChanged(List<MediaController> ignored){if(connected)requestCapture();}
+    private void sessionsChanged(List<MediaController> ignored){inventoryDirty=true;if(connected)requestCapture();}
     private boolean refreshQueued;
     private final Runnable refresh=this::runRefresh;
     private void runRefresh(){
@@ -163,11 +250,15 @@ public class MediaListener extends NotificationListenerService {
     private final Runnable tick = new Runnable() { public void run() {
         if (!connected) return;
         nextCaptureDelay=MonitoringPolicy.ACTIVE_CAPTURE_MS;
+        handler.removeCallbacks(callbackRefresh);callbackQueued=false;
         captureAttempts++;
+        lastSampleUptime=SystemClock.uptimeMillis();
+        long cpuStart=SystemClock.currentThreadTimeMillis();
         boolean detailed=technicalDemand.needsRaw();
         if(detailed)technicalCaptureAttempts++;
         JSONArray raw=null;
-        try { raw=sample(detailed); captureFailures=0; } catch (Exception e) { if(deviceHistory!=null)deviceHistory.breakCapture();captureFailures++;status = "Capture error: " + e.getClass().getSimpleName(); }
+        try { raw=sample(detailed); captureFailures=0; } catch (Exception e) { inventoryDirty=true;clearWatched();if(deviceHistory!=null)deviceHistory.breakCapture();captureFailures++;status = "Capture error: " + e.getClass().getSimpleName(); }
+        finally{long cpu=Math.max(0,SystemClock.currentThreadTimeMillis()-cpuStart);captureCpuMs+=cpu;captureMaxCpuMs=Math.max(captureMaxCpuMs,cpu);captureAwakeMs+=Math.max(0,SystemClock.uptimeMillis()-lastSampleUptime);}
         if(detailed)finishTechnical(raw,"Fresh technical capture unavailable");
         handler.postDelayed(this,nextCaptureDelay);
     }};
@@ -191,6 +282,7 @@ public class MediaListener extends NotificationListenerService {
                 sessionEventsRegistered=true;
             }catch(Exception ignored){sessionEventsRegistered=false;}
         }
+        startScreenEvents();
         handler.removeCallbacks(tick); handler.post(tick);
     }
     @Override public void onListenerDisconnected() {
@@ -201,7 +293,7 @@ public class MediaListener extends NotificationListenerService {
         if(!listenerReady&&recoveryAllowed(this))handler.postDelayed(rebind,5000);
     }
     @Override public void onDestroy() { handler.removeCallbacksAndMessages(null); stop(); super.onDestroy(); }
-    private void stop() { connected=false; cancelRefresh(); handler.removeCallbacks(rebind); if(sessionEventsRegistered&&sessionManager!=null)try{sessionManager.removeOnActiveSessionsChangedListener(sessionEvents);}catch(Exception ignored){} sessionEventsRegistered=false;sessionManager=null; clearArtworkCache(); if(deviceHistory!=null){deviceHistory.breakCapture();deviceHistory=null;} if(MonitoringPolicy.ownsCapture(activeListener,this)){activeListener=null;listenerReady=false;lastCaptureElapsed=-1;genericCandidates=Collections.emptyList();latest=new Snapshot(new JSONObject(),null);finishTechnical(null,"Media listener unavailable");} handler.removeCallbacks(tick); if(mqtt!=null){mqtt.close(); mqtt=null;} if(enricher!=null){enricher.close();enricher=null;} if(youtube!=null){youtube.close();youtube=null;} if(companion!=null){companion.close();companion=null;} plexMusicObserved=false;plexTransitionUntil=0;plexMissingSince=-1;plexThemeWarning=false; }
+    private void stop() { connected=false; clearWatched();inventoryDirty=true;inventory=Collections.emptyList();inventoryAt=-1;if(screenEventsRegistered)try{unregisterReceiver(screenEvents);}catch(RuntimeException ignored){}screenEventsRegistered=false;cancelRefresh(); handler.removeCallbacks(rebind); if(sessionEventsRegistered&&sessionManager!=null)try{sessionManager.removeOnActiveSessionsChangedListener(sessionEvents);}catch(Exception ignored){} sessionEventsRegistered=false;sessionManager=null; clearArtworkCache(); if(deviceHistory!=null){deviceHistory.breakCapture();deviceHistory=null;} if(MonitoringPolicy.ownsCapture(activeListener,this)){activeListener=null;listenerReady=false;lastCaptureElapsed=-1;genericCandidates=Collections.emptyList();latest=new Snapshot(new JSONObject(),null);finishTechnical(null,"Media listener unavailable");} handler.removeCallbacks(tick); if(mqtt!=null){mqtt.close(); mqtt=null;} if(enricher!=null){enricher.close();enricher=null;} if(youtube!=null){youtube.close();youtube=null;} if(companion!=null){companion.close();companion=null;} plexMusicObserved=false;plexTransitionUntil=0;plexMissingSince=-1;plexThemeWarning=false; }
     static String app(String p) {
         if(p==null)return null;
         if(p.equals("com.plexapp.android")) return "Plex";
@@ -346,10 +438,10 @@ public class MediaListener extends NotificationListenerService {
         }catch(Exception ignored){check.fail("read_error");return null;}
     }
     @Override public void onNotificationPosted(android.service.notification.StatusBarNotification notice){
-        if(notice!=null&&"com.plexapp.android".equals(notice.getPackageName()))requestCapture();
+        if(notice!=null&&"com.plexapp.android".equals(notice.getPackageName())){inventoryDirty=true;requestCapture();}
     }
     @Override public void onNotificationRemoved(android.service.notification.StatusBarNotification notice){
-        if(notice!=null&&"com.plexapp.android".equals(notice.getPackageName()))requestCapture();
+        if(notice!=null&&"com.plexapp.android".equals(notice.getPackageName())){inventoryDirty=true;requestCapture();}
     }
     private JSONArray sample(boolean detailed){
         SharedPreferences prefs=SecureSettings.open(this);
@@ -357,9 +449,12 @@ public class MediaListener extends NotificationListenerService {
         if(enricher!=null)enricher.maintain(enabled);
         if(!enabled&&youtube!=null)youtube.resetSessionArtwork();
         if(mqtt==null||!mqtt.identity().equals(MqttBridge.deviceId(prefs))){if(mqtt!=null)mqtt.close();mqtt=new MqttBridge(this);}
-        if(!enabled){ genericCandidates=Collections.emptyList(); if(companion!=null)companion.observe(false,SystemClock.elapsedRealtime());plexMusicObserved=false;plexTransitionUntil=0;plexMissingSince=-1;plexThemeWarning=false; nextCaptureDelay=MonitoringPolicy.captureDelay(true,false,0,false,sessionEventsRegistered); clearArtworkCache(); if(deviceHistory!=null)deviceHistory.breakCapture(); status="Monitoring paused"; latest=new Snapshot(new JSONObject(),null); if(mqtt!=null)mqtt.offer(latest,false);return detailed?new JSONArray():null; }
+        if(!enabled){ clearWatched();inventoryDirty=true;inventory=Collections.emptyList();inventoryAt=-1;genericCandidates=Collections.emptyList(); if(companion!=null)companion.observe(false,SystemClock.elapsedRealtime());plexMusicObserved=false;plexTransitionUntil=0;plexMissingSince=-1;plexThemeWarning=false; nextCaptureDelay=MonitoringPolicy.captureDelay(true,false,0,false,sessionEventsRegistered); clearArtworkCache(); if(deviceHistory!=null)deviceHistory.breakCapture(); status="Monitoring paused"; latest=new Snapshot(new JSONObject(),null); if(mqtt!=null)mqtt.offer(latest,false);return detailed?new JSONArray():null; }
         MediaSessionManager manager=(MediaSessionManager)getSystemService(MEDIA_SESSION_SERVICE);
-        List<MediaController> sessions=new ArrayList<>(manager.getActiveSessions(new ComponentName(this,MediaListener.class)));
+        boolean readers=handset&&(TivimateReader.captureRequired(prefs)||PlexReader.requiresActiveCapture(prefs));
+        boolean historyEnabled=handset&&(prefs.getBoolean("offline_journal_enabled",false)||prefs.getBoolean(LocalHistory.ENABLED,false));
+        boolean efficiency=HandsetCapturePolicy.eligible(handset,sessionEventsRegistered,screenEventsRegistered,readers||historyEnabled,detailed);
+        List<MediaController> sessions=readInventory(manager,efficiency);
         discoverGenericSessions(sessions);
         int observedSessionCount=sessions.size();
         int observedPlexSessions=0;
@@ -372,6 +467,7 @@ public class MediaListener extends NotificationListenerService {
             if(recovered!=null){sessions.add(recovered);recoveredPlex=true;}
         }
         sessions.removeIf(c->!allowed(c.getPackageName(),prefs)); sessions.sort((a,b)->Integer.compare(priority(b),priority(a)));
+        watch(efficiency&&!recoveredPlex&&observedSessionCount==1&&sessions.size()==1&&HandsetCapturePolicy.knownProvider(app(sessions.get(0).getPackageName()))?sessions.get(0):null);
         JSONArray raw=detailed?new JSONArray():null;
         JSONObject current=new JSONObject(); byte[] art=null; String plexId=null; String smartTubeArtUri="";
         put(current,"schema_version",2); put(current,"app_version",BuildConfig.VERSION_NAME); put(current,"app_version_code",BuildConfig.VERSION_CODE); put(current,"device_model",android.os.Build.MODEL); put(current,"state","idle"); put(current,"session_count",sessions.size()); put(current,"android_session_count",observedSessionCount); put(current,"android_plex_session_count",observedPlexSessions); put(current,"plex_monitor_enabled",prefs.getBoolean("monitor_plex",true));
@@ -510,7 +606,10 @@ public class MediaListener extends NotificationListenerService {
         if(!fp.equals(fingerprint)){fingerprint=fp;history.add(current.toString());}
         if(mqtt!=null)mqtt.offer(next,true);
         if(deviceHistory!=null)deviceHistory.offer(next);
-        nextCaptureDelay=MonitoringPolicy.captureDelay(true,true,sessions.size(),TivimateReader.captureRequired(prefs)||PlexReader.requiresActiveCapture(prefs)||foreground||eligible,sessionEventsRegistered);
+        boolean readerDemand=TivimateReader.captureRequired(prefs)||PlexReader.requiresActiveCapture(prefs)||foreground||eligible;
+        nextCaptureDelay=MonitoringPolicy.captureDelay(true,true,sessions.size(),readerDemand,sessionEventsRegistered);
+        long adaptive=HandsetCapturePolicy.delay(nextCaptureDelay,efficiency&&!readerDemand&&!recoveredPlex,efficiency&&screenOff(),observedSessionCount,sessions.size(),current.optString("state"),watchedController!=null);
+        if(adaptive>nextCaptureDelay){if(adaptive==HandsetCapturePolicy.IDLE_MS)adaptiveIdle++;else adaptivePaused++;nextCaptureDelay=adaptive;}
         if(now<plexTransitionUntil&&current.optInt("session_count")==0)nextCaptureDelay=Math.min(nextCaptureDelay,1000L);
         return raw;
     }

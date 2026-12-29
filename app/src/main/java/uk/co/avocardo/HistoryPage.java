@@ -173,7 +173,11 @@ final class HistoryPage {
         controls=panel(parent);controls.setVisibility(View.GONE);
         filterToggle.setOnClickListener(v->{boolean open=controls.getVisibility()!=View.VISIBLE;controls.setVisibility(open?View.VISIBLE:View.GONE);filterToggle.setText(open?"Filters ▴":"Filters ▾");});
         Switch auto=new Switch(activity);auto.setText("Keep household history available offline");auto.setChecked(SecureSettings.open(activity).getBoolean(HistoryCache.AUTO,true));controls.addView(auto);
-        auto.setOnCheckedChangeListener((v,on)->{if(!SecureSettings.open(activity).edit().putBoolean(HistoryCache.AUTO,on).commit())auto.setChecked(!on);});
+        Switch ackOnly=new Switch(activity);ackOnly.setText("Download on demand and after offline sync");
+        ackOnly.setChecked(SecureSettings.open(activity).getBoolean(HistoryCache.ACK_ONLY,false));ackOnly.setEnabled(auto.isChecked());controls.addView(ackOnly);
+        auto.setOnCheckedChangeListener((v,on)->{if(!SecureSettings.open(activity).edit().putBoolean(HistoryCache.AUTO,on).commit())auto.setChecked(!on);ackOnly.setEnabled(auto.isChecked());});
+        ackOnly.setOnCheckedChangeListener((v,on)->{if(!SecureSettings.open(activity).edit().putBoolean(HistoryCache.ACK_ONLY,on).commit())ackOnly.setChecked(!on);});
+        text(controls,"Skip periodic and reconnect History downloads. Opening History, manual sync and a new offline viewing acknowledgement still refresh it.",false);
         TextView syncStatus=text(controls,"Daily, weekly, monthly and all-time summaries can be viewed offline after downloading.",false);
         button(controls,"Sync history now",()->{
             syncStatus.setText("Downloading your history…");

@@ -26,6 +26,15 @@ final class PerformanceSnapshot {
         line(out,"Snapshot awake uptime since boot (ms)",SystemClock.uptimeMillis());
         line(out,"Process CPU time (ms, cumulative)",android.os.Process.getElapsedCpuTime());
         line(out,"Media capture attempts (process lifetime)",MediaListener.captureAttempts());
+        line(out,"Media capture sample CPU (ms, cumulative)",MediaListener.captureCpuMs());
+        line(out,"Media capture sample awake duration (ms, cumulative)",MediaListener.captureAwakeMs());
+        line(out,"Media capture sample maximum CPU (ms)",MediaListener.captureMaxCpuMs());
+        line(out,"Media session inventory scans (process lifetime)",MediaListener.inventoryScans());
+        line(out,"Media session inventory reuses (process lifetime)",MediaListener.inventoryReuses());
+        line(out,"Media controller callback events (process lifetime)",MediaListener.callbackEvents());
+        line(out,"Media controller callback refresh requests (process lifetime)",MediaListener.callbackCaptures());
+        line(out,"Adaptive idle captures (process lifetime)",MediaListener.adaptiveIdle());
+        line(out,"Adaptive paused captures (process lifetime)",MediaListener.adaptivePaused());
         line(out,"Detailed diagnostic capture attempts (process lifetime)",MediaListener.technicalCaptureAttempts());
         line(out,"Plex reader scans (process lifetime)",PlexReader.scanAttempts());
         line(out,"TiviMate reader scans (process lifetime)",TivimateReader.scanAttempts());

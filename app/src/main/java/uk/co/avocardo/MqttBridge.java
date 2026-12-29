@@ -398,6 +398,7 @@ final class MqttBridge {
         long ack=journal.lastAcknowledgement();
         if(fresh)historyRefreshPending=true;
         if(!prefs.getBoolean(HistoryCache.AUTO,true)||!HistorySnapshotPolicy.downloadDue(historyRefreshPending,now,lastHistoryDownload,ack,lastHistoryAck))return;
+        if(prefs.getBoolean(HistoryCache.ACK_ONLY,false)&&!HistorySnapshotPolicy.ackDownloadDue(now,lastHistoryDownload,ack,lastHistoryAck))return;
         if(!MqttStandbyRecovery.historyAllowed(standby,now,lastHistoryDownload,ack,lastHistoryAck)){
             if(fresh)standbyHistoryDeferrals.incrementAndGet();
             return; // Keep pending; foreground, acknowledgement and normal fallback still run.
@@ -732,8 +733,9 @@ final class MqttBridge {
             if(seasonChanged){send(base+"/plex_season_artwork",s.plexSeasonArtwork==null?MediaListener.placeholder():s.plexSeasonArtwork,true);lastPlexSeason=s.plexSeasonArtwork;}
             if(mainChanged){send(base+"/artwork",s.artwork==null?MediaListener.placeholder():s.artwork,true);lastArtwork=s.artwork;artworkSent=true;}
             if(guard||MonitoringPolicy.publishState(fresh,availabilityOnline,!signature.equals(lastSemantic),!canonical.equals(lastState),now,lastPublish,blankIdle(s))){
-                JSONObject outbound=new JSONObject(s.state.toString());if(!thumbnail.isEmpty())outbound.put("history_thumbnail_jpeg",thumbnail);
-                send(base+"/state",outbound.toString(),true);statePublishes.incrementAndGet();lastState=canonical;lastSemantic=signature;lastPublish=now;lastSentWall=System.currentTimeMillis();
+                String outbound=s.state.toString();
+                if(!thumbnail.isEmpty()){JSONObject withThumbnail=new JSONObject(outbound);withThumbnail.put("history_thumbnail_jpeg",thumbnail);outbound=withThumbnail.toString();}
+                send(base+"/state",outbound,true);statePublishes.incrementAndGet();lastState=canonical;lastSemantic=signature;lastPublish=now;lastSentWall=System.currentTimeMillis();
             }
             if(!availabilityOnline){send(base+"/availability","online",true);availabilityOnline=true;staleAdvertised=false;}
             if(publishingAllowed(config)){journal.sync(client,uri,user);autoHistory(fresh,now,standbyIdle(s));}

@@ -28,6 +28,7 @@ import org.json.JSONObject;
  * No separate device history is ever added to household accounting. */
 final class HistoryCache {
     static final String AUTO="history_auto_download";
+    static final String ACK_ONLY="history_ack_only";
     private static final String ALIAS="avocardo_household_history_v1";
     private static final int MAX=1048576;
     static Map<String,String> query(String period){

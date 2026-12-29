@@ -1,4 +1,10 @@
 {
+  "0.9.43": [
+    "Handset media callbacks and bounded session reuse; adaptive idle and paused capture with active, reader, history and TV fallback.",
+    "Optional on-demand History downloads with offline sync acknowledgements; periodic downloads remain the default.",
+    "Avoid redundant MQTT JSON copies; explicit capture CPU, timing, scan and callback counters.",
+    "Regression tests and endurance trial plan; no measured battery saving claimed."
+  ],
   "0.9.42": [
     "Reduce repeated retained MQTT discovery: keep a 30-minute fallback without a subscription, extend to 60 minutes with a successful subscription and 120 minutes after a verified Home Assistant birth. First discovery, destination changes, incomplete sends and HA birth retain priority.",
     "Publish an unchanged explicitly blank idle state every 90 seconds instead of 60. Active playback, semantic changes, progress, fresh connections, stale capture handling and the 120-second MQTT keepalive retain their previous limits.",

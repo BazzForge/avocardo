@@ -69,6 +69,9 @@ final class HistorySnapshotPolicy {
         long age=now-lastAttempt;
         return age>=300000||((fresh||lastAck>downloadedAck)&&age>=60000);
     }
+    static boolean ackDownloadDue(long now,long lastAttempt,long lastAck,long downloadedAck){
+        return lastAck>0&&lastAck>downloadedAck&&(lastAttempt<0||now<lastAttempt||now-lastAttempt>=60000L);
+    }
     static boolean ackAfterSnapshot(long lastSync,long requestStarted){return lastSync>0&&(requestStarted<=0||lastSync>=requestStarted);}
     static boolean matchesEnrollment(String server,String local){
         return server!=null&&local!=null&&server.matches("[a-f0-9]{64}")&&local.matches("[a-f0-9]{64}")
